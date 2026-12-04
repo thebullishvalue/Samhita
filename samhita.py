@@ -2643,7 +2643,9 @@ def render_analysis_mode(
                 fill='tozeroy',
                 line=dict(color=chart_color("rose"), width=1),
                 fillcolor=chart_rgba("rose", 0.25),
-                hovertemplate='%{x|%b %d, %Y}<br>Drawdown: %{y:.2f}%<extra></extra>',
+                # Under the unified hover the header already carries the date; the line, the value.
+                customdata=[f"{v:.2f}%".replace("-", "\u2212") for v in dd_series.values],
+                hovertemplate='Drawdown: %{customdata}<extra></extra>',
             ))
             fig_dd.add_hline(
                 y=m.get('max_drawdown', 0),
@@ -2746,7 +2748,8 @@ def render_analysis_mode(
                     y=roll_sharpe.values,
                     mode='lines',
                     line=dict(color=chart_color("accent"), width=1.5),
-                    hovertemplate='%{x|%b %d, %Y}<br>Sharpe: %{y:.2f}<extra></extra>',
+                    customdata=[f"{v:.2f}".replace("-", "\u2212") for v in roll_sharpe.values],
+                    hovertemplate='Sharpe: %{customdata}<extra></extra>',
                 ))
                 fig_rs.add_hline(y=1, line_dash="dash", line_color=chart_color("emerald"),
                                  annotation_text="Target", annotation_position="top right")
@@ -2782,7 +2785,8 @@ def render_analysis_mode(
                             y=roll_betas,
                             mode='lines',
                             line=dict(color=chart_color("cyan"), width=1.5),
-                            hovertemplate='%{x|%b %d, %Y}<br>Beta: %{y:.2f}<extra></extra>',
+                            customdata=[f"{v:.2f}".replace("-", "\u2212") for v in roll_betas],
+                            hovertemplate='Beta: %{customdata}<extra></extra>',
                         ))
                         fig_rb.add_hline(y=1, line_dash="dash", line_color=ink_subtle(),
                                          annotation_text="Market", annotation_position="top right")
