@@ -31,7 +31,7 @@ from pathlib import Path
 import streamlit as st
 
 # ── Product identity ────────────────────────────────────────────────────────
-VERSION = "v2.0.31"
+VERSION = "v2.0.32"
 PRODUCT_NAME = "Samhita"
 COMPANY = "@thebullishvalue"
 
@@ -106,6 +106,7 @@ LIGHT_TOKENS = """
        below clears WCAG AA on both --surface-1 and --surface-2. */
     --bg:            #F4F6F8;
     --surface-1:     #FFFFFF;
+    --well:          var(--surface-1);   /* a field's fill: white (theme.css, ONE INPUT SET) */
     --surface-2:     #EEF1F5;
     --surface-3:     #E2E7EE;
 
