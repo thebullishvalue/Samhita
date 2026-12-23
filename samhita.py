@@ -1920,6 +1920,10 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
             x=contrib_df['WEIGHTED RETURN %'],
             orientation='h',
             marker_color=colors_ret,
+            name="Return",
+            # The holding's name and its figure: the shared hover gave "— · −0.10%" under the bar's own value.
+            customdata=[_zero_unsigned(f"{x:+.2f}%".replace("-", "\u2212")) for x in contrib_df['WEIGHTED RETURN %']],
+            hovertemplate="%{y} · return %{customdata}<extra></extra>",
             text=[f"{x:.2f}%" for x in contrib_df['WEIGHTED RETURN %']],
             # OUTSIDE: `auto` drops the value inside the bar and paints it
             # in the app's ink — the same darkness as the saturated fill
@@ -1935,6 +1939,9 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
             x=contrib_df['Risk Weight'],
             orientation='h',
             marker_color=chart_color("accent"),
+            name="Risk share",
+            customdata=[f"{x:.1f}%" for x in contrib_df['Risk Weight']],
+            hovertemplate="%{y} · risk share %{customdata}<extra></extra>",
             text=[f"{x:.1f}%" for x in contrib_df['Risk Weight']],
             # OUTSIDE: `auto` drops the value inside the bar and paints it
             # in the app's ink — the same darkness as the saturated fill
@@ -1954,6 +1961,7 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
         # A horizontal bar's categories are the SYMBOLS; a grid across them
         # is a line between every pair of names and says nothing.
         fig_contrib.update_yaxes(showgrid=False, zeroline=False)
+        fig_contrib.update_layout(hovermode="closest")   # a holding's bar, named; not a slice at one x value
         # Each half is half a chart wide, and a label's width is fixed in
         # pixels: on a phone 0.35 of a half-width axis is narrower than "-0.18%".
         _pad_for_value_labels(fig_contrib, frac=0.45)
@@ -2673,19 +2681,28 @@ def render_analysis_mode(
             icon="bar-chart", accent="emerald",
         )
         fig_hist = go.Figure()
-        fig_hist.add_trace(go.Histogram(
-            x=port_returns * 100,
-            nbinsx=40,
+        # Binned here, so a bar's hover names its range and its number of days with a typographic minus;
+        # Plotly's own histogram hover gave one hyphen-signed figure, "Return: -0.75%", for a range of returns.
+        _r = (port_returns * 100).dropna().to_numpy(dtype=float)
+        _cnt, _edges = np.histogram(_r, bins=40) if len(_r) else (np.array([]), np.array([0.0]))
+        _e = lambda v: _zero_unsigned(f"{v:+.2f}%".replace("-", "\u2212"))
+        fig_hist.add_trace(go.Bar(
+            x=(_edges[:-1] + _edges[1:]) / 2,
+            y=_cnt,
+            width=np.diff(_edges),
             marker_color=chart_color("accent"),
             opacity=0.78,
-            hovertemplate='Return: %{x:.2f}%<br>Count: %{y}<extra></extra>',
+            customdata=[f"{_e(a)} to {_e(b)}<br>{k:,} day{'s' if k != 1 else ''}"
+                        for a, b, k in zip(_edges[:-1], _edges[1:], _cnt)],
+            hovertemplate='%{customdata}<extra></extra>',
         ))
         fig_hist.add_vline(x=0, line_dash="dash", line_color=ink_subtle(), line_width=1)
         fig_hist.add_vline(
             x=port_returns.mean() * 100,
             line_dash="dot",
-            line_color=chart_color("emerald"),
-            annotation_text=f"μ: {port_returns.mean()*100:.2f}%",
+            # the mean is a reference, not a gain: quiet ink, as the zero line, whatever its sign
+            line_color=ink_subtle(),
+            annotation_text=f"μ: {_zero_unsigned(f'{port_returns.mean()*100:.2f}%')}",
             annotation_position="top",
             # Leans right, VaR's label leans left (VaR always sits left of the
             # mean): centred, the two collided whenever the values were close.
@@ -2693,7 +2710,7 @@ def render_analysis_mode(
             # The label carries its line's own claim, so the reader does not
             # have to trace a dotted rule back to a legend that is not there.
             annotation_font=dict(size=10, family=CHART_FONT,
-                                 color=chart_color("emerald")),
+                                 color=ink_subtle()),
         )
         fig_hist.add_vline(
             x=m.get('var_95', 0),
@@ -2715,6 +2732,8 @@ def render_analysis_mode(
             title="Daily Returns Histogram",
             x_title='Daily Return (%)',
         )
+        # One bar at a time: a shared hover headed the bar's range with its centre, "−0.455".
+        fig_hist.update_layout(hovermode="closest")
         render_chart_panel(fig_hist, key="return-dist", units="daily %")
     
     # ── Rolling Analytics (dynamic window based on timeframe) ───────────────

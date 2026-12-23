@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.0.37] - 2026-12-24
+### Fixed
+- **A bar lying down hovers as itself.** A chart of horizontal bars took the shared x hover, which is headed
+  by the x value: on a bar lying down that is its own length, so a hover read "7.237" over "Agriculture:
+  7.2%". Such a chart now hovers one bar, named. A series named beside its hover reads "Read: −20", as every
+  other line does, not Plotly's "Read : −20". Both rules sit in the shared chart helpers.
+- **Returns Distribution names each bar's range.** Its hover gave one hyphen-signed figure for a range of
+  returns, "Return: -0.75%", under the bar's centre to three places; a bar now reads "−0.55% to −0.37%" and
+  its number of days. The mean's line is drawn in the quiet guide ink, as the zero line is, not in the gain
+  green whatever its sign, and its label carries no sign on a zero. The Risk & Return Contribution bars name
+  their holding on hover, "GOLDIETF · return −0.28%", where the hover read "— · −0.10%".
+
+---
+
 ## [v2.0.36] - 2026-12-23
 ### Fixed
 - **A chart's hover reads as the family writes.** A date in a hover read as Plotly writes it, "Aug 11, 2026";
