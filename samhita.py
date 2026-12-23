@@ -28,6 +28,7 @@ import yfinance as yf
 from plotly.subplots import make_subplots
 
 from ui.theme import (
+    _zero_unsigned,
     COMPANY,
     PRODUCT_NAME,
     TIMEFRAMES,
@@ -1868,9 +1869,10 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
                 fill='tonexty',
                 fillcolor=chart_rgba("accent", 0.15),
             ))
-            fig_lorenz.add_hline(y=50, line_dash="dot", line_color=chart_color("emerald"),
+            # guides, not gains: quiet, as the beta chart's market line (green read as a gain, cyan as a series)
+            fig_lorenz.add_hline(y=50, line_dash="dot", line_color=ink_subtle(),
                                 annotation_text="50%", annotation_position="top right")
-            fig_lorenz.add_hline(y=80, line_dash="dot", line_color=chart_color("cyan"),
+            fig_lorenz.add_hline(y=80, line_dash="dot", line_color=ink_subtle(),
                                 annotation_text="80%", annotation_position="top right")
             _apply_theme(
                 fig_lorenz, height=CHART_HEIGHT_MD, show_legend=True,
@@ -2644,7 +2646,7 @@ def render_analysis_mode(
                 line=dict(color=chart_color("rose"), width=1),
                 fillcolor=chart_rgba("rose", 0.25),
                 # Under the unified hover the header already carries the date; the line, the value.
-                customdata=[f"{v:.2f}%".replace("-", "\u2212") for v in dd_series.values],
+                customdata=[_zero_unsigned(f"{v:.2f}%".replace("-", "\u2212")) for v in dd_series.values],
                 hovertemplate='Drawdown: %{customdata}<extra></extra>',
             ))
             fig_dd.add_hline(
@@ -2748,7 +2750,7 @@ def render_analysis_mode(
                     y=roll_sharpe.values,
                     mode='lines',
                     line=dict(color=chart_color("accent"), width=1.5),
-                    customdata=[f"{v:.2f}".replace("-", "\u2212") for v in roll_sharpe.values],
+                    customdata=[_zero_unsigned(f"{v:.2f}".replace("-", "\u2212")) for v in roll_sharpe.values],
                     hovertemplate='Sharpe: %{customdata}<extra></extra>',
                 ))
                 fig_rs.add_hline(y=1, line_dash="dash", line_color=chart_color("emerald"),
@@ -2785,7 +2787,7 @@ def render_analysis_mode(
                             y=roll_betas,
                             mode='lines',
                             line=dict(color=chart_color("cyan"), width=1.5),
-                            customdata=[f"{v:.2f}".replace("-", "\u2212") for v in roll_betas],
+                            customdata=[_zero_unsigned(f"{v:.2f}".replace("-", "\u2212")) for v in roll_betas],
                             hovertemplate='Beta: %{customdata}<extra></extra>',
                         ))
                         fig_rb.add_hline(y=1, line_dash="dash", line_color=ink_subtle(),
