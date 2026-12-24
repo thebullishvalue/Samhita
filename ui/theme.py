@@ -31,7 +31,7 @@ from pathlib import Path
 import streamlit as st
 
 # ── Product identity ────────────────────────────────────────────────────────
-VERSION = "v2.0.37"
+VERSION = "v2.0.38"
 PRODUCT_NAME = "Samhita"
 COMPANY = "@thebullishvalue"
 
@@ -672,7 +672,10 @@ def apply_default_hover(fig, precision: int = 2) -> None:
         _ht = getattr(tr, "hovertemplate", None)
         if _ht and ("%{x" in _ht or "%{customdata" in _ht):
             continue
-        y = getattr(tr, "y", None)
+        # A bar lying down carries its figure on x and its name on y: the figure is x, and the hover names the bar
+        # ("GOLDIETF: −0.28"). Formatting y gave "—", the name read as a missing number.
+        lying = getattr(tr, "type", "") == "bar" and getattr(tr, "orientation", None) == "h"
+        y = getattr(tr, "x" if lying else "y", None)
         if y is None:
             continue
         cd = []
@@ -690,7 +693,10 @@ def apply_default_hover(fig, precision: int = 2) -> None:
             continue
         has_text = getattr(tr, "text", None) is not None
         name = getattr(tr, "name", None)
-        if has_text:
+        if lying:
+            tr.hovertemplate = ("%{y} · %{text}<extra></extra>" if has_text
+                                else "%{y}: %{customdata[0]}<extra></extra>")
+        elif has_text:
             tr.hovertemplate = "%{customdata[0]} · %{text}<extra></extra>"
         elif name:
             tr.hovertemplate = "%{fullData.name}: %{customdata[0]}<extra></extra>"
