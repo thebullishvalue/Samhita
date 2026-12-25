@@ -168,3 +168,115 @@ def test_capture_does_not_drift_with_the_window():
     m = app.compute_metrics(0.75 * b, b)
     assert m["up_capture"] == pytest.approx(75, abs=1)
     assert m["down_capture"] == pytest.approx(75, abs=1)
+
+
+# ── what the pages say ──────────────────────────────────────────────────────
+def test_nothing_under_a_year_is_annualised():
+    rng = np.random.default_rng(5)
+    for n, a_year in ((60, False), (260, True)):
+        b = pd.Series(rng.normal(0, .01, n), days(n))
+        m = app.compute_metrics(1.1 * b, b)
+        assert m["annualised"] is a_year
+        assert all(pd.isna(m[k]) != a_year for k in ("cagr", "calmar", "info_ratio", "treynor"))
+        assert pd.notna(m["alpha"])
+
+
+def test_alpha_of_the_index_itself_is_zero_at_any_length():
+    rng = np.random.default_rng(6)
+    for n in (30, 260):
+        b = pd.Series(rng.normal(0, .01, n), days(n))
+        assert app.compute_metrics(b, b)["alpha"] == pytest.approx(0, abs=1e-9)
+
+
+def test_a_week_has_no_sharpe():
+    m = app.compute_metrics(pd.Series([.01, -.02, .01, .01], days(4)))
+    assert np.isnan(m["sharpe"]) and np.isnan(m["sortino"])
+
+
+def test_attribution_sums_to_the_return_when_a_holding_joins_late():
+    rng = np.random.default_rng(1)
+    value = pd.DataFrame(100 * np.cumprod(1 + rng.normal(0, .02, (120, 3)), axis=0), days(120), list("ABC"))
+    value.loc[value.index[:50], "C"] = np.nan
+    prev = value.shift(1)
+    both = value.notna() & prev.notna()
+    returns = (value.where(both).sum(axis=1) / prev.where(both).sum(axis=1) - 1).iloc[1:]
+    linked, _ = app.attribute_returns(value, returns)
+    assert linked.sum() == pytest.approx(((1 + returns).prod() - 1) * 100)
+
+
+def test_every_window_is_cut_from_one_download(monkeypatch):
+    idx = pd.bdate_range(end=TODAY, periods=300)
+    calls = []
+
+    def download(tickers, **_):
+        calls.append(tickers)
+        names = [tickers] if isinstance(tickers, str) else tickers
+        return pd.DataFrame({("Close", t): np.arange(100.0, 400.0) for t in names}, index=idx)
+
+    monkeypatch.setattr(app.yf, "download", download)
+    monkeypatch.setattr(app, "_epoch", lambda: "closed:1")
+    for back in (7, 90, 300):
+        prices, bench = app.fetch_analysis_data(["AAA"], TODAY - dt.timedelta(days=back))
+        assert prices.index[0].date() <= TODAY - dt.timedelta(days=back)
+        assert prices.index.equals(bench.index)
+    assert len(calls) == 2                                 # the index and the holdings, once
+
+
+def test_an_outage_leaves_an_empty_history(monkeypatch):
+    monkeypatch.setattr(app.yf, "download", lambda **_: pd.DataFrame())
+    prices, bench = app.fetch_analysis_data(["AAA"], TODAY)
+    assert prices.empty and bench.empty
+
+
+def test_market_data_falls_due_on_the_clock(monkeypatch):
+    clock = {"now": dt.datetime(2026, 12, 24, 10, 1, tzinfo=app.IST)}
+    monkeypatch.setattr(app, "_now_ist", lambda: clock["now"])
+    first = app._epoch()
+    clock["now"] += dt.timedelta(minutes=3)
+    assert app._epoch() == first
+    clock["now"] += dt.timedelta(minutes=2)
+    assert app._epoch() != first and app._epoch().startswith("open")
+    clock["now"] = dt.datetime(2026, 12, 24, 15, 31, tzinfo=app.IST)
+    assert app._epoch().startswith("closed")
+
+
+def test_today_in_words():
+    df = pd.DataFrame({"SYMBOL": ["AAA", "BBB", "CCC", "AAA"], "TODAY CHANGE": [-60.0, 40.0, 0.0, -60.0]})
+    text = app.today_read(df)
+    assert text.startswith("1 holding rose, 1 fell and 1 did not move.")
+    assert "<strong>AAA</strong> cost the most, \u2212₹120." in text      # two rows, one holding
+    assert "<strong>BBB</strong> added the most, +₹40." in text
+    assert app.today_read(df.assign(**{"TODAY CHANGE": 0.0})) == "No holding has moved in this session."
+
+
+def test_a_window_in_words():
+    m = {"total_return": -4.0, "benchmark_return": 1.5, "max_drawdown": -9.0}
+    text = app.window_read(m, pd.Series({"AAA": -5.0, "BBB": 1.0}), "1Y")
+    assert "5.50 points behind" in text and "AAA" in text and "BBB" in text
+    assert "NIFTY" not in app.window_read(m | {"benchmark_return": np.nan}, pd.Series(dtype=float), "1W")
+    assert "since 24 Dec 2025" in app.window_read(m, pd.Series(dtype=float), "SINCE 24 DEC 2025")
+
+
+def test_the_export_reads_back_as_a_portfolio(monkeypatch):
+    sources(monkeypatch, {"AAA": app.Quote(110.0, 100.0, "yahoo:quote", TODAY)})
+    df, _ = app.calculate_metrics(book(("a", "AAA", 3, 90.5)))
+    back = pd.read_excel(app.BytesIO(app.to_excel(df)))
+    kept, skipped = app.clean_holdings(back)
+    assert not skipped and kept["QUANTITY"].tolist() == [3] and kept["AVERAGE PRICE"].tolist() == [90.5]
+    assert back["GAIN"].tolist() == [pytest.approx(58.5)]
+
+
+def test_a_visit_restores_what_was_chosen_and_ignores_the_rest(monkeypatch):
+    from types import SimpleNamespace
+    state = {}
+    query = SimpleNamespace(to_dict=lambda: {"window": "3m", "from": "1999-01-01", "theme": "<script>"})
+    cookie = {app.VIEW_COOKIE: "theme%3Dslate%26window%3D5Y%26symbol%3DM%2526M"}
+    monkeypatch.setattr(app, "st", SimpleNamespace(session_state=state, query_params=query,
+                                                   context=SimpleNamespace(cookies=cookie)))
+    app._restore_from_url()
+    assert state["tf_selected"] == "3M"                     # the address wins over the cookie
+    assert state["position"] == "M&M"
+    assert "anchor_date" not in state and app._THEME_CHOICE not in state
+    assert app._view_state("dashboard")[0] == {}
+    assert app._view_state("position")[0] == {"window": "3M", "symbol": "M&M"}
+    assert app._view_state("analytics")[1] == {"window": "3M", "symbol": "M&M"}

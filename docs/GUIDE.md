@@ -13,8 +13,8 @@ How Samhita is built, how to use each mode, what it reads and how to configure i
 │  ┌──────────────────┐         ┌──────────────────────────┐    │
 │  │  Data Sources    │         │   UI Layer               │    │
 │  │                  │         │                          │    │
-│  │  • Excel File    │         │  • Dashboard Mode        │    │
-│  │  • Yahoo Finance │         │  • Analysis Mode         │    │
+│  │  • Excel File    │         │  • Dashboard             │    │
+│  │  • Yahoo Finance │         │  • Analytics, Position   │    │
 │  │    (primary)     │         │                          │    │
 │  │  • NSE/BSE       │         │                          │    │
 │  │    fallback      │         │                          │    │
@@ -51,7 +51,7 @@ How Samhita is built, how to use each mode, what it reads and how to configure i
 
 | Module | Description |
 |---|---|
-| **Data Fetching Layer** | Real-time price retrieval via yfinance (primary) with 5-minute caching, NSE/BSE suffix mapping and holiday alignment. Resilient fallback fills any unpriced symbols from secondary sources — NSE live (NseKit) + EOD bhavcopy (jugaad-data); BSE live + EOD bhavcopy (`bse`) — live-first with an EOD backstop. All diagnostics stream to a curated terminal log |
+| **Data Fetching Layer** | Real-time price retrieval via yfinance (primary) renewed every 5 minutes in market hours, NSE/BSE suffix mapping and holiday alignment. Resilient fallback fills any unpriced symbols from secondary sources — NSE live (NseKit) + EOD bhavcopy (jugaad-data); BSE live + EOD bhavcopy (`bse`) — live-first with an EOD backstop. All diagnostics stream to a curated terminal log |
 | **Metrics Calculation Engine** | Portfolio-level P&L, weights, returns, risk-adjusted ratios (Sharpe, Sortino, Calmar, etc.), benchmark-relative metrics (Alpha, Beta, R²) |
 | **Visualization Layer** | Interactive Plotly charts (treemaps, heatmaps, scatter plots, waterfall charts), formatted HTML tables, downloadable Excel exports |
 | **UI Orchestration** | Streamlit-based sidebar controls, tab navigation, metric cards, timeframe selectors, anchor date configuration |
@@ -61,9 +61,9 @@ How Samhita is built, how to use each mode, what it reads and how to configure i
 1. **Input**: Portfolio data loaded from `Summary Report.xlsx` (asset names, symbols, quantities, average prices)
 2. **Price Enrichment**: Real-time current prices and previous close fetched from Yahoo Finance (primary); any symbols Yahoo cannot price are resolved from secondary NSE/BSE sources (live-first, EOD bhavcopy backstop), with anything still unresolved falling back to the holding's average price
 3. **Metrics Calculation**: Per-holding and portfolio-level metrics computed (values, gains, weights, returns)
-4. **Mode Selection**: User chooses Dashboard or Analysis Mode via sidebar
+4. **Page**: Dashboard, Analytics or Position, from the sidebar; each has its own address
 5. **Visualization**: Interactive charts and tables rendered in the family design system (Paper and Slate appearances)
-6. **Analysis Mode** (optional): Historical data fetched, benchmark comparison computed, advanced analytics rendered
+6. **Analytics and Position**: ten years of history fetched once, every window cut from it, benchmark comparison computed, advanced analytics rendered
 
 ## Usage
 
@@ -77,18 +77,28 @@ How Samhita is built, how to use each mode, what it reads and how to configure i
 ### Sidebar Controls
 
 - **Refresh Prices**: Clear cached prices and fetch fresh data from Yahoo Finance
-- **Mode switch** (Dashboard / Analysis): Switch between the two modes
-- **Enable Anchor Date**: A custom start date for Analysis Mode metrics (optional)
+- **Pages**: Dashboard, Analytics and Position
+- **Measure from a date** (Analytics only): a start date in place of the 1W to MAX window
+- **Appearance**: Paper or Slate
 
-### Dashboard Mode Tabs
+In market hours an open page renews itself every five minutes, without dimming or moving. The appearance,
+window, start date and holding are kept in the address (`/position?symbol=ONGC&window=6M`) and in a cookie
+in that browser, so a refresh returns to the same view.
 
-- **Performance Analysis**: Quick overview of portfolio performance with interactive charts
-- **Portfolio Details**: Detailed holdings table with export capability
+### Dashboard Tabs
+
+- **Performance Analysis**: What each holding did in the latest session, then performance since purchase
+- **Portfolio Details**: The holdings table (select a heading to sort by it) and its Excel export
 - **Holdings Analytics**: Concentration and diversification metrics
 
-### Analysis Mode
+### Position
 
-- Select a timeframe using the buttons (or enable anchor date for custom range)
+- Pick a holding: its value, price, average cost, gain and today's move
+- Its daily close over any window, with your average cost drawn across it, and its highest and lowest close
+
+### Analytics
+
+- Select a timeframe using the buttons (or pick a start date in the sidebar)
 - Review the normalized performance chart vs NIFTY 50
 - Analyze risk-adjusted metrics, benchmark comparison, and attribution analysis
 - Explore rolling analytics, monthly heatmap, and detailed statistics
@@ -99,7 +109,9 @@ What the numbers are:
   account's record. Past trades and dividends are not in it.
 - **A window starts at the last close on or before its first day**; YTD at the last close of the year before.
 - **A dash means not measurable.** Beta, alpha, capture and the other benchmark statistics need at least six
-  daily returns, so 1W shows only the two returns and their difference.
+  daily returns, so 1W shows only the two returns and their difference. Sharpe and Sortino need twenty.
+- **Nothing under a year is annualised**, as the GIPS standards require. CAGR, Calmar, the Information Ratio and
+  Treynor wait for a year of data; alpha over less is for the period itself.
 - **Up and down capture** compare the average day, compounded, on the days the NIFTY 50 rose or fell.
 - **Large one-day moves are named, not corrected.** Yahoo does not adjust for a demerger, so the parent's fall
   counts as a loss. A run of bad prints that comes back within five sessions is dropped.
@@ -130,8 +142,8 @@ Defined in `samhita.py` (the version lives in `ui/theme.py`):
 | `BENCHMARK_TICKER` | `^NSEI` | NIFTY 50 index ticker for benchmark comparison |
 | `BENCHMARK_NAME` | `NIFTY 50` | The benchmark's display name |
 | `RF_RATE` | `6.5%` | Annualised risk-free rate used in the Sharpe and Sortino ratios |
-
-Prices and history are cached for 300 seconds (`@st.cache_data(ttl=300)`).
+| `REFRESH_OPEN`, `REFRESH_CLOSED` | `300`, `900` | Seconds that prices and history are good for, in and out of market hours |
+| `ANNUALISE_FROM_DAYS`, `MIN_RATIO_DAYS` | `350`, `20` | What a window needs before it is annualised, and before it has a Sharpe ratio |
 
 ### Customization
 

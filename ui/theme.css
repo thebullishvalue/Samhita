@@ -2833,6 +2833,35 @@
     .command-bar .cb-instrument .sym, .command-bar .cb-quote .px { color: #000; }
 }
 
+/* ── Swing and Samhita: figures two to a row on a phone ─────────────────────
+   One card to a row put the first chart 2,190px down a 844px screen. The first of
+   five takes the full width, so none is left alone at the end. Amounts step down
+   to 15px, where "₹25,93,005.97" fits half a phone. */
+@media (max-width: 640px) {
+    [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card):has(> [data-testid="stColumn"]:nth-child(5)) {
+        column-gap: var(--s3); row-gap: var(--s3);
+    }
+    [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card):has(> [data-testid="stColumn"]:nth-child(5)) > [data-testid="stColumn"] {
+        min-width: 0; flex-basis: calc((100% - var(--s3)) / 2) !important;
+    }
+    [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .metric-card):has(> [data-testid="stColumn"]:nth-child(5):last-child) > [data-testid="stColumn"]:first-child {
+        flex-basis: 100% !important;
+    }
+    .metric-card { padding: var(--s3); }
+    .metric-card .label { letter-spacing: 0.08em; margin-bottom: var(--s2); }
+    [data-testid="stColumn"] .metric-card h2 { font-size: var(--fs-lg); }
+    [data-testid="stColumn"]:first-child:nth-last-child(5) .metric-card h2 { font-size: var(--fs-xl); }
+    /* The nine windows share one row; MAX used to drop to a second. */
+    [class*="st-key-panelrow-"] [data-testid="stElementContainer"]:has([data-testid="stButtonGroup"]),
+    [class*="st-key-panelrow-"] [data-testid="stButtonGroup"] { width: 100% !important; }
+    [class*="st-key-panelrow-"] [data-testid="stButtonGroup"] [data-baseweb="button-group"] {
+        display: grid !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%;
+    }
+    [class*="st-key-panelrow-"] [data-testid="stButtonGroup"] button {
+        width: 100% !important; min-width: 0 !important; padding-left: 0 !important; padding-right: 0 !important;
+    }
+}
+
 /* ─────────────────────────────────────────────────────────────────────────
    FIDELITY — measured defects, fixed at the rule that caused them
    Found by a scan of every page, tab and expander at 1440 / 1024 / 834 /

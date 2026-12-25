@@ -6,7 +6,7 @@
 
 Portfolio Tracker · Live Prices · Performance · Risk
 
-[![Version](https://img.shields.io/badge/version-2.0.40-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-2.1.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -16,12 +16,16 @@ Portfolio Tracker · Live Prices · Performance · Risk
 ## Overview
 
 SAMHITA (संहिता) is a portfolio tracker built with Streamlit. It reads holdings from
-`Summary Report.xlsx`, prices them live and renders the book two ways:
+`Summary Report.xlsx`, prices them live and renders the book three ways:
 
-- **Dashboard Mode**: the portfolio at a glance: performance, top movers, concentration and
-  composition.
-- **Analysis Mode**: the portfolio against the NIFTY 50 over any window: risk-adjusted returns,
+- **Dashboard**: what the latest session did to the portfolio, holding by holding, then performance,
+  concentration and composition.
+- **Analytics**: the portfolio against the NIFTY 50 over any window: risk-adjusted returns,
   benchmark statistics, drawdowns, rolling analytics and attribution.
+- **Position**: one holding, its price against what was paid for it.
+
+In market hours prices renew on their own. The appearance, window, start date and holding are kept in the
+page's address, so a refresh or a bookmark brings the same view back.
 
 Prices resolve through four tiers, each asked only for the symbols the tiers above it could not
 price: a Yahoo Finance batch quote, Yahoo batch history, the NSE and BSE end-of-day bhavcopy, and
@@ -29,30 +33,31 @@ per-symbol live quotes. Every fetch is traced in the terminal.
 
 ## What It Does
 
-### Dashboard Mode
+### Dashboard
 
 Comprehensive portfolio overview with three organized tabs:
 
 #### Performance Analysis
-- **Performance Snapshot**: Total P&L, Win Rate, Average Winner/Loser, Best/Worst Performer
-- **Top Movers**: Side-by-side horizontal bar charts showing Top 5 Gainers and Losers
+- **Today**: the rupee effect of each holding in the latest session, in a sentence and a chart
+- **Performance Snapshot**: Win Rate, Average Winner/Loser, Best/Worst Performer
+- **Best and Worst Positions**: the five highest and lowest by return on cost, side by side
 - **Risk-Return Profile**: Scatter plot of Return vs Weight (bubble size = current value) with guide lines
 - **Return Attribution**: Waterfall chart showing each holding's contribution to total portfolio return
 - **Portfolio Composition**: Value-weighted treemap with gain/loss coloring
 
 #### Portfolio Details
-- Complete holdings table with rank, asset names, symbols, quantities, prices, values, and returns
+- Complete holdings table, sortable by any column, with asset names, symbols, quantities, prices, values, and returns
 - Indian Rupee formatting (lakhs/crores style) with color-coded gains/losses
-- Export functionality to download raw portfolio data as Excel file
+- Export functionality to download the holdings, with their gains and price sources, as an Excel file
 
 #### Holdings Analytics
 - **Concentration Metrics**: HHI, Effective N, Gini Coefficient, Top 5/10 concentration percentages
 - **Performance Distribution**: Win rate, average/median returns, return dispersion (standard deviation)
 - **Weight Distribution Treemap**: Visualize position sizes with gain/loss coloring
 - **Lorenz Curve**: Concentration curve visualization vs equal-weight reference line
-- **Risk & Return Contribution**: Dual horizontal bar chart showing return contribution and risk weight
+- **Risk & Return Contribution**: Dual horizontal bar chart showing return contribution and share of concentration
 
-### Analysis Mode
+### Analytics
 
 Institutional analytics with NIFTY 50 benchmark comparison:
 
@@ -61,7 +66,7 @@ Institutional analytics with NIFTY 50 benchmark comparison:
 - Custom anchor date support for metrics calculated from a specific start date
 
 #### Risk-Adjusted Performance Metrics
-- **Return Metrics**: Period Return, CAGR, Annualized Volatility, Daily Volatility
+- **Return Metrics**: Period Return, CAGR (a year or longer), Annualized Volatility, Daily Volatility
 - **Risk-Adjusted Ratios**: Sharpe, Sortino, Calmar, Information Ratio, Treynor Ratio
 - **Tail Risk Measures**: VaR (95%, 99%), CVaR (Expected Shortfall)
 - **Distribution Analytics**: Win Rate, Best/Worst Day, Skewness, Kurtosis, Profit Factor
@@ -91,7 +96,7 @@ Put your holdings in `Summary Report.xlsx` beside `samhita.py` (the columns are 
 ## Project Structure
 
 ```
-samhita.py          the app: data layer (the four price tiers), metrics, both modes
+samhita.py          the app: data layer (the four price tiers), metrics, the three pages
 logger_config.py    the family console
 tests/              the engine's tests (pytest -q)
 ui/                 theme.css + theme.py (the family design system), components
@@ -104,6 +109,7 @@ Summary Report.xlsx the portfolio's holdings (the app's input)
 | Document | What it covers |
 |---|---|
 | [Guide](docs/GUIDE.md) | Architecture and data flow, using each mode, the input file, configuration, dependencies, requirements |
+| [Vision](docs/VISION.md) | The questions the app answers, the principles behind it, what it leaves out |
 | [Changelog](CHANGELOG.md) | Every release, newest first |
 
 ## The Pragyam Family

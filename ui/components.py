@@ -557,7 +557,7 @@ def render_nav_brand(title: str = "SAMHITA", tagline: str = "संहिता 
 def render_top_bar(
     *,
     target: str = "",
-    price: float | None = None,
+    price: str | None = None,
     change_pct: float | None = None,
     status_label: str = "",
     status_tone: str = "neutral",
@@ -572,6 +572,9 @@ def render_top_bar(
     current. Nothing renders above this bar; data-quality notices that used
     to sit on top of the page now hang below it in the notice rail, so the
     value is always the first thing on screen.
+
+    ``price`` is text, formatted by the caller: it stood in Western groups and without its rupee
+    sign over a card showing the same amount in lakhs.
 
     ``target``/``price``/``change_pct`` describe the portfolio (omit
     price/change when unresolved, e.g. before prices have loaded).
@@ -607,7 +610,7 @@ def render_top_bar(
             if change_pct is not None else ""
         )
         quote_html = (
-            f'<div class="cb-quote"><span class="px">{price:,.2f}</span>{chg_html}</div>'
+            f'<div class="cb-quote"><span class="px">{html_mod.escape(price)}</span>{chg_html}</div>'
         )
 
     items = list(meta_items or [])
@@ -720,7 +723,7 @@ def render_ticker(rows, seconds_per_item: float = 3.6) -> None:
     duration = max(40.0, len(items) * float(seconds_per_item))
     st.markdown(
         f'<div class="ticker" role="marquee" aria-label="Live holdings tape">'
-        f'<div class="tt-track" style="--tt-duration:{duration:.0f}s">{run}{run}</div>'
+        f'<div class="tt-track" style="--tt-duration:{duration:.0f}s">{run}<span aria-hidden="true" style="display:contents">{run}</span></div>'
         f'</div>',
         unsafe_allow_html=True,
     )
@@ -972,6 +975,7 @@ def render_data_table(
     col_labels: dict[str, str] | None = None,
     max_height: int = 520,
     row_height: int = 30,
+    sortable: bool = False,
 ) -> None:
     """Render a DataFrame as the app's one institutional table.
 
@@ -1004,6 +1008,8 @@ def render_data_table(
         the index if shown, else the first column).
     col_labels : explicit header overrides ``{raw_name: display}``; any column
         not listed is auto-prettified (``MSF_Osc`` → ``MSF Osc``).
+    sortable : headings become buttons that sort by their column, in the browser, on the
+        unrounded values; the label column stays in view when the table scrolls sideways.
     """
     if df is None or getattr(df, "empty", True):
         st.markdown('<div class="panel-state">No rows to display.</div>',
@@ -1045,7 +1051,9 @@ def render_data_table(
             cells.append(f'<th class="lbl">{html_mod.escape(str(idx_header))}</th>')
         for c in cols:
             cls = "num" if c in numeric_cols and c != label_col else "lbl" if c == label_col else "txt"
-            cells.append(f'<th class="{cls}">{html_mod.escape(_header(c))}</th>')
+            text = html_mod.escape(_header(c))
+            cells.append(f'<th class="{cls}"><button type="button">{text}</button></th>' if sortable
+                         else f'<th class="{cls}">{text}</th>')
         return "".join(cells)
 
     def _value_html(c: str, val) -> str:
@@ -1079,7 +1087,10 @@ def render_data_table(
             tds.append(f'<td class="lbl">{_fmt_cell(idx, precision)}</td>')
         for c in cols:
             cls = "num" if c in numeric_cols and c != label_col else "lbl" if c == label_col else "txt"
-            tds.append(f'<td class="{cls}">{_value_html(c, row[c])}</td>')
+            raw = f' data-v="{html_mod.escape(str(row[c]))}"' if sortable else ""
+            if sortable and cls == "txt":        # a long name is cut to its column; the pointer gives it whole
+                raw += f' title="{html_mod.escape(str(row[c]))}"'
+            tds.append(f'<td class="{cls}"{raw}>{_value_html(c, row[c])}</td>')
         body_rows.append(f"<tr>{''.join(tds)}</tr>")
 
     n_rows = len(view)
@@ -1092,6 +1103,37 @@ def render_data_table(
     # are restated here as literals (see _TABLE_TOKENS_*). Values below mirror
     # theme.css exactly: --fs-2xs header, --fs-xs body, s2/s3 cell padding,
     # hairline rules. Nothing here is a one-off number.
+    sort_css = sort_js = ""
+    if sortable:
+        sort_css = f"""
+    th button {{ all:unset; cursor:pointer; }}
+    th button:hover, th[aria-sort] button {{ color:{t['ink_primary']}; }}
+    th button:focus-visible {{ outline:2px solid {t['accent']}; outline-offset:3px; border-radius:2px; }}
+    th[aria-sort=ascending] button::after {{ content:" ↑"; }}
+    th[aria-sort=descending] button::after {{ content:" ↓"; }}
+    .lbl {{ position:sticky; left:0; background:{t['surface_a']}; z-index:1; }}
+    thead th.lbl {{ z-index:3; background:{t['header_a']}; }}
+    td.txt {{ max-width:190px; overflow:hidden; text-overflow:ellipsis; }}
+    @media (pointer:coarse) {{ th button {{ padding:8px 0; margin:-8px 0; }} }}"""
+        # A number starts from its largest, a name from A; a second press turns it round.
+        sort_js = """<script>
+    const body = document.querySelector('tbody');
+    document.querySelectorAll('th button').forEach(b => b.onclick = () => {
+      const th = b.parentElement, i = th.cellIndex, num = th.classList.contains('num');
+      const now = th.getAttribute('aria-sort');
+      const up = now ? now === 'descending' : !num;
+      document.querySelectorAll('th').forEach(h => h.removeAttribute('aria-sort'));
+      th.setAttribute('aria-sort', up ? 'ascending' : 'descending');
+      const val = r => r.cells[i].dataset.v;
+      const gone = v => num && !Number.isFinite(parseFloat(v));
+      [...body.rows].sort((x, y) => {
+        const a = val(x), c = val(y);
+        if (gone(a) || gone(c)) return gone(a) - gone(c);
+        return (num ? a - c : a.localeCompare(c)) * (up ? 1 : -1);
+      }).forEach(r => body.append(r));
+    });
+    </script>"""
+
     table_html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
     @import url('{_TABLE_FONTS}');
     * {{ margin:0; padding:0; box-sizing:border-box; }}
@@ -1141,11 +1183,12 @@ def render_data_table(
     tbody td.num {{ text-align:right; }}
     tbody td.lbl {{ font-weight:600; color:{t['ink_primary']}; }}
     tbody td.txt {{ color:{t['ink_tertiary']}; }}
+    {sort_css}
     </style></head><body>
     <div class="tt-scroll"><table>
     <thead><tr>{_header_cells()}</tr></thead>
     <tbody>{''.join(body_rows)}</tbody>
-    </table></div></body></html>"""
+    </table></div>{sort_js}</body></html>"""
 
     # +8: the panel pads the table's element container by --s2 (8px) under its
     # header (theme.css); the container's height is the one given here, so the

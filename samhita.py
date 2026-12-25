@@ -12,12 +12,14 @@ UI — "Obsidian Quant" Institutional Research Terminal design language.
 from __future__ import annotations
 
 import html as _html
+import json
 import sys
 import time
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
 from typing import Any, NamedTuple
+from urllib.parse import parse_qsl, quote, unquote, urlencode
 
 import numpy as np
 import pandas as pd
@@ -26,6 +28,7 @@ import plotly.graph_objects as go
 import streamlit as st
 import yfinance as yf
 from plotly.subplots import make_subplots
+from streamlit.components.v1 import html as components_html
 
 from ui.theme import (
     _zero_unsigned,
@@ -46,9 +49,10 @@ from ui.theme import (
     style_axes,
 )
 from ui.components import (
+    panel,
     render_chart_panel,
-    render_control_hint,
     render_empty_state,
+    render_interpretation_card,
     render_kpi_strip,
     render_metric_card,
     render_nav_brand,
@@ -105,6 +109,11 @@ CHART_MARGIN_HEATMAP = dict(l=10, r=10, t=44, b=16)  # top-axis heatmap
 # must already be correct. Get it backwards and the very first paint puts one
 # theme's ink on the other theme's ground.
 APPEARANCES = ("Paper", "Slate")
+
+#: Where the reader's choices are kept between visits, beside the address.
+VIEW_COOKIE = "samhita_view"
+#: The earliest start date Analytics takes.
+ANCHOR_MIN = date(2010, 1, 1)
 
 # Indian Standard Time, named once. The host's clock is UTC on Streamlit Cloud, so a bare
 # datetime.now() printed a time five and a half hours behind the footer's, and dated every
@@ -681,8 +690,24 @@ def _repair_prev_close(resolved: dict[str, Quote]) -> None:
                    f"{fixed} holding(s)")
 
 
-@st.cache_data(ttl=300, show_spinner=False)
-def _resolve_quotes_cached(symbols: tuple[str, ...]) -> tuple[dict[str, tuple], datetime]:
+#: How long market data is good for: while the market trades, and while nothing moves.
+REFRESH_OPEN, REFRESH_CLOSED = 300, 900
+
+
+def _epoch() -> str:
+    """Names the stretch of time one fetch serves; when it changes, market data is due again.
+
+    Part of each cache key, so the page can tell that a wait is coming and show the progress card.
+    With a bare time-to-live only a visit's first fetch was announced: any later one left the
+    reader on a dimmed page.
+    """
+    is_open = _nse_open()
+    every = REFRESH_OPEN if is_open else REFRESH_CLOSED
+    return f"{'open' if is_open else 'closed'}:{int(_now_ist().timestamp() // every)}"
+
+
+@st.cache_data(ttl=REFRESH_CLOSED, max_entries=8, show_spinner=False)
+def _resolve_quotes_cached(symbols: tuple[str, ...], epoch: str = "") -> tuple[dict[str, tuple], datetime]:
     """The walk itself, cached as PLAIN tuples with the time it was made.
 
     Never cache Quote: Streamlit re-executes this script on every rerun, which makes a new Quote
@@ -695,7 +720,7 @@ def _resolve_quotes_cached(symbols: tuple[str, ...]) -> tuple[dict[str, tuple], 
 
 def resolve_quotes(symbols: tuple[str, ...]) -> tuple[dict[str, Quote], datetime]:
     """{symbol: Quote} for the portfolio, and when the quotes were fetched."""
-    raw, fetched_at = _resolve_quotes_cached(symbols)
+    raw, fetched_at = _resolve_quotes_cached(symbols, _epoch())
     return {s: Quote(*q) for s, q in raw.items()}, fetched_at
 
 
@@ -954,10 +979,18 @@ def format_currency(value: float) -> str:
 def to_excel(df: pd.DataFrame) -> bytes:
     """Generate Excel file from DataFrame."""
     output = BytesIO()
-    # Drop calculated columns that may cause issues or are redundant for a base export
-    export_df = df.drop(columns=['INVESTED', 'CURR. VALUE', 'GAIN', 'GAIN %', 'WT', 'WEIGHTED RETURN %', 'FETCHED PRICE', 'SETTLED'], errors='ignore')
+    # What the screen shows, plus where each price came from. The input's own columns stay first, so
+    # the file can be read back as a portfolio.
+    export_df = df.drop(columns=['FETCHED PRICE', 'SETTLED'], errors='ignore')
     with pd.ExcelWriter(output, engine='openpyxl') as writer:
         export_df.to_excel(writer, index=False, sheet_name='Portfolio')
+        sheet = writer.sheets['Portfolio']
+        sheet.freeze_panes = 'A2'
+        for cells, name in zip(sheet.iter_cols(), export_df.columns):
+            sheet.column_dimensions[cells[0].column_letter].width = 34 if name == 'ASSET NAME' else 18
+            if pd.api.types.is_float_dtype(export_df[name]):
+                for cell in cells[1:]:
+                    cell.number_format = '#,##0.00'
     return output.getvalue()
 
 
@@ -1125,6 +1158,109 @@ def theme_choice() -> str:
     return choice if choice in APPEARANCES else APPEARANCES[0]
 
 
+def _restore_from_url() -> None:
+    """Once per visit, take the reader's choices from the address, or else from this browser's cookie.
+
+    A browser refresh starts a new session, which used to bring back Paper and 1Y whatever had
+    been chosen. A value that is not one of ours is ignored.
+    """
+    if st.session_state.get("_url_read"):
+        return
+    st.session_state["_url_read"] = True
+    cookie = dict(parse_qsl(unquote(st.context.cookies.get(VIEW_COOKIE, ""))))
+    asked = cookie | st.query_params.to_dict()
+    if (mode := asked.get("theme", "").title()) in APPEARANCES:
+        st.session_state[_THEME_CHOICE] = mode
+    if (window := asked.get("window", "").upper()) in TIMEFRAMES:
+        st.session_state["tf_selected"] = window
+    if symbol := asked.get("symbol", ""):
+        st.session_state["position"] = symbol.upper()      # checked against the book where it is used
+    try:
+        anchor = date.fromisoformat(asked.get("from", ""))
+    except ValueError:
+        return
+    if ANCHOR_MIN <= anchor <= _today_ist():
+        st.session_state["anchor_date"] = anchor
+
+
+def _view_state(page: str) -> tuple[dict[str, str], dict[str, str]]:
+    """The reader's choices: those that shape this page, for the address, and all, for the cookie.
+    Defaults are left out."""
+    every: dict[str, str] = {}
+    if theme_choice() != APPEARANCES[0]:
+        every["theme"] = theme_choice().lower()
+    if (window := st.session_state.get("tf_selected", "1Y")) != "1Y":
+        every["window"] = window
+    if anchor := st.session_state.get("anchor_date"):
+        every["from"] = anchor.isoformat()
+    if symbol := st.session_state.get("position"):
+        every["symbol"] = symbol
+    shown = {"dashboard": {"theme"}, "position": {"theme", "window", "symbol"},
+             "analytics": {"theme", "from" if "from" in every else "window"}}[page]
+    return {k: v for k, v in every.items() if k in shown}, every
+
+
+def _save_view(page: str) -> None:
+    """Write the choices to the address and to a cookie, last thing on the page.
+
+    By script, not st.query_params: that adds a step to the browser's history at each write, so
+    Back returned to the page just left, for ever. Replacing the entry leaves Back as it was. The
+    cookie serves a host that frames the app, where the address bar is not this page's own.
+    """
+    shown, every = _view_state(page)
+    address = json.dumps("?" + urlencode(shown) if shown else "").replace("<", "\\u003c")
+    cookie = json.dumps(f"{VIEW_COOKIE}={quote(urlencode(every))}; path=/; max-age=31536000; SameSite=Lax")
+    # The marker is the family stylesheet's: it takes a script-only frame out of the layout.
+    components_html(f"""<script>/* sidebar-popover-guard · {page} */(function(){{try{{
+        var w = window.parent, l = w.location, at = l.pathname.replace(/\\/+$/, '');
+        w.document.cookie = {cookie};
+        var here = /\\/(analytics|position)$/.exec(at);
+        if ((here ? here[1] : 'dashboard') === '{page}' && l.search !== {address})
+            w.history.replaceState(w.history.state, '', l.pathname + {address} + l.hash);
+    }}catch(e){{}}}})();</script>""", height=0)
+
+
+@st.fragment(run_every=60)
+def _keep_current(epoch: str, symbols: tuple[str, ...], with_history: bool) -> None:
+    """In market hours, renew the page's data and then redraw it.
+
+    The fetch happens here, behind a page that stays readable, and the redraw finds it in the
+    cache. Nothing runs while the market is shut, but for the one redraw that closes the day.
+    """
+    if _epoch() == epoch or not (_nse_open() or epoch.startswith("open")):
+        return
+    resolve_quotes(symbols)
+    if with_history:
+        book = list(dict.fromkeys(symbols))
+        fetch_analysis_data(book, _today_ist() - timedelta(days=30))
+        st.session_state['_samhita_an_key'] = _history_key(book, _today_ist() - timedelta(days=30))
+    st.session_state['_samhita_epoch'] = _epoch()     # it is fetched: no progress card for it
+    st.rerun()
+
+
+def _anchor_control() -> date | None:
+    """The custom start date. It acts on Analytics alone, so it is drawn only there; the choice is
+    kept in a key of its own, since Streamlit forgets a widget's on a page that does not draw it."""
+    st.markdown('<div class="sidebar-title">Start Date</div>', unsafe_allow_html=True)
+    kept = st.session_state.get("anchor_date")
+    st.session_state.setdefault("use_anchor_date", kept is not None)
+    chosen = None
+    if st.toggle("Measure from a date", key="use_anchor_date",
+                 help="Replaces the 1W to MAX window with one that starts on the date you pick"):
+        st.session_state.setdefault("anchor_picker", kept or _today_ist() - timedelta(days=365))
+        chosen = st.date_input("Start date", key="anchor_picker", label_visibility="collapsed",
+                               min_value=ANCHOR_MIN, max_value=_today_ist())
+    st.session_state["anchor_date"] = chosen
+    return chosen
+
+
+def _retry_button(key: str) -> None:
+    """The way out of a failed fetch, beside the message: on a phone the rail is closed."""
+    if st.button("Try again", key=key):
+        st.cache_data.clear()
+        st.rerun()
+
+
 def _render_appearance_control() -> None:
     """The theme switch — LAST control in the rail, deliberately.
 
@@ -1208,19 +1344,18 @@ def _quote_notices(df: pd.DataFrame, skipped: list[str] | None = None) -> list[d
                      f"{oldest:%d %b %Y}). They count as no change today."),
         })
 
-    # The basis is a portfolio-level aggregate: if it comes from more than one
-    # place the total is only as consistent as the mix, so name the mix.
-    if 'PRICE SOURCE' in df.columns:
+    # Which sources answered. After the close they all give the same settled price, so there is
+    # nothing to say; while the market trades, an end-of-day price among live ones matters.
+    if 'PRICE SOURCE' in df.columns and _nse_open():
         mix = df['PRICE SOURCE'].value_counts().to_dict()
-        primary = "yahoo:quote"
-        if mix and set(mix) != {primary}:
-            summary = " · ".join(f"{k or 'unpriced'} {v}" for k, v in mix.items())
+        if set(mix) - {"yahoo:quote", ""}:
+            names = {"yahoo:quote": "Yahoo live", "yahoo:history": "Yahoo daily", "": "none"}
+            summary = ", ".join(f"{names.get(k, k.replace(':', ' ').upper())} ({v})" for k, v in mix.items())
             notices.append({
                 "kind": "info",
-                "title": "Mixed price sources",
-                "body": (f"{summary}. The previous-close basis is reconciled to "
-                         f"exchange settlement, so today's change is comparable "
-                         f"across sources; the prices themselves are not all live."),
+                "title": "Not all prices are live",
+                "body": (f"Sources that answered: {_html.escape(summary)}. Today's change is still measured "
+                         f"from one previous close, the exchange's."),
             })
     return notices
 
@@ -1231,7 +1366,7 @@ def main() -> None:
         page_title="SAMHITA | Portfolio Intelligence",
         page_icon="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzNENkZFOCIgc3Ryb2tlLXdpZHRoPSIyIi8+PHBhdGggZD0iTTggMTRsMy01IDIgMyAzLTQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzNENkZFOCIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4=",
         layout="wide",
-        initial_sidebar_state="expanded",
+        initial_sidebar_state="auto",      # open on a desk; closed on a phone, where it covered the figures
     )
 
     # ─── Resolve the appearance BEFORE anything is styled ──────────────────
@@ -1243,6 +1378,7 @@ def main() -> None:
     # disagree about which theme is active. Reading the DURABLE choice here,
     # first, makes the whole run — CSS, charts, tables, iframes — agree on one
     # value.
+    _restore_from_url()
     st.session_state["theme"] = "light" if theme_choice() == "Paper" else "dark"
     inject_css(theme=st.session_state["theme"])
     capture_library_output()
@@ -1256,6 +1392,21 @@ def main() -> None:
     # progress_bar() call; cleared when the run ends.
     progress_slot = st.empty()
 
+    # Real pages, not a radio. The rail's navigation is the app's own
+    # structure — Streamlit pins it to the top of the sidebar and gives each
+    # page a URL of its own, so a view can be linked to and returned to. A
+    # radio posing as navigation gives up both and reads as a setting.
+    # Resolved before the rail, so a control that acts on one page is drawn on that page only.
+    page = st.navigation([
+        st.Page(lambda: _page_dashboard(), title="Dashboard",
+                icon=":material/dashboard:", url_path="dashboard", default=True),
+        st.Page(lambda: _page_analytics(), title="Analytics",
+                icon=":material/monitoring:", url_path="analytics"),
+        st.Page(lambda: _page_position(), title="Position",
+                icon=":material/candlestick_chart:", url_path="position"),
+    ], position="sidebar")
+    page_name = page.url_path or "dashboard"
+
     # ─── The control rail ──────────────────────────────────────────────────
     # Everything GLOBAL lives here — what to do with the session, what to look
     # at, how the app looks. A control's position is the only reliable statement
@@ -1263,8 +1414,7 @@ def main() -> None:
     # they change, never here.
     #
     # Rail order is by frequency of use: View (every visit) → Session
-    # (occasionally) → Anchor (rarely) → System (read-only) → Appearance
-    # (almost never).
+    # (occasionally) → Start Date (rarely, Analytics only) → Appearance (almost never).
     with st.sidebar:
         # The mark, always at the very top. Streamlit pins its own page-nav to
         # the top of the sidebar and nothing emitted from Python can precede it
@@ -1277,23 +1427,12 @@ def main() -> None:
             st.cache_data.clear()
             # Re-arm the progress cards: the next run is a real (slow) cache
             # miss, so show loading feedback for both surfaces.
-            st.session_state.pop('_samhita_dash_loaded', None)
+            st.session_state.pop('_samhita_epoch', None)
             st.session_state.pop('_samhita_an_key', None)
             st.toast("Price cache cleared")
             st.rerun()
 
-        st.markdown('<div class="sidebar-title">Anchor Date</div>', unsafe_allow_html=True)
-        render_control_hint("Custom start date · analysis metrics only")
-        use_anchor = st.toggle("Enable Anchor Date", value=False, key="use_anchor_date")
-        anchor_date = None
-        if use_anchor:
-            anchor_date = st.date_input(
-                "Investment Start Date",
-                value=_today_ist() - timedelta(days=365),
-                max_value=_today_ist(),
-                min_value=datetime(2010, 1, 1).date(),
-                label_visibility="collapsed",
-            )
+        anchor_date = _anchor_control() if page_name == "analytics" else None
 
         _render_appearance_control()
 
@@ -1339,33 +1478,36 @@ def main() -> None:
         _render_footer()
         return
 
-    # Themed progress card — shown on the first load of the session; prices are
-    # cached afterwards, so cosmetic reruns stay instant and quiet.
-    _show_prog = not st.session_state.get('_samhita_dash_loaded', False)
+    # Themed progress card — shown whenever quotes are due to be fetched; between fetches they
+    # are cached, so cosmetic reruns stay instant and quiet.
+    epoch = _epoch()
+    _show_prog = st.session_state.get('_samhita_epoch') != epoch
 
     def _dash_progress(pct: int, label: str, sub: str = "") -> None:
         if _show_prog:
             progress_bar(progress_slot, pct, label, sub)
 
+    _keep_current(epoch, tuple(df['SYMBOL']), page_name != "dashboard")
     df, metrics = calculate_metrics(df, progress=_dash_progress)
 
     if _show_prog:
         progress_bar(progress_slot, 100, "Portfolio Ready",
                      f"{len(df)} holdings")
         progress_slot.empty()
-        st.session_state['_samhita_dash_loaded'] = True
+        st.session_state['_samhita_epoch'] = epoch
 
     # ─── The page shell, identical on every page ───────────────────────────
     # Order is fixed and means something: the TAPE (what moved) sits above the
     # COMMAND BAR (what the portfolio is worth), which sits above the NOTICE
-    # RAIL (the caveats on that), and the KPI strip answers "what changed since
-    # I last looked" in one saccade before any page's own content begins.
-    def _shell() -> None:
+    # RAIL (the caveats on that). Then the page's own answer. The headline cards are the
+    # Dashboard's: on the other pages they stood between the reader and what they came for.
+    def _shell(headline: bool = False) -> None:
         # ─── The tape ──────────────────────────────────────────────────────────
         # The one element in the app that moves, because a tape is a thing that
         # moves. Fed from the quotes this run already resolved, so it cannot
         # disagree with the numbers below it.
-        render_ticker(zip(df['SYMBOL'], df['CURRENT PRICE'], df['TODAY %']))
+        _quoted = df[df['FETCHED PRICE'].notna()]      # a cost is not a price: it does not run on the tape
+        render_ticker(zip(_quoted['SYMBOL'], _quoted['CURRENT PRICE'], _quoted['TODAY %']))
 
         # ─── The command bar ───────────────────────────────────────────────────
         # Reading order left to right is identity → value → trust: whose portfolio,
@@ -1383,8 +1525,8 @@ def main() -> None:
             _status, _tone = f"PARTIAL {_priced}/{_n}", "warning"
         render_top_bar(
             target="PORTFOLIO",
-            price=float(metrics['Total Current Value']),
-            change_pct=float(metrics['Today Return %']),
+            price=format_currency(metrics['Total Current Value']),
+            change_pct=float(metrics['Today Return %']) if _priced else None,
             status_label=_status,
             status_tone=_tone,
             meta_items=[
@@ -1395,6 +1537,10 @@ def main() -> None:
             ],
         )
         render_notice_rail(_quote_notices(df, skipped))
+        if _priced == 0:
+            _retry_button("retry-quotes")
+        if not headline:
+            return
 
         # ─── The headline readings ─────────────────────────────────────────────
         # A KPI strip, not a row of columns: it caps row width so the cards never
@@ -1405,18 +1551,19 @@ def main() -> None:
         _today_chg = float(metrics['Today Change'])
         render_kpi_strip([
             dict(label="Portfolio Value", value=format_currency(metrics['Total Current Value']),
-                 subtext=f"Invested {format_currency(metrics['Total Invested'])}",
+                 subtext=f"Invested {format_currency(metrics['Total Invested'])}" if _priced else "At cost · no quotes",
                  color_class="neutral", icon="briefcase"),
-            dict(label="Absolute Gain", value=f"{'+' if _gain > 0 else ''}{format_currency(_gain)}",
+            # With no quote at all the book stands at cost, and a gain of nil would be an invention.
+            dict(label="Absolute Gain", value=_signed_rupees(_gain) if _priced else "—",
                  subtext="Since inception", icon="trending",
-                 color_class="success" if _gain >= 0 else "danger"),
-            dict(label="Total Return", value=f"{'+' if _ret > 0 else ''}{_ret:.2f}%",
+                 color_class=_by_sign(_gain) if _priced else "neutral"),
+            dict(label="Total Return", value=_stat(_ret, "+.2f", "%") if _priced else "—",
                  subtext="Against cost basis", icon="target",
-                 color_class="success" if _ret >= 0 else "danger"),
-            dict(label="Today", value=f"{'+' if _today > 0 else ''}{_today:.2f}%",
-                 subtext=f"{'+' if _today_chg > 0 else ''}{format_currency(_today_chg)}",
+                 color_class=_by_sign(_ret) if _priced else "neutral"),
+            dict(label="Today", value=_stat(_today, "+.2f", "%") if _priced else "—",
+                 subtext=_signed_rupees(_today_chg) if _priced else "No quotes",
                  icon="activity",
-                 color_class="success" if _today >= 0 else "danger"),
+                 color_class=_by_sign(_today) if _priced else "neutral"),
             dict(label="Concentration", value=f"{metrics['Top 5 Concentration']:.1f}%",
                  subtext="Top 5 holdings", icon="layers",
                  color_class="warning" if metrics['Top 5 Concentration'] > 50 else "neutral"),
@@ -1440,7 +1587,7 @@ def main() -> None:
             )
 
     def _page_dashboard() -> None:
-        _shell()
+        _shell(headline=True)
         _safe_render("Dashboard", lambda: _render_dashboard(df, metrics))
 
     def _page_analytics() -> None:
@@ -1448,25 +1595,94 @@ def main() -> None:
         _safe_render("Analytics", lambda: render_analysis_mode(
             df, metrics, anchor_date, progress_slot=progress_slot))
 
-    # Real pages, not a radio. The rail's navigation is the app's own
-    # structure — Streamlit pins it to the top of the sidebar and gives each
-    # page a URL of its own, so a view can be linked to and returned to. A
-    # radio posing as navigation gives up both and reads as a setting.
-    st.navigation([
-        st.Page(_page_dashboard, title="Dashboard",
-                icon=":material/dashboard:", url_path="dashboard", default=True),
-        st.Page(_page_analytics, title="Analytics",
-                icon=":material/monitoring:", url_path="analytics"),
-    ], position="sidebar").run()
+    def _page_position() -> None:
+        _shell()
+        _safe_render("Position", lambda: _render_position(df, progress_slot=progress_slot))
+
+    page.run()
+    _save_view(page_name)
 
     _render_footer()
 
 
+def _signed_rupees(value: float) -> str:
+    return ("+" if value >= 0.005 else "") + format_currency(value)
+
+
+def _by_sign(value: float) -> str:
+    """A card's colour: gain, loss, or neither where the figure prints as zero."""
+    return "success" if value >= 0.005 else "danger" if value <= -0.005 else "neutral"
+
+
+def _whole_rupees(value: float) -> str:
+    """Signed, without paise: beside a bar on a phone there is no room for them."""
+    return _signed_rupees(round(value)).removesuffix(".00")
+
+
+def _count(n: int, noun: str = "holding") -> str:
+    return f"{n} {noun}{'' if n == 1 else 's'}"
+
+
+def today_read(df: pd.DataFrame) -> str:
+    """The session in a sentence or two: how many rose and fell, and which holding mattered most."""
+    change = df.groupby('SYMBOL', sort=False)['TODAY CHANGE'].sum()
+    up, down = int((change >= 0.005).sum()), int((change <= -0.005).sum())
+    if not up and not down:
+        return "No holding has moved in this session."
+    parts = [f"{_count(up)} rose, {down} fell and {len(change) - up - down} did not move."]
+    if down:
+        parts.append(f"<strong>{_html.escape(change.idxmin())}</strong> cost the most, "
+                     f"{_whole_rupees(change.min())}.")
+    if up:
+        parts.append(f"<strong>{_html.escape(change.idxmax())}</strong> added the most, "
+                     f"{_whole_rupees(change.max())}.")
+    return " ".join(parts)
+
+
+def _render_today(df: pd.DataFrame, metrics: dict) -> None:
+    """What each holding did to the portfolio in the latest session, in rupees."""
+    session = metrics['Session']
+    when = f"{session:%d %b %Y}" if session else "Latest session"
+    render_section_header("Today", f"{when} · what each holding added to or took from the portfolio",
+                          icon="activity", accent="cyan")
+    render_interpretation_card("In short", today_read(df))
+    moves = (df.assign(BASE=df['CURR. VALUE'] - df['TODAY CHANGE'])
+             .groupby('SYMBOL', sort=False)[['TODAY CHANGE', 'BASE', 'WT']].sum())
+    moves = moves[moves['TODAY CHANGE'].abs() >= 0.005]
+    if moves.empty:
+        return
+    shown = pd.concat([moves[moves['TODAY CHANGE'] > 0].nlargest(6, 'TODAY CHANGE'),
+                       moves[moves['TODAY CHANGE'] < 0].nsmallest(6, 'TODAY CHANGE')]
+                      ).sort_values('TODAY CHANGE')
+    pct = shown['TODAY CHANGE'] / shown['BASE'] * 100
+    rupees = [_whole_rupees(v) for v in shown['TODAY CHANGE']]
+    fig = go.Figure(go.Bar(
+        y=shown.index, x=shown['TODAY CHANGE'], orientation='h',
+        marker_color=[chart_color("emerald") if v > 0 else chart_color("rose") for v in shown['TODAY CHANGE']],
+        text=rupees, textposition='outside', cliponaxis=False,
+        textfont=dict(size=10, color=ink_muted(), family=CHART_FONT),
+        customdata=[[a, _stat(b, "+.2f", "%").replace("-", "\u2212"), f"{w:.1f}%"]
+                    for a, b, w in zip(rupees, pct, shown['WT'])],
+        hovertemplate=("<b>%{y}</b><br>Effect: %{customdata[0]}<br>Price: %{customdata[1]}"
+                       "<br>Weight: %{customdata[2]}<extra></extra>"),
+    ))
+    _apply_theme(fig, height=len(shown) * 26 + 60, margin=dict(l=10, r=10, t=10, b=30))
+    fig.update_yaxes(showgrid=False, zeroline=False)
+    fig.update_xaxes(tickformat=",.0f", nticks=5)
+    fig.update_layout(hovermode="closest")
+    _pad_for_value_labels(fig, frac=0.45)
+    render_chart_panel(fig, key="today-effect", context=f"PORTFOLIO · {when} · ₹ effect",
+                       meta=f"{len(shown)} of {_count(len(moves), 'move')}" if len(shown) < len(moves) else "")
+
+
 def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
-    """The Dashboard page — holdings, movers, composition, concentration."""
+    """The Dashboard page — today, holdings, composition, concentration."""
     tab1, tab2, tab3 = st.tabs(["Performance Analysis", "Portfolio Details", "Holdings Analytics"])
 
     with tab1:
+        if df['FETCHED PRICE'].notna().any():
+            _render_today(df, metrics)
+
         # ── Performance Snapshot ────────────────────────────────────────
         render_section_header(
             "Performance Snapshot",
@@ -1474,10 +1690,6 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
             icon="activity",
             accent="emerald",
         )
-
-        total_gain = df['GAIN'].sum()
-        total_invested = df['INVESTED'].sum()
-        total_return_pct = (total_gain / total_invested * 100) if total_invested > 0 else 0
 
         winners = df[df['GAIN %'] > 0]
         losers = df[df['GAIN %'] < 0]
@@ -1491,15 +1703,8 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
         best_performer = df.loc[df['GAIN %'].idxmax()]
         worst_performer = df.loc[df['GAIN %'].idxmin()]
 
-        c1, c2, c3, c4, c5, c6 = st.columns(6)
-
-        with c1:
-            render_metric_card(
-                "Total P&L",
-                format_currency(total_gain),
-                subtext=f"{total_return_pct:+.2f}% return",
-                color_class="success" if total_gain >= 0 else "danger",
-            )
+        # Total gain is not here: the headline above already states it.
+        c2, c3, c4, c5, c6 = st.columns(5)
 
         with c2:
             win_rate = (n_winners / n_total * 100) if n_total > 0 else 0
@@ -1549,8 +1754,8 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
 
         # ── Top Movers ──────────────────────────────────────────────────
         render_section_header(
-            "Top Movers",
-            "Best and worst five positions by return on cost",
+            "Best and Worst Positions",
+            "The five highest and five lowest by return on cost, since purchase",
             icon="trending",
             accent="cyan",
         )
@@ -1582,7 +1787,7 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
                 title="Absolute Return %",
             )
             _pad_for_value_labels(fig_gainers)
-            render_chart_panel(fig_gainers, key="top-gainers", title="Top Gainers",
+            render_chart_panel(fig_gainers, key="top-gainers", title="Best",
                                context="best 5 by return on cost")
 
         with col_losers:
@@ -1610,7 +1815,7 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
                 title="Absolute Return %",
             )
             _pad_for_value_labels(fig_losers)
-            render_chart_panel(fig_losers, key="top-losers", title="Top Losers",
+            render_chart_panel(fig_losers, key="top-losers", title="Worst",
                                context="worst 5 by return on cost")
 
         # ── Risk-Return Profile ─────────────────────────────────────────
@@ -1798,10 +2003,9 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
         # gives it the same header anatomy as every chart on the page, and
         # `sign_color_cols` does the gain/loss tinting from the theme.
         holdings = df[['SYMBOL', 'ASSET NAME', 'QUANTITY', 'AVERAGE PRICE',
-                       'CURRENT PRICE', 'INVESTED', 'CURR. VALUE',
-                       'GAIN', 'GAIN %', 'TODAY %', 'WT']].copy()
+                       'CURRENT PRICE', 'INVESTED', 'CURR. VALUE', 'WT',
+                       'GAIN', 'GAIN %', 'TODAY CHANGE', 'TODAY %']].copy()
         holdings = holdings.sort_values('CURR. VALUE', ascending=False)
-        holdings.insert(0, 'RANK', range(1, len(holdings) + 1))
 
         render_table_panel(
             holdings, key="holdings",
@@ -1811,21 +2015,22 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
                   else ("LIVE", "success") if metrics['Live'] else ("CLOSED", "neutral")),
             label_col='SYMBOL',
             show_index=False,
-            sign_color_cols={'GAIN', 'GAIN %', 'TODAY %'},
+            sign_color_cols={'GAIN', 'GAIN %', 'TODAY CHANGE', 'TODAY %'},
+            sortable=True,
             col_precision={'QUANTITY': 0, 'AVERAGE PRICE': 2, 'CURRENT PRICE': 2,
                            'INVESTED': 0, 'CURR. VALUE': 0, 'GAIN': 0,
-                           'GAIN %': 2, 'TODAY %': 2, 'WT': 2, 'RANK': 0},
+                           'GAIN %': 2, 'TODAY CHANGE': 0, 'TODAY %': 2, 'WT': 2},
             col_labels={'CURR. VALUE': 'Value', 'AVERAGE PRICE': 'Avg Cost',
                         'CURRENT PRICE': 'Price', 'GAIN %': 'Gain %',
-                        'TODAY %': 'Today %', 'WT': 'Weight %'},
+                        'TODAY CHANGE': 'Today ₹', 'TODAY %': 'Today %', 'WT': 'Weight %'},
             max_height=560,
         )
-        render_note("Amounts in rupees. Gain is against cost basis; "
+        render_note("Amounts in rupees. Select a heading to sort by it. Gain is against cost basis; "
                     "Today % is against the previous session's close.")
 
         excel_data = to_excel(df)
         st.download_button(
-            "Export Raw Portfolio Data (Excel)",
+            "Export Holdings (Excel)",
             excel_data,
             file_name=f"Samhita_portfolio_details_{_now_ist():%Y%m%d}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheet.sheet",
@@ -1856,8 +2061,7 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
         c1, c2, c3, c4, c5, c6 = st.columns(6)
 
         with c1:
-            render_metric_card("Holdings", f"{n_holdings}", subtext="Unique positions",
-                               color_class="warning")
+            render_metric_card("Holdings", f"{n_holdings}", subtext="Unique positions")
         with c2:
             top5 = metrics['Top 5 Concentration']
             render_metric_card("Top 5", f"{top5:.1f}%", subtext="Concentration",
@@ -1967,8 +2171,8 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
 
 
         render_section_header(
-            "Risk & Return Contribution",
-            "What each holding adds to return, beside what it adds to concentration",
+            "Return & Concentration Contribution",
+            "What each holding adds to return, beside its share of the HHI (weight squared)",
             icon="shield", accent="rose",
         )
 
@@ -1981,7 +2185,7 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
         contrib_df = contrib_df.sort_values('WEIGHTED RETURN %', ascending=False)
 
         fig_contrib = make_subplots(rows=1, cols=2, shared_yaxes=True,
-                                    subplot_titles=('Return · pp', 'Risk · share %'),
+                                    subplot_titles=('Return · pp', 'Concentration · share %'),
                                     # Room for the left panel's outside value
                                     # labels, which at 0.02 landed inside the
                                     # right panel.
@@ -2018,9 +2222,9 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
             x=contrib_df['Risk Weight'],
             orientation='h',
             marker_color=chart_color("accent"),
-            name="Risk share",
+            name="Concentration share",
             customdata=[f"{x:.1f}%" for x in contrib_df['Risk Weight']],
-            hovertemplate="%{y} · risk share %{customdata}<extra></extra>",
+            hovertemplate="%{y} · concentration share %{customdata}<extra></extra>",
             text=[f"{x:.1f}%" for x in contrib_df['Risk Weight']],
             # OUTSIDE: `auto` drops the value inside the bar and paints it
             # in the app's ink — the same darkness as the saturated fill
@@ -2046,7 +2250,7 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
         _pad_for_value_labels(fig_contrib, frac=0.45)
 
         render_chart_panel(fig_contrib, key="contribution",
-                               context="PORTFOLIO · return pp · risk share %")
+                               context="PORTFOLIO · return pp · concentration share %")
         
         # Statistics as READOUTS, not markdown bullets. A bullet list is
         # prose; these are figures, and figures belong in the app's
@@ -2142,14 +2346,32 @@ def _large_moves(prices: pd.DataFrame) -> list[str]:
     return [f"{sym} {v * 100:+.0f}% on {when:%d %b %Y}" for (when, sym), v in moves.items()]
 
 
-@st.cache_data(ttl=300, show_spinner=False)
-def fetch_analysis_data(
-    symbols: list[str], start: date
+#: Every window up to MAX is cut from one fetch this long, so changing window asks Yahoo nothing.
+HISTORY_DAYS = 3650
+
+
+def _history_from(start: date) -> date:
+    """Where the fetch behind a window begins: the shared one, or the whole record for an earlier start."""
+    shared = _today_ist() - timedelta(days=HISTORY_DAYS)
+    return shared if start >= shared else ANCHOR_MIN
+
+
+def fetch_analysis_data(symbols: list[str], start: date) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Closes for the portfolio and the NIFTY 50, from the last session on or before ``start`` (the
+    base every return is measured from), on the index's own trading dates."""
+    prices, bench = _fetch_history(tuple(symbols), _history_from(start), _epoch())
+    # Cut to the window only here. Filled from inside it, a holding whose bar Yahoo dropped on
+    # the first session had no base and lost its first day (20 of 30, one week in December).
+    base = max(0, int(bench.index.searchsorted(pd.Timestamp(start), side="right")) - 1) if len(bench) else 0
+    return prices.iloc[base:], bench.iloc[base:]
+
+
+@st.cache_data(ttl=REFRESH_CLOSED, max_entries=8, show_spinner=False)
+def _fetch_history(
+    symbols: tuple[str, ...], start: date, epoch: str = ""
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Fetch historical data for portfolio and NIFTY 50 benchmark, from the last
-    session on or before ``start`` (the base every return is measured from).
-    Portfolio data is aligned to NIFTY 50 trading dates to avoid
-    holiday/timezone edge cases.
+    """The download behind ``fetch_analysis_data``: every holding's closes, filled forward and
+    aligned to NIFTY 50 trading dates to avoid holiday/timezone edge cases.
 
     Diagnostics go to the terminal log; no Streamlit spinner/banners here.
     """
@@ -2222,11 +2444,6 @@ def fetch_analysis_data(
         # Forward fill any missing values (in case some stocks didn't trade)
         portfolio_aligned = portfolio_aligned.ffill()
 
-        # Cut to the window only now. Filled from inside it, a holding whose bar Yahoo dropped on
-        # the first session had no base and lost its first day (20 of 30, one week in December).
-        base = max(0, int(valid_dates.searchsorted(pd.Timestamp(start), side="right")) - 1)
-        portfolio_aligned, benchmark_df = portfolio_aligned.iloc[base:], benchmark_df.iloc[base:]
-
         dt = time.perf_counter() - t0
         log.success(
             f"History loaded · {len(portfolio_aligned.columns)} holdings × "
@@ -2239,6 +2456,12 @@ def fetch_analysis_data(
         log.error(f"Analysis history fetch failed: {type(e).__name__}: {e}")
         log.end_run("FAILED")
         return pd.DataFrame(), pd.DataFrame()
+
+
+#: A year, less the holidays that can fall at either end of one. Below it no return is annualised.
+ANNUALISE_FROM_DAYS = 350
+#: Daily returns needed before a Sharpe or Sortino ratio says anything.
+MIN_RATIO_DAYS = 20
 
 
 def compute_metrics(
@@ -2266,6 +2489,7 @@ def compute_metrics(
           'drawdown_series': pd.Series(dtype=float)}
     if len(returns) < 2:
         return m
+    a_year = (returns.index[-1] - returns.index[0]).days >= ANNUALISE_FROM_DAYS
 
     # Period metrics
     total_ret = (1 + returns).prod() - 1
@@ -2273,19 +2497,14 @@ def compute_metrics(
     
     m['total_return'] = total_ret * 100
 
-    # Annualised return — ONE formula for every window length. The old code
-    # forced the exponent to 1 below 252 days (so a 3-month return was reported
-    # unannualised) while simple-scaling below 20 days, which put a cliff at
-    # exactly n=20 where CAGR jumped by an order of magnitude. Geometric
-    # annualisation is continuous across every window; `annualised` tells the
-    # UI when the window is too short for the figure to mean much.
+    # Annualised only once there is a year to annualise. The GIPS standards forbid it for less, and
+    # with reason: a 3-month return raised to the fourth power is a forecast. Everything built on
+    # the annual rate (Calmar, Information Ratio, Treynor) waits with it.
     m['periods'] = n_days
-    m['annualised'] = n_days >= 20
-    if total_ret > -1:  # anything but a total loss
-        m['cagr'] = ((1 + total_ret) ** (252 / n_days) - 1) * 100
-    else:
-        m['cagr'] = -100  # Total loss
-    
+    m['annualised'] = a_year
+    if a_year:
+        m['cagr'] = ((1 + total_ret) ** (252 / n_days) - 1) * 100 if total_ret > -1 else -100
+
     # Volatility
     daily_vol = returns.std()
     m['volatility'] = daily_vol * np.sqrt(252) * 100 if daily_vol > 0 else 0
@@ -2306,7 +2525,7 @@ def compute_metrics(
     excess_mean = excess.mean()
     
     # Sharpe - handle zero/near-zero volatility
-    if daily_vol > 1e-8:
+    if daily_vol > 1e-8 and n_days >= MIN_RATIO_DAYS:
         m['sharpe'] = (excess_mean / daily_vol) * np.sqrt(252)
     
     # Sortino — downside deviation is the root-mean-square SHORTFALL below the
@@ -2315,7 +2534,7 @@ def compute_metrics(
     # smaller) quantity that flatters the ratio.
     shortfall = np.minimum(returns - rf_daily, 0.0)
     downside_vol = float(np.sqrt((shortfall ** 2).mean()))
-    if downside_vol > 1e-8:
+    if downside_vol > 1e-8 and n_days >= MIN_RATIO_DAYS:
         m['sortino'] = (excess_mean / downside_vol) * np.sqrt(252)
     # else it never fell short of the target: there is no downside to divide by.
     
@@ -2368,21 +2587,15 @@ def compute_metrics(
             # Benchmark return
             b_total = (1 + b_ret).prod() - 1
             
-            # Alpha (CAPM). Every term here must be on the SAME annual basis —
-            # the risk-free rate is annual, so the portfolio and benchmark
-            # returns are annualised too. Comparing a 1-month period return
-            # against a full year of risk-free rate previously flipped alpha's
-            # sign on short windows.
+            # Alpha (CAPM). Every term must be on the SAME basis. Over a year or more that is the
+            # annual rate; over less, the period itself, with the risk-free rate for that period.
             aligned_days = len(aligned)
-            if b_total > -1:
-                b_cagr = (1 + b_total) ** (252 / aligned_days) - 1
-            else:
-                b_cagr = -1
-            
-            p_cagr = m['cagr'] / 100
-            expected_return = rf_rate + m['beta'] * (b_cagr - rf_rate)
-            m['alpha'] = (p_cagr - expected_return) * 100
-            
+            p_rate, b_rate, rf = total_ret, b_total, (1 + rf_rate) ** (aligned_days / 252) - 1
+            if a_year:
+                p_rate, rf = m['cagr'] / 100, rf_rate
+                b_rate = (1 + b_total) ** (252 / aligned_days) - 1 if b_total > -1 else -1
+            m['alpha'] = (p_rate - (rf + m['beta'] * (b_rate - rf))) * 100
+
             # Correlation and R-squared
             corr = p_ret.corr(b_ret)
             m['correlation'] = corr
@@ -2394,13 +2607,13 @@ def compute_metrics(
             m['tracking_error'] = tracking * 100
             
             # Information Ratio
-            if tracking > 1e-8:
-                excess_ret = p_cagr - b_cagr
+            if tracking > 1e-8 and a_year:
+                excess_ret = p_rate - b_rate
                 m['info_ratio'] = excess_ret / tracking
             
             # Treynor Ratio
-            if abs(m['beta']) > 0.01:
-                m['treynor'] = (p_cagr - rf_rate) / m['beta']
+            if abs(m['beta']) > 0.01 and a_year:
+                m['treynor'] = (p_rate - rf_rate) / m['beta']
             
             # Up/Down Capture
             up_mask = b_ret > 0
@@ -2423,6 +2636,168 @@ def compute_metrics(
     return m
 
 
+def attribute_returns(holdings_value: pd.DataFrame, port_returns: pd.Series) -> tuple[pd.Series, pd.Series]:
+    """Each holding's contribution to the window's return, and its average weight, both in points.
+
+    Built from each holding's DAILY weight, not its weight today: applying today's weight to a
+    year-old return credits the wrong holdings, and mixing holdings that only listed part-way
+    through the window compares different periods. Daily contributions are then Carino-linked,
+    which is what makes them sum exactly to the compounded portfolio return.
+    """
+    prev = holdings_value.shift(1)
+    pairs = holdings_value.notna() & prev.notna()
+    weights = prev.where(pairs).div(prev.where(pairs).sum(axis=1, min_count=1), axis=0)
+    returns = holdings_value.where(pairs) / prev.where(pairs) - 1
+    daily = (weights * returns).reindex(port_returns.index)
+
+    # Carino scaling: k_t on each day, K over the whole window.
+    total = float((1 + port_returns).prod() - 1)
+    scale = pd.Series(1.0, index=port_returns.index)
+    if abs(total) > 1e-12 and total > -1:
+        K = np.log1p(total) / total
+        safe = np.where(port_returns.values > -1 + 1e-12, port_returns.values, np.nan)
+        k_t = np.where(np.abs(safe) > 1e-12, np.log1p(safe) / np.where(safe == 0, 1, safe), 1.0)
+        scale = pd.Series(k_t / K, index=port_returns.index).replace([np.inf, -np.inf], np.nan).fillna(1.0)
+    linked = daily.mul(scale, axis=0).sum(axis=0, min_count=1) * 100
+    return linked, weights.reindex(port_returns.index).mean(axis=0) * 100
+
+
+def window_read(m: dict[str, Any], linked: pd.Series, window: str) -> str:
+    """The window in three sentences: against the index, the deepest fall, and what drove it."""
+    ret, bench = m['total_return'], m['benchmark_return']
+    when = (f"the period since {window.removeprefix('SINCE ').title()}" if window.startswith("SINCE")
+            else {"MAX": "ten years", "YTD": "the year to date"}.get(window, window))
+    text = f"Over {when} the portfolio returned <strong>{_stat(ret, '+.2f', '%')}</strong>"
+    if pd.notna(bench):
+        gap = round(ret, 2) - round(bench, 2)
+        text += (f" and the {BENCHMARK_NAME} {_stat(bench, '+.2f', '%')}: " +
+                 ("level with it." if abs(gap) < 0.005 else
+                  f"{abs(gap):.2f} points {'ahead' if gap > 0 else 'behind'}."))
+    else:
+        text += "."
+    if m['max_drawdown'] <= -0.05:
+        text += f" Its deepest fall from a peak was {_stat(m['max_drawdown'], '.1f', '%')}."
+    linked = linked.dropna()
+    if len(linked) and linked.min() <= -0.005:
+        text += f" <strong>{_html.escape(linked.idxmin())}</strong> cost the most ({linked.min():+.2f} points)"
+        text += ";" if linked.max() >= 0.005 else "."
+    if len(linked) and linked.max() >= 0.005:
+        text += f" <strong>{_html.escape(linked.idxmax())}</strong> added the most ({linked.max():+.2f} points)."
+    return text
+
+
+def _window_start(window: str) -> date:
+    """The day a window opens. A year to date is measured from the last close of the year before."""
+    today = _today_ist()
+    return date(today.year - 1, 12, 31) if window == 'YTD' else today - timedelta(days=TIMEFRAMES[window])
+
+
+def _history_key(symbols: list[str], start: date) -> tuple:
+    """Which download a window is cut from; a new one means a wait."""
+    return tuple(symbols), _history_from(start), _epoch()
+
+
+def _load_history(symbols: list[str], start: date, progress_slot) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """``fetch_analysis_data`` behind the progress card, drawn only when a download is due."""
+    key = _history_key(symbols, start)
+    due = progress_slot is not None and st.session_state.get('_samhita_an_key') != key
+    if due:
+        progress_bar(progress_slot, 30, "Fetching Price History", f"{_count(len(symbols))} and the {BENCHMARK_NAME}")
+    data = fetch_analysis_data(symbols, start)
+    if due:
+        progress_slot.empty()
+        st.session_state['_samhita_an_key'] = key
+    return data
+
+
+def _render_position(df: pd.DataFrame, progress_slot=None) -> None:
+    """One holding: what it is worth, and its price against what was paid."""
+    # A share held in two rows is one position.
+    held = df.groupby('SYMBOL', sort=False).agg(
+        {'ASSET NAME': 'first', 'QUANTITY': 'sum', 'INVESTED': 'sum', 'CURR. VALUE': 'sum', 'GAIN': 'sum',
+         'CURRENT PRICE': 'first', 'FETCHED PRICE': 'first', 'TODAY CHANGE': 'sum', 'TODAY %': 'first',
+         'WT': 'sum'}).sort_values('CURR. VALUE', ascending=False)
+    symbols = list(held.index)
+    render_section_header("Position", "One holding against what you paid for it",
+                          icon="crosshair", accent="cyan")
+    # The choice is kept in a key of its own, as the window's is: a widget's is dropped on other pages.
+    if st.session_state.get("position") not in symbols:
+        st.session_state["position"] = symbols[0]
+    st.session_state.setdefault("position_picker", st.session_state["position"])
+    symbol = st.selectbox("Holding", symbols, key="position_picker",
+                          format_func=lambda s: f"{s} · {held.at[s, 'ASSET NAME']}")
+    if symbol != st.session_state["position"]:
+        st.session_state["position"] = symbol
+
+    row = held.loc[symbol]
+    cost = row['INVESTED'] / row['QUANTITY']
+    gain_pct = row['GAIN'] / row['INVESTED'] * 100 if row['INVESTED'] else np.nan
+    priced = pd.notna(row['FETCHED PRICE'])
+
+    render_kpi_strip([
+        dict(label="Value", value=format_currency(row['CURR. VALUE']), icon="briefcase",
+             subtext=f"{row['WT']:.2f}% of the portfolio"),
+        dict(label="Price", value=format_currency(row['CURRENT PRICE']) if priced else "—", icon="activity",
+             subtext=f"{row['QUANTITY']:,.0f} held" if priced else "No quote · valued at cost"),
+        dict(label="Average Cost", value=format_currency(cost), icon="target",
+             subtext=f"Invested {format_currency(row['INVESTED'])}"),
+        dict(label="Gain", value=_signed_rupees(row['GAIN']) if priced else "—", icon="trending",
+             color_class=_by_sign(row['GAIN']) if priced else "neutral",
+             subtext=f"{_stat(gain_pct, '+.2f', '%')} on cost" if priced else "No quote"),
+        dict(label="Today", value=_stat(row['TODAY %'], "+.2f", "%") if priced else "—", icon="activity",
+             color_class=_by_sign(row['TODAY %']) if priced else "neutral",
+             subtext=_signed_rupees(row['TODAY CHANGE']) if priced else "No quote"),
+    ], max_cols=5, key="kpi-position")
+
+    window = st.session_state.setdefault("tf_selected", "1Y")
+    # The whole book's history, not this holding's: one cached download serves every page.
+    book = list(df['SYMBOL'].drop_duplicates())
+    prices, _ = _load_history(book, _window_start(window), progress_slot)
+    closes = prices[symbol].dropna() if symbol in prices.columns else pd.Series(dtype=float)
+    context = f"{symbol} · {window} · daily close ₹"
+    if len(closes) < 2:
+        reason = ("Price history could not be fetched. This is usually a passing fault at the source."
+                  if prices.empty else f"Yahoo has no price history for {symbol} in this window.")
+        with panel("position-price", context=context, window=True):
+            st.markdown(f'<div class="panel-state">{_html.escape(reason)}</div>', unsafe_allow_html=True)
+        if prices.empty:
+            _retry_button("retry-position")
+        return
+
+    jumps = _large_moves(closes.to_frame(symbol))
+    if jumps:
+        render_notice_rail([{"kind": "warning", "title": "Large one-day moves", "body": (
+            f"{_html.escape(_fmt_symlist(jumps, 6))}. A demerger or a mis-dated split looks like this; your "
+            f"average cost may be on the other side of it.")}])
+    fig = go.Figure(go.Scatter(
+        x=closes.index, y=closes.values, mode='lines', name="Close",
+        line=dict(color=chart_color("accent"), width=2),
+        customdata=[format_currency(v) for v in closes.values],
+        hovertemplate="Close: %{customdata}<extra></extra>"))
+    if cost > 0:
+        fig.add_hline(y=cost, line_dash="dash", line_color=ink_subtle(), line_width=1,
+                      annotation_text=f"Your cost {format_currency(cost)}", annotation_position="top left")
+    _apply_theme(fig, height=CHART_HEIGHT_LG, margin=CHART_MARGIN_NOTITLE)
+    fig.update_yaxes(side='right', tickformat=",.6~g")
+    lo, hi = min(closes.min(), cost), max(closes.max(), cost)       # a shape does not stretch the axis
+    pad = (hi - lo) * 0.08 or hi * 0.05 or 1
+    fig.update_yaxes(range=[lo - pad, hi + pad])
+    render_chart_panel(fig, key="position-price", context=context, window=True)
+
+    high, low, last = closes.max(), closes.min(), closes.iloc[-1]
+    render_kpi_strip([
+        dict(label="Window Return", value=_stat((last / closes.iloc[0] - 1) * 100, "+.2f", "%"),
+             subtext=f"Since {closes.index[0]:%d %b %Y}", color_class=_by_sign(last - closes.iloc[0])),
+        dict(label="Highest Close", value=format_currency(high), subtext=f"{closes.idxmax():%d %b %Y}"),
+        dict(label="Below Highest", value=_stat((last / high - 1) * 100, ".2f", "%"),
+             subtext="Last close against it"),
+        dict(label="Lowest Close", value=format_currency(low), subtext=f"{closes.idxmin():%d %b %Y}"),
+        dict(label="Above Lowest", value=_stat((last / low - 1) * 100, "+.2f", "%"),
+             subtext="Last close against it"),
+    ], max_cols=5, key="kpi-position-range")
+    render_note("Yahoo's daily closes, adjusted for splits but not for dividends or demergers.")
+
+
 def _stat(value: float, spec: str, unit: str = "") -> str:
     """A statistic as text, or a dash where the window is too short to measure it."""
     return "—" if pd.isna(value) else _zero_unsigned(f"{value:{spec}}{unit}")
@@ -2441,12 +2816,9 @@ def render_analysis_mode(
 
 
     # ── Header & timeframe selector ─────────────────────────────────────────
-    header_desc = "Institutional-grade performance analysis"
-    if anchor_date:
-        header_desc += f" · Anchor: {anchor_date.strftime('%b %d, %Y')}"
     render_section_header(
-        "Portfolio Analytics Terminal",
-        header_desc,
+        "Portfolio Against the Index",
+        "Today's quantities held through the whole window, beside the NIFTY 50",
         icon="cpu",
         accent="cyan",
     )
@@ -2461,15 +2833,11 @@ def render_analysis_mode(
     # `window=True` on that panel), which is where a control that reframes a
     # chart belongs. All plots on this page share the one `tf_selected` key.
     if anchor_date:
-        st.toast(f"Anchor date active · metrics from {anchor_date.strftime('%b %d, %Y')}")
         start = anchor_date
         selected_tf = f"SINCE {anchor_date:%d %b %Y}".upper()
     else:
         selected_tf = st.session_state.tf_selected
-        today = _today_ist()
-        # A year to date is measured from the last close of the year before.
-        start = (date(today.year - 1, 12, 31) if selected_tf == 'YTD'
-                 else today - timedelta(days=TIMEFRAMES[selected_tf]))
+        start = _window_start(selected_tf)
 
     def _ctx(units: str) -> str:
         """The panel's own window. The shared default reads the window control, which an anchor
@@ -2484,25 +2852,8 @@ def render_analysis_mode(
     quantities = df.groupby('SYMBOL', sort=False)['QUANTITY'].sum().to_dict()
     symbols = list(quantities)
 
-    # Themed progress card — shown only when the data window actually changes
-    # (new timeframe/anchor = real fetch). Cosmetic reruns hit cache and stay
-    # instant, so the bar is skipped. The native st.spinner is intentionally
-    # not used (UI/UX cohesion).
-    _an_key = (tuple(symbols), start, str(anchor_date))
-    _show_prog = (st.session_state.get('_samhita_an_key') != _an_key
-                  and progress_slot is not None)
-    if _show_prog:
-        progress_bar(progress_slot, 30, "Fetching Analysis History",
-                     f"yfinance · {len(symbols)} holdings + NIFTY 50")
+    portfolio_prices, benchmark_prices = _load_history(symbols, start, progress_slot)
 
-    portfolio_prices, benchmark_prices = fetch_analysis_data(symbols, start)
-
-    if _show_prog:
-        progress_bar(progress_slot, 100, "History Ready",
-                     f"{selected_tf} · {len(portfolio_prices)} trading days")
-        progress_slot.empty()
-        st.session_state['_samhita_an_key'] = _an_key
-    
     if portfolio_prices.empty:
         render_empty_state(
             "No price history available",
@@ -2510,8 +2861,8 @@ def render_analysis_mode(
             "window. This is usually a transient upstream outage rather than a "
             "problem with the portfolio file.",
             eyebrow="Analytics unavailable",
-            action_label="Try a shorter window, or use Refresh Prices",
         )
+        _retry_button("retry-history")
         return
     
     # Build the portfolio index by CHAIN-LINKING like-for-like daily returns.
@@ -2568,15 +2919,13 @@ def render_analysis_mode(
                                  f"{share:.1f}% of the portfolio's value.")})
     if late:
         notices.append({"kind": "info", "title": "Shorter history",
-                        "body": f"{_fmt_symlist(late)} no price at the start of this window; joining when theirs begin."})
+                        "body": f"{_fmt_symlist(late)}: no price yet when this window opens. Counted from the first one."})
     jumps = _large_moves(portfolio_prices)
     if jumps:
         notices.append({"kind": "warning", "title": "Large one-day moves",
                         "body": (f"{_fmt_symlist(jumps, 6)}. A demerger or a mis-dated split looks like this and "
                                  f"is counted as a gain or a loss: check before relying on this window.")})
     render_notice_rail(notices)
-    render_note("Today's quantities, held through the whole window. It shows how the current portfolio would "
-                "have done, not your account's record: past trades and dividends are not in it.")
 
     # Get benchmark returns
     bench_returns = None
@@ -2585,6 +2934,8 @@ def render_analysis_mode(
     
     # Compute metrics
     m = compute_metrics(port_returns, bench_returns)
+    linked, avg_weight = attribute_returns(holdings_value, port_returns)
+    render_interpretation_card("In short", window_read(m, linked, selected_tf))
     
     # =========================================================================
     # MAIN COMPARISON CHART
@@ -2628,6 +2979,8 @@ def render_analysis_mode(
 
     render_chart_panel(fig, key="portfolio-vs-benchmark",
                        context=_ctx("indexed to 100"), window=not anchor_date)
+    render_note("How the current portfolio would have done, not your account's record: past trades and "
+                "dividends are not in it.")
 
     # ── Returns & Risk-Adjusted Performance ─────────────────────────────────
     render_section_header(
@@ -2639,15 +2992,14 @@ def render_analysis_mode(
 
     with c1:
         val = m['total_return']
-        _cagr_note = (f"CAGR: {m['cagr']:+.1f}%" if m['annualised']
-                      else f"Annualised: {m['cagr']:+.1f}% · short window")
+        _cagr_note = f"CAGR: {m['cagr']:+.1f}%" if m['annualised'] else "Not annualised · under a year"
         render_metric_card("Period Return", _stat(val, "+.2f", "%"),
                            subtext=_cagr_note,
                            color_class=_tone(val, 'success' if val >= 0 else 'danger'))
     with c2:
         alpha = m['alpha']
         cls = 'success' if alpha > 0 else 'danger' if alpha < 0 else 'neutral'
-        render_metric_card("Alpha", _stat(alpha, "+.2f", "%"), subtext="Over CAPM · annualised",
+        render_metric_card("Alpha", _stat(alpha, "+.2f", "%"), subtext="Over CAPM · annualised" if m['annualised'] else "Over CAPM · this period",
                            color_class=_tone(alpha, cls))
     with c3:
         sharpe = m['sharpe']
@@ -2662,12 +3014,12 @@ def render_analysis_mode(
     with c5:
         calmar = m['calmar']
         cls = 'success' if calmar > 1 else 'warning' if calmar > 0.5 else 'danger'
-        render_metric_card("Calmar", _stat(calmar, ".2f"), subtext="Return / MaxDD",
+        render_metric_card("Calmar", _stat(calmar, ".2f"), subtext="Return / MaxDD" if m['annualised'] else "Needs a year",
                            color_class=_tone(calmar, cls))
     with c6:
         ir = m['info_ratio']
         cls = 'success' if ir > 0.5 else 'warning' if ir > 0 else 'danger'
-        render_metric_card("Info Ratio", _stat(ir, ".2f"), subtext="Active return / TE",
+        render_metric_card("Info Ratio", _stat(ir, ".2f"), subtext="Active return / TE" if m['annualised'] else "Needs a year",
                            color_class=_tone(ir, cls))
 
     # ── Risk Metrics ────────────────────────────────────────────────────────
@@ -3013,35 +3365,6 @@ def render_analysis_mode(
         icon="link", accent="cyan",
     )
 
-    # Attribution is built from each holding's DAILY weight, not its weight
-    # today: applying today's weight to a year-old return credits the wrong
-    # holdings, and mixing holdings that only listed part-way through the
-    # window compares different periods. Daily contributions are then
-    # Carino-linked, which is what makes them sum exactly to the compounded
-    # portfolio return instead of drifting away from it.
-    hv_prev = holdings_value.shift(1)
-    daily_pairs = holdings_value.notna() & hv_prev.notna()
-    base_prev = hv_prev.where(daily_pairs).sum(axis=1, min_count=1)
-    weights = hv_prev.where(daily_pairs).div(base_prev, axis=0)
-    hold_returns = (holdings_value.where(daily_pairs) / hv_prev.where(daily_pairs)) - 1
-    daily_contrib = (weights * hold_returns).reindex(port_returns.index)
-
-    # Carino scaling: k_t on each day, K over the whole window.
-    total_r = float((1 + port_returns).prod() - 1)
-    if abs(total_r) > 1e-12 and total_r > -1:
-        K = np.log1p(total_r) / total_r
-        safe = np.where(port_returns.values > -1 + 1e-12, port_returns.values, np.nan)
-        k_t = np.where(np.abs(safe) > 1e-12,
-                       np.log1p(safe) / np.where(safe == 0, 1, safe),
-                       1.0)
-        scale = pd.Series(k_t / K, index=port_returns.index)
-        scale = scale.replace([np.inf, -np.inf], np.nan).fillna(1.0)
-    else:
-        scale = pd.Series(1.0, index=port_returns.index)
-
-    linked = daily_contrib.mul(scale, axis=0).sum(axis=0, min_count=1)
-    avg_weight = weights.reindex(port_returns.index).mean(axis=0) * 100
-
     attribution = []
     for sym in symbols:
         if sym in portfolio_prices.columns and sym in linked.index:
@@ -3051,7 +3374,7 @@ def render_analysis_mode(
                     'Symbol': sym,
                     'Return': (prices.iloc[-1] / prices.iloc[0] - 1) * 100,
                     'Weight': float(avg_weight.get(sym, 0.0)),
-                    'Contribution': float(linked[sym]) * 100,
+                    'Contribution': float(linked[sym]),
                 })
 
     if attribution:

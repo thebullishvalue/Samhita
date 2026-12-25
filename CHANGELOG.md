@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.1.0] - 2026-12-25
+Built from simulated visits, against the questions set out in `docs/VISION.md`.
+### Added
+- **Today, first.** The Dashboard opens on what each holding added to or took from the portfolio in the latest
+  session, in rupees. Nothing on the page said so before: "Top Movers" ranked return since purchase, and is now
+  called Best and Worst Positions.
+- **Position**, a page for one holding: its price against your average cost, over any window.
+- **An answer before the evidence.** Analytics opens with a sentence: against the index, the deepest fall, what
+  cost and what added the most.
+- **Prices renew themselves in market hours.** The fetch runs behind the page, which keeps its place and its tab.
+- **A refresh keeps your view.** Appearance, window, start date and holding are in the address and a cookie. A
+  browser refresh used to return to Paper and 1Y.
+- **The holdings table sorts by any column**, shows today's change in rupees, and keeps the symbol in view when
+  scrolled. The Excel export now holds the gains, weights and price sources shown on screen.
+- **Try again** beside a failed fetch.
+### Changed
+- **Nothing under a year is annualised**, as the GIPS standards require. A 1-month alpha read +199.57% where the
+  month's own figure was +10.03%. CAGR, Calmar, Information Ratio and Treynor show a dash until there is a year;
+  Sharpe and Sortino until there are twenty days.
+- **Changing window no longer downloads.** One fetch serves every window, and prices are unchanged by it.
+- **Phones**: the sidebar starts closed (it covered the figures), figures stand two to a row, and the windows fit
+  one line.
+- Analytics and Position no longer repeat the Dashboard's headline cards. The start date is offered only on
+  Analytics, the one page it acts on.
+- "Risk share" is "Concentration share", which is what it measures.
+### Fixed
+- **Later fetches show the progress card.** Only the first of a visit did; after five minutes the page just dimmed.
+- **An outage shows dashes**, not a gain and a day's change of zero.
+- The portfolio's value in the top bar is in rupees and lakhs, like the card under it.
+
+---
+
 ## [v2.0.40] - 2026-12-25
 ### Fixed
 - **Two visits at once no longer crash the page.** If a second session or rerun started while prices were being
