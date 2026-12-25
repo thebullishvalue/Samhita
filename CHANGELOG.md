@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.0.40] - 2026-12-25
+### Fixed
+- **Two visits at once no longer crash the page.** If a second session or rerun started while prices were being
+  fetched, the first died with "Can't pickle Quote". The cache now holds plain values.
+- **The 1W window states the real benchmark.** It read "NIFTY 50 +0.0%", beta 1.00 and capture 100% beside a
+  chart showing the index's true move. What a window is too short to measure is now a dash, and so are ratios
+  with nothing to divide by, which used to be stand-in figures.
+- **Every window starts from a full book and ends today.** A holding whose first bar Yahoo had dropped lost its
+  first day's return, and today's session was never included. YTD starts from the last close of the year before.
+- **A one-holding portfolio has Analytics.** The history fetch failed for a single symbol.
+- **Up and Down Capture hold over long windows.** Compounded over ten years of up days they drifted far from the
+  portfolio's behaviour; they now compare the average day.
+- **Today's change leaves out a price from an earlier session**, as its notice already claimed. On a weekend or
+  holiday every source now shows the last session's move.
+- **LIVE only while the market is open**, else CLOSED with the date of the close. Times read in IST, not the host's
+  clock, and are when prices were fetched.
+- **A total row, a typed quantity or a stray space no longer takes the page down.** Rows that are not holdings are
+  left out and named; a share held in two rows counts in full in Analytics.
+- **SME and trade-to-trade shares are found in the NSE file.** Only the EQ series was read.
+- **Smaller figures.** The Gini coefficient was short by one part in the number of holdings; the equal-weight line
+  was a holding late; the heatmap's year now compounds from its months; the rolling beta includes its last day;
+  ₹1.999 read ₹1.00; a negative rupee amount takes the typographic minus.
+- **Panels name their own window.** Dashboard charts read "1Y" after a visit to Analytics, and an anchored page
+  read "1Y" throughout.
+### Added
+- **Analytics says what it is and what it lacks**: today's holdings over past prices, the holdings with no history,
+  those that join late, and one-day moves over 40%, which may be a demerger or a mis-dated split.
+- **Tests for the engine**, in `tests/`.
+
+---
+
 ## [v2.0.39] - 2026-12-25
 ### Fixed
 - **The read card's corner lines up at tablet width.** With the rail open on a tablet, the corner (the record

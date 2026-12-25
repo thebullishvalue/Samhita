@@ -93,6 +93,17 @@ How Samhita is built, how to use each mode, what it reads and how to configure i
 - Analyze risk-adjusted metrics, benchmark comparison, and attribution analysis
 - Explore rolling analytics, monthly heatmap, and detailed statistics
 
+What the numbers are:
+
+- **Today's quantities over past prices.** The page shows how the current holdings would have done, not the
+  account's record. Past trades and dividends are not in it.
+- **A window starts at the last close on or before its first day**; YTD at the last close of the year before.
+- **A dash means not measurable.** Beta, alpha, capture and the other benchmark statistics need at least six
+  daily returns, so 1W shows only the two returns and their difference.
+- **Up and down capture** compare the average day, compounded, on the days the NIFTY 50 rose or fell.
+- **Large one-day moves are named, not corrected.** Yahoo does not adjust for a demerger, so the parent's fall
+  counts as a loss. A run of bad prints that comes back within five sessions is dropped.
+
 ## Data Input
 
 Place your portfolio data in `Summary Report.xlsx` with the following columns:
@@ -100,9 +111,11 @@ Place your portfolio data in `Summary Report.xlsx` with the following columns:
 | Column | Description | Example |
 |---|---|---|
 | **ASSET NAME** | Full name of the Asset | "NIFTY 50 ETF" |
-| **SYMBOL** | Ticker symbol. No suffix → NSE (`.NS` applied automatically); `.BO` suffix → BSE | "NIFTYBEES", "NSDL.BO" |
-| **QUANTITY** | Number of units held | 150 |
+| **SYMBOL** | Ticker symbol. No suffix → NSE (`.NS` applied automatically); `.BO` suffix → BSE; an NSE SME share takes `-SM` | "NIFTYBEES", "NSDL.BO", "EEPL-SM" |
+| **QUANTITY** | Number of units held, above zero | 150 |
 | **AVERAGE PRICE** | Average purchase price per unit | 185.50 |
+
+A row without a symbol, a quantity or a price (a total, a note) is left out and named on the page.
 
 **Note**: The `CURRENT PRICE` column is fetched automatically at runtime — Yahoo Finance first, then NSE/BSE secondary sources for any gaps. The symbol convention is unchanged: bare symbols resolve on NSE, `.BO` symbols on BSE.
 
@@ -124,7 +137,7 @@ Prices and history are cached for 300 seconds (`@st.cache_data(ttl=300)`).
 
 - **Theme**: The design system is `ui/theme.css` and `ui/theme.py`, shared with the rest of the family
 - **Benchmark**: Change `BENCHMARK_TICKER` and `BENCHMARK_NAME` constants to compare against a different index
-- **Data File**: Update the `file_path` variable in `load_data()` function to use a different Excel file
+- **Data File**: Update `file_path` in `load_data()` (it is read from the app's own folder) function to use a different Excel file
 
 ## Dependencies
 
@@ -144,7 +157,7 @@ All dependencies are listed in `requirements.txt`. Install with `pip install -r 
 
 ## System Requirements
 
-- **Python**: 3.10 or higher
+- **Python**: 3.11 to 3.13 (3.12 recommended); `requirements.txt` says why 3.14 cannot install
 - **Operating System**: macOS, Linux, or Windows
 - **Memory**: 2GB RAM minimum (4GB recommended for large portfolios)
 - **Network**: Internet connection required for Yahoo Finance data fetching

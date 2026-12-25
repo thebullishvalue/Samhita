@@ -6,7 +6,7 @@
 
 Portfolio Tracker · Live Prices · Performance · Risk
 
-[![Version](https://img.shields.io/badge/version-2.0.39-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-2.0.40-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -36,7 +36,7 @@ Comprehensive portfolio overview with three organized tabs:
 #### Performance Analysis
 - **Performance Snapshot**: Total P&L, Win Rate, Average Winner/Loser, Best/Worst Performer
 - **Top Movers**: Side-by-side horizontal bar charts showing Top 5 Gainers and Losers
-- **Risk-Return Profile**: Scatter plot of Return vs Weight (bubble size = current value) with quadrant lines
+- **Risk-Return Profile**: Scatter plot of Return vs Weight (bubble size = current value) with guide lines
 - **Return Attribution**: Waterfall chart showing each holding's contribution to total portfolio return
 - **Portfolio Composition**: Value-weighted treemap with gain/loss coloring
 
@@ -93,6 +93,7 @@ Put your holdings in `Summary Report.xlsx` beside `samhita.py` (the columns are 
 ```
 samhita.py          the app: data layer (the four price tiers), metrics, both modes
 logger_config.py    the family console
+tests/              the engine's tests (pytest -q)
 ui/                 theme.css + theme.py (the family design system), components
 Summary Report.xlsx the portfolio's holdings (the app's input)
 .streamlit/         server settings and the theme base

@@ -14,9 +14,9 @@ from __future__ import annotations
 import html as _html
 import sys
 import time
-import uuid
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -106,6 +106,19 @@ CHART_MARGIN_HEATMAP = dict(l=10, r=10, t=44, b=16)  # top-axis heatmap
 # theme's ink on the other theme's ground.
 APPEARANCES = ("Paper", "Slate")
 
+# Indian Standard Time, named once. The host's clock is UTC on Streamlit Cloud, so a bare
+# datetime.now() printed a time five and a half hours behind the footer's, and dated every
+# session gate by the wrong day until 05:30 IST.
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _now_ist() -> datetime:
+    return datetime.now(IST)
+
+
+def _today_ist() -> date:
+    return _now_ist().date()
+
 _THEME_CHOICE = "samhita_appearance"
 
 
@@ -143,13 +156,6 @@ def _fmt_symlist(symbols: list[str], cap: int = 12) -> str:
     shown = ", ".join(symbols[:cap])
     extra = len(symbols) - cap
     return f"{shown} (+{extra} more)" if extra > 0 else shown
-
-
-# Sentinel set by fetch_current_prices' body, which executes only on a cache
-# MISS. calculate_metrics uses it to log the PRICE RESOLUTION summary exactly
-# once per real fetch — not on cache-hit reruns (Streamlit double-runs the
-# script on load), which would otherwise duplicate the summary block.
-_FETCH_RAN: dict[str, bool] = {"primary": False}
 
 
 # Map a portfolio symbol to a yfinance ticker.
@@ -204,6 +210,7 @@ class Quote(NamedTuple):
     prev_close: float    # previous session's close (today-change basis)
     source: str          # tier label, for the resolution log
     asof: date | None    # session the data represents; None = live/unknown
+    live: bool = False   # traded in a session that was open when it was fetched
 
     @property
     def ok(self) -> bool:
@@ -227,6 +234,24 @@ def _classify(symbol: str) -> tuple[str, str] | None:
     if s.endswith('.BO'):
         return ('BSE', s[:-3])
     return None
+
+
+#: NSE series a holding can sit in besides EQ. The symbol convention carries it as a suffix
+#: ("EEPL-SM", as Yahoo writes it); the exchange's own files carry it in a column.
+_NSE_SERIES = ("SM", "ST", "BE", "BZ")
+
+
+def _nse_base(symbol: str) -> str:
+    """The exchange's own ticker for an NSE symbol: EEPL-SM is EEPL, in series SM."""
+    base, _, series = symbol.rpartition("-")
+    return base if base and series in _NSE_SERIES else symbol
+
+
+def _nse_open() -> bool:
+    """Inside NSE cash-market hours. Holidays are not known here: used only for a source that
+    reports no market state of its own."""
+    now = _now_ist()
+    return now.weekday() < 5 and (9, 15) <= (now.hour, now.minute) <= (15, 30)
 
 
 def _num(value: Any) -> float:
@@ -303,7 +328,12 @@ def _tier1_yahoo_quote(symbols: list[str]) -> dict[str, Quote]:
         last = _num(row.get("regularMarketPrice"))
         prev = _num(row.get("regularMarketPreviousClose"))
         if not pd.isna(last):
-            out[orig] = Quote(last, prev, "yahoo:quote", None)
+            # The quote's own session and state: a price from a closed market, or from a share that
+            # has not traded today, is not a live one.
+            stamp = _num(row.get("regularMarketTime"))
+            asof = None if pd.isna(stamp) else datetime.fromtimestamp(stamp, IST).date()
+            out[orig] = Quote(last, prev, "yahoo:quote", asof,
+                              row.get("marketState") == "REGULAR")
         if row.get("marketState"):
             states.add(str(row["marketState"]))
     if states:
@@ -383,7 +413,10 @@ def _bhav_lookup(df: pd.DataFrame, eq_only: bool) -> dict[str, tuple[float, floa
         return lookup
     rows = df
     if eq_only and 'SctySrs' in df.columns:
-        rows = df[df['SctySrs'].astype(str).str.strip() == 'EQ']
+        # EQ first, then the SME and trade-to-trade series: read as EQ alone, an SME or
+        # trade-to-trade holding could never be priced from the exchange's own file.
+        series = df['SctySrs'].astype(str).str.strip()
+        rows = pd.concat([df[series == s] for s in ("EQ", *_NSE_SERIES)])
     for r in rows.itertuples():
         sym = str(getattr(r, 'TckrSymb', '')).strip()
         if sym and sym not in lookup:
@@ -410,7 +443,7 @@ def _nse_bhavcopy() -> tuple[dict[str, tuple[float, float]], date | None]:
         from jugaad_data.nse import bhavcopy_save
     except Exception:
         return {}, None
-    folder, today = tempfile.gettempdir(), datetime.now().date()
+    folder, today = tempfile.gettempdir(), _today_ist()
     for back in range(0, 7):
         d = today - timedelta(days=back)
         try:
@@ -445,7 +478,7 @@ def _bse_bhavcopy() -> tuple[dict[str, tuple[float, float]], date | None]:
     except Exception:
         return {}, None
     try:
-        today = datetime.now().date()
+        today = _today_ist()
         for back in range(0, 7):
             d = today - timedelta(days=back)
             try:
@@ -482,7 +515,7 @@ def _tier3_bhavcopy(symbols: list[str]) -> dict[str, Quote]:
             continue
         lookup, session = _bhav(exch, loader)
         for bare, orig in wanted.items():
-            hit = lookup.get(bare)
+            hit = lookup.get(_nse_base(bare) if exch == 'NSE' else bare)
             if hit and not pd.isna(hit[0]):
                 out[orig] = Quote(hit[0], hit[1], f"{exch.lower()}:bhavcopy", session)
     return out
@@ -503,12 +536,12 @@ def _tier4_nse_live(bare_to_orig: dict[str, str]) -> dict[str, Quote]:
         return out
     for bare, orig in bare_to_orig.items():
         try:
-            d = nse.cm_live_equity_full_info(bare)
+            d = nse.cm_live_equity_full_info(_nse_base(bare))
             if d:
                 last = _num(d.get('LastTradedPrice'))
                 if not pd.isna(last):
                     out[orig] = Quote(last, _num(d.get('PreviousClose')),
-                                      "nse:live", None)
+                                      "nse:live", None, _nse_open())
                     log.detail(f"NseKit · {bare} → {last}")
         except Exception:
             continue
@@ -536,7 +569,7 @@ def _tier4_bse_live(bare_to_orig: dict[str, str]) -> dict[str, Quote]:
                     last = _num(q.get('LTP'))
                     if not pd.isna(last):
                         out[orig] = Quote(last, _num(q.get('PrevClose')),
-                                          "bse:live", None)
+                                          "bse:live", None, _nse_open())
                         log.detail(f"bse · {bare} (#{code}) → {last}")
             except Exception:
                 continue
@@ -610,7 +643,6 @@ def _repair_prev_close(resolved: dict[str, Quote]) -> None:
     if not needy:
         return
 
-    today = datetime.now().date()
     by_exch: dict[str, dict[str, str]] = {'NSE': {}, 'BSE': {}}
     for sym in needy:
         c = _classify(sym)
@@ -626,12 +658,17 @@ def _repair_prev_close(resolved: dict[str, Quote]) -> None:
         if not lookup or session is None:
             continue
         for bare, sym in wanted.items():
-            hit = lookup.get(bare)
+            hit = lookup.get(_nse_base(bare) if exch == 'NSE' else bare)
             if not hit:
                 continue
-            # A settled session BEFORE today: its close is today's basis.
-            # Today's own settled file: its PrvsClsgPric is.
-            basis = hit[0] if session < today else hit[1]
+            # Judged against the PRICE's session, not today's date. A file from an earlier
+            # session: its close is the basis. The price's own session: its PrvsClsgPric is.
+            # Compared with today, a price and a file both from Friday gave Friday's close as
+            # its own basis on a Saturday, and a day's move read as none.
+            asof = resolved[sym].asof
+            if asof is not None and session > asof:
+                continue
+            basis = hit[1] if session == asof else hit[0]
             if pd.isna(basis):
                 continue
             q = resolved[sym]
@@ -645,7 +682,24 @@ def _repair_prev_close(resolved: dict[str, Quote]) -> None:
 
 
 @st.cache_data(ttl=300, show_spinner=False)
-def resolve_quotes(symbols: tuple[str, ...]) -> dict[str, Quote]:
+def _resolve_quotes_cached(symbols: tuple[str, ...]) -> tuple[dict[str, tuple], datetime]:
+    """The walk itself, cached as PLAIN tuples with the time it was made.
+
+    Never cache Quote: Streamlit re-executes this script on every rerun, which makes a new Quote
+    class each time, and the cache pickles its values. A second session starting while a walk was
+    in flight replaced the class under it and the page died with "Can't pickle Quote: it's not
+    the same object as __main__.Quote".
+    """
+    return {s: tuple(q) for s, q in _walk_sources(symbols).items()}, _now_ist()
+
+
+def resolve_quotes(symbols: tuple[str, ...]) -> tuple[dict[str, Quote], datetime]:
+    """{symbol: Quote} for the portfolio, and when the quotes were fetched."""
+    raw, fetched_at = _resolve_quotes_cached(symbols)
+    return {s: Quote(*q) for s, q in raw.items()}, fetched_at
+
+
+def _walk_sources(symbols: tuple[str, ...]) -> dict[str, Quote]:
     """Resolve {symbol: Quote} by walking the source hierarchy in order.
 
     Each tier is asked only for the symbols still unresolved after the tiers
@@ -662,21 +716,19 @@ def resolve_quotes(symbols: tuple[str, ...]) -> dict[str, Quote]:
     if not symbols:
         return {}
 
-    _FETCH_RAN["primary"] = True
     _BHAV_MEMO.clear()
     log.header("Samhita · Market data", VERSION)
     log.main_header("Request", {"Holdings": len(symbols), "Tiers": " → ".join(t[1].split(" · ")[0].strip() for t in _TIERS)})
 
     resolved: dict[str, Quote] = {}
     provisional: dict[str, Quote] = {}
-    today = datetime.now().date()
+    today = _today_ist()
 
     for tag, label, fetch in _TIERS:
         pending = [s for s in symbols if s not in resolved]
         if not pending:
             break
         with log.task(label.split(" · ")[0].strip(), f"{label.split(' · ')[1]} · {len(pending)} pending") as _step:
-            t0 = time.perf_counter()
             try:
                 got = fetch(pending)
             except Exception as e:
@@ -688,7 +740,9 @@ def resolve_quotes(symbols: tuple[str, ...]) -> dict[str, Quote]:
                 if sym in resolved or not q.ok:
                     continue
                 # EOD data is only "current" once the session it covers has ended.
-                if q.asof is not None and q.asof < today:
+                # The batch quote is always the latest trade there is, whatever its date.
+                if (q.source != "yahoo:quote" and q.asof is not None
+                        and q.asof < today):
                     provisional.setdefault(sym, q)
                     continue
                 resolved[sym] = q
@@ -728,41 +782,43 @@ def resolve_quotes(symbols: tuple[str, ...]) -> dict[str, Quote]:
     })
     log.end_run()
     return resolved
-# Current price + previous close are two views of the SAME resolved quote, so
-# both go through one cached walk of the hierarchy rather than two independent
-# fetches that could disagree with each other.
-def fetch_current_prices(symbols: list[str]) -> dict[str, float | Any]:
-    """Latest traded price per symbol, via the tiered source hierarchy."""
-    quotes = resolve_quotes(tuple(symbols))
-    return {s: (quotes[s].last if s in quotes else np.nan) for s in symbols}
+
 
 # Function to load data
 @st.cache_data(show_spinner=False)
 def load_data() -> pd.DataFrame | None:
     """Load portfolio data from Excel file."""
-    file_path = "Summary Report.xlsx"
+    file_path = Path(__file__).resolve().parent / "Summary Report.xlsx"   # beside the app, not the shell's folder
     try:
         df = pd.read_excel(file_path)
         df = df.dropna(how='all')
-        df.columns = df.columns.str.strip()
+        df.columns = df.columns.astype(str).str.strip()
         return df
     except FileNotFoundError:
         return None
 
-def fetch_previous_close(symbols: list[str]) -> dict[str, float | Any]:
-    """Previous-session close per symbol, via the tiered source hierarchy.
 
-    This is the basis for today's change, so it comes from the same Quote as
-    the current price — never from a separate positional lookup into a bar
-    series that may be missing the session entirely.
+def clean_holdings(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    """The rows that are holdings, and a name for each row that is not.
+
+    A total row (no symbol) or a quantity typed as text took the whole page down.
     """
-    quotes = resolve_quotes(tuple(symbols))
-    return {s: (quotes[s].prev_close if s in quotes else np.nan) for s in symbols}
+    df = df.copy()
+    symbol = df['SYMBOL'].astype("string").str.strip().str.upper().fillna("")
+    for col in ('QUANTITY', 'AVERAGE PRICE'):
+        df[col] = df[col].map(_num)
+    usable = (symbol != "") & df['QUANTITY'].gt(0) & df['AVERAGE PRICE'].ge(0)
+    df['SYMBOL'] = symbol.astype(object)
+    skipped = [str(s or n) for s, n in zip(df.loc[~usable, 'SYMBOL'],
+                                           df.loc[~usable, 'ASSET NAME'].fillna("a row with no symbol"))]
+    return df[usable].reset_index(drop=True), skipped
+
+
 # Function to calculate metrics
 def calculate_metrics(
     df: pd.DataFrame,
     progress: Any = None,
-) -> tuple[pd.DataFrame, dict[str, float]]:
+) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Calculate portfolio performance metrics.
 
     ``progress`` is an optional callable ``(pct, label, sub="")`` used to drive
@@ -775,12 +831,11 @@ def calculate_metrics(
     df = df.copy()
     symbols = df['SYMBOL'].tolist()
 
-    _FETCH_RAN["primary"] = False  # set True only if the fetch actually runs
     _p(20, "Resolving Market Data", f"tiered sources · {len(symbols)} holdings")
 
     # One cached walk of the source hierarchy yields both the current price and
     # the previous close, so the two can never come from disagreeing sources.
-    quotes = resolve_quotes(tuple(symbols))
+    quotes, fetched_at = resolve_quotes(tuple(symbols))
     price_map = {s: (quotes[s].last if s in quotes else np.nan) for s in symbols}
     prev_close_map = {s: (quotes[s].prev_close if s in quotes else np.nan)
                       for s in symbols}
@@ -789,12 +844,16 @@ def calculate_metrics(
     # a lesser source is exactly the run whose figures deserve a caveat.
     source_map = {s: (quotes[s].source if s in quotes else "") for s in symbols}
     asof_map = {s: (quotes[s].asof if s in quotes else None) for s in symbols}
+    # The session the book is read on: the newest any holding traded in. An undated quote is a
+    # live one, so it belongs to today.
+    sessions = [q.asof or fetched_at.date() for q in quotes.values()]
+    session = max(sessions) if sessions else None
 
     _p(90, "Computing Analytics", f"{len(symbols)} holdings")
 
     # 3. Update CURRENT PRICE column using resolved data
     df['FETCHED PRICE'] = df['SYMBOL'].map(price_map)
-    df['CURRENT PRICE'] = df['FETCHED PRICE'].fillna(df.get('CURRENT PRICE', df['AVERAGE PRICE']))
+    df['CURRENT PRICE'] = df['FETCHED PRICE'].fillna(df['AVERAGE PRICE'])   # at cost, as the notice says
 
     # 4. Previous close, the basis for today's change
     df['PREV CLOSE'] = df['SYMBOL'].map(prev_close_map)
@@ -810,7 +869,11 @@ def calculate_metrics(
     # price is a REAL quote: where no source resolved, CURRENT PRICE falls back
     # to AVERAGE PRICE, and differencing a buy price against yesterday's close
     # would dump the whole lifetime P&L of that holding into "today".
-    _today_ok = df['FETCHED PRICE'].notna() & df['PREV CLOSE'].notna()
+    # Nor when the price is from an EARLIER session than the rest of the book: that holding's last
+    # move is not today's. It was added in, while the notice said it was zero.
+    df['SETTLED'] = [a is not None and session is not None and a < session
+                     for a in (asof_map[s] for s in symbols)]
+    _today_ok = df['FETCHED PRICE'].notna() & df['PREV CLOSE'].notna() & ~df['SETTLED']
     df['TODAY CHANGE'] = np.where(
         _today_ok,
         (df['CURRENT PRICE'] - df['PREV CLOSE']) * df['QUANTITY'],
@@ -847,7 +910,10 @@ def calculate_metrics(
         'Today Change': today_change_total,
         'Today Return %': today_return_pct,
         'Top 5 Concentration': df['WT'].nlargest(5).sum(),
-        'Number of Holdings': len(df)
+        'Number of Holdings': len(df),
+        'Session': session,
+        'Live': any(q.live for q in quotes.values()),
+        'Fetched At': fetched_at,
     }
     return df, metrics
 
@@ -855,19 +921,13 @@ def calculate_metrics(
 def format_currency(value: float) -> str:
     """
     Formats a number in Indian numbering system (lakhs, crores).
-    Example: 6797258.49 -> Rs 67,97,258.49
+    Example: 6797258.49 -> ₹67,97,258.49
     """
     value = float(value)
     value = 0.0 if abs(value) < 0.005 else value   # avoid rendering "-Rs 0.00"
     negative = value < 0
-    value = abs(value)
-    
-    # Split into integer and decimal parts
-    integer_part = int(value)
-    decimal_part = value - integer_part
-    
-    # Convert integer to string
-    int_str = str(integer_part)
+    # Rounded once, then split: rounding the paise alone dropped the carry (1.999 read ₹1.00).
+    int_str, paise = f"{abs(value):.2f}".split(".")
     
     # Indian numbering: first group of 3 from right, then groups of 2
     if len(int_str) <= 3:
@@ -884,10 +944,9 @@ def format_currency(value: float) -> str:
             result = remaining + ',' + result
         formatted = result
     
-    # Add decimal places (always show 2 decimal places)
-    formatted += f"{decimal_part:.2f}"[1:]
-    
-    formatted = f"{'-' if negative else ''}₹{formatted}"
+    # The typographic minus here: the shared pass signs digits, and this sign stands before a ₹.
+    sign = "\u2212" if negative else ""
+    formatted = f"{sign}₹{formatted}.{paise}"
     return formatted
 
 
@@ -896,7 +955,7 @@ def to_excel(df: pd.DataFrame) -> bytes:
     """Generate Excel file from DataFrame."""
     output = BytesIO()
     # Drop calculated columns that may cause issues or are redundant for a base export
-    export_df = df.drop(columns=['INVESTED', 'CURR. VALUE', 'GAIN', 'GAIN %', 'WT', 'WEIGHTED RETURN %', 'FETCHED PRICE'], errors='ignore')
+    export_df = df.drop(columns=['INVESTED', 'CURR. VALUE', 'GAIN', 'GAIN %', 'WT', 'WEIGHTED RETURN %', 'FETCHED PRICE', 'SETTLED'], errors='ignore')
     with pd.ExcelWriter(output, engine='openpyxl') as writer:
         export_df.to_excel(writer, index=False, sheet_name='Portfolio')
     return output.getvalue()
@@ -1092,7 +1151,7 @@ def _render_appearance_control() -> None:
 
 
 def _render_footer() -> None:
-    ist_now = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+    ist_now = _now_ist()
     st.markdown(
         f'<div class="app-footer"><div class="content">'
         f'\u00a9 {ist_now.year} <strong>{PRODUCT_NAME}</strong> &nbsp;\u00b7&nbsp; {COMPANY}'
@@ -1103,7 +1162,7 @@ def _render_footer() -> None:
     )
 
 
-def _quote_notices(df: pd.DataFrame) -> list[dict]:
+def _quote_notices(df: pd.DataFrame, skipped: list[str] | None = None) -> list[dict]:
     """Data-quality notices for the rail under the command bar.
 
     These used to be full-width boxes at the very top of the page, which meant
@@ -1112,6 +1171,13 @@ def _quote_notices(df: pd.DataFrame) -> list[dict]:
     qualify rather than above it.
     """
     notices: list[dict] = []
+    if skipped:
+        notices.append({
+            "kind": "warning",
+            "title": "Rows left out",
+            "body": (f"{_html.escape(_fmt_symlist(skipped))}: a holding needs a symbol, a quantity "
+                     f"above zero and an average price."),
+        })
     unpriced = df.loc[df['FETCHED PRICE'].isna(), 'SYMBOL'].tolist()
     if unpriced:
         notices.append({
@@ -1120,7 +1186,7 @@ def _quote_notices(df: pd.DataFrame) -> list[dict]:
             "body": (f"No source returned a quote for {_fmt_symlist(unpriced)}. "
                      f"These are valued at cost and contribute nothing to today's change."),
         })
-    stale = df.loc[df['PREV CLOSE'].isna(), 'SYMBOL'].tolist()
+    stale = df.loc[df['PREV CLOSE'].isna() & df['FETCHED PRICE'].notna(), 'SYMBOL'].tolist()
     if stale:
         notices.append({
             "kind": "info",
@@ -1129,21 +1195,18 @@ def _quote_notices(df: pd.DataFrame) -> list[dict]:
                      f"to measure it against; excluded from today's change."),
         })
 
-    # A holding priced from a session that has already settled is not wrong,
-    # but it is not today either — and mixing settled prices with live ones is
-    # what made today's change move between refreshes. Say so.
-    if 'PRICE ASOF' in df.columns:
-        _today = datetime.now().date()
-        settled = df.loc[df['PRICE ASOF'].apply(
-            lambda d: d is not None and not pd.isna(d) and d < _today), 'SYMBOL'].tolist()
-        if settled:
-            notices.append({
-                "kind": "warning",
-                "title": "Priced from a settled session",
-                "body": (f"{_fmt_symlist(settled)} could not be priced live and carry "
-                         f"the last settled close. Today's change for these is zero "
-                         f"by construction, not a reading of no movement."),
-            })
+    # A holding whose last trade is from an earlier session than the rest of the book: its price
+    # stands, its move does not belong to today. calculate_metrics counts it as zero; say so.
+    if 'SETTLED' in df.columns and df['SETTLED'].any():
+        settled = df.loc[df['SETTLED']]
+        oldest = min(settled['PRICE ASOF'])
+        notices.append({
+            "kind": "warning",
+            "title": "Priced from an earlier session",
+            "body": (f"{_fmt_symlist(settled['SYMBOL'].tolist())} did not trade, or could not be "
+                     f"priced, in the latest session and carry an earlier close (oldest "
+                     f"{oldest:%d %b %Y}). They count as no change today."),
+        })
 
     # The basis is a portfolio-level aggregate: if it comes from more than one
     # place the total is only as consistent as the mix, so name the mix.
@@ -1226,8 +1289,8 @@ def main() -> None:
         if use_anchor:
             anchor_date = st.date_input(
                 "Investment Start Date",
-                value=datetime.now() - timedelta(days=365),
-                max_value=datetime.now().date(),
+                value=_today_ist() - timedelta(days=365),
+                max_value=_today_ist(),
                 min_value=datetime(2010, 1, 1).date(),
                 label_visibility="collapsed",
             )
@@ -1264,6 +1327,18 @@ def main() -> None:
         _render_footer()
         return
 
+    df, skipped = clean_holdings(df)
+    if df.empty:
+        render_empty_state(
+            "No holdings in the portfolio file",
+            "Every row of <strong>Summary Report.xlsx</strong> was left out: a holding needs a "
+            "symbol, a quantity above zero and an average price.",
+            eyebrow="Cold start",
+            action_label="Fill in the rows, then use Refresh Prices",
+        )
+        _render_footer()
+        return
+
     # Themed progress card — shown on the first load of the session; prices are
     # cached afterwards, so cosmetic reruns stay instant and quiet.
     _show_prog = not st.session_state.get('_samhita_dash_loaded', False)
@@ -1276,7 +1351,7 @@ def main() -> None:
 
     if _show_prog:
         progress_bar(progress_slot, 100, "Portfolio Ready",
-                     f"{len(df)} holdings · prices live")
+                     f"{len(df)} holdings")
         progress_slot.empty()
         st.session_state['_samhita_dash_loaded'] = True
 
@@ -1298,8 +1373,10 @@ def main() -> None:
         # renders above this bar.
         _priced = int(df['FETCHED PRICE'].notna().sum())
         _n = len(df)
+        _session, _fetched = metrics['Session'], metrics['Fetched At']
         if _priced == _n:
-            _status, _tone = "LIVE", "success"
+            # LIVE only while the market is: it read LIVE on a holiday, over Thursday's closes.
+            _status, _tone = ("LIVE", "success") if metrics['Live'] else ("CLOSED", "neutral")
         elif _priced == 0:
             _status, _tone = "NO QUOTES", "danger"
         else:
@@ -1312,10 +1389,12 @@ def main() -> None:
             status_tone=_tone,
             meta_items=[
                 ("Holdings", f"{_n}"),
-                ("As of", datetime.now().strftime("%d %b %Y · %H:%M")),
+                # When the quotes were fetched, or whose close they are; not when the page was drawn.
+                ("As of", f"{_fetched:%d %b %Y · %H:%M} IST" if metrics['Live'] or _session is None
+                          else f"{_session:%d %b %Y} · close"),
             ],
         )
-        render_notice_rail(_quote_notices(df))
+        render_notice_rail(_quote_notices(df, skipped))
 
         # ─── The headline readings ─────────────────────────────────────────────
         # A KPI strip, not a row of columns: it caps row width so the cards never
@@ -1381,8 +1460,6 @@ def main() -> None:
     ], position="sidebar").run()
 
     _render_footer()
-
-
 
 
 def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
@@ -1539,7 +1616,7 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
         # ── Risk-Return Profile ─────────────────────────────────────────
         render_section_header(
             "Risk-Return Profile",
-            "Return on cost against portfolio weight · bubble area is current value",
+            "Return on cost against portfolio weight · a bigger bubble is a bigger position",
             icon="crosshair",
             accent="violet",
         )
@@ -1635,7 +1712,7 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
             x_title="Portfolio Weight (%)",
             y_title="Gain/Loss (%)",
         )
-        render_chart_panel(fig_scatter, key="risk-return", units="weight vs return")
+        render_chart_panel(fig_scatter, key="risk-return", context="PORTFOLIO · weight vs return")
         render_note("Labels mark the largest positions and the best and worst "
                     "performers. Hover names any point.")
 
@@ -1687,7 +1764,7 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
         # The values are PERCENTAGE POINTS of the portfolio's return, not
         # rupees — the panel said "₹ contribution" over a "%"-titled axis.
         render_chart_panel(fig_waterfall, key="gain-waterfall",
-                           units="pp of portfolio return")
+                           context="PORTFOLIO · pp of portfolio return")
 
         # ── Portfolio Composition ───────────────────────────────────────
         render_section_header(
@@ -1703,12 +1780,12 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
         )
         _style_treemap(fig_treemap, height=CHART_HEIGHT_LG)
         render_chart_panel(fig_treemap, key="allocation-map",
-                           units="market value · colour = gain %")
+                           context="PORTFOLIO · market value · colour = gain %")
 
     with tab2:
         render_section_header(
             "Portfolio Holdings",
-            "Every position, priced live through the source hierarchy",
+            "Every position, at its latest price from the source hierarchy",
             icon="database",
             accent="accent",
         )
@@ -1728,10 +1805,10 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
 
         render_table_panel(
             holdings, key="holdings",
-            context=f"{len(holdings)} holdings · live prices",
-            meta=datetime.now().strftime("%d %b %Y · %H:%M"),
-            chip=("LIVE", "success") if df['FETCHED PRICE'].notna().all()
-                 else ("PARTIAL", "warning"),
+            context=f"{len(holdings)} holdings · latest prices",
+            meta=f"{metrics['Fetched At']:%d %b %Y · %H:%M} IST",
+            chip=(("PARTIAL", "warning") if df['FETCHED PRICE'].isna().any()
+                  else ("LIVE", "success") if metrics['Live'] else ("CLOSED", "neutral")),
             label_col='SYMBOL',
             show_index=False,
             sign_color_cols={'GAIN', 'GAIN %', 'TODAY %'},
@@ -1750,7 +1827,7 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
         st.download_button(
             "Export Raw Portfolio Data (Excel)",
             excel_data,
-            file_name=f"Samhita_portfolio_details_{datetime.now().strftime('%Y%m%d')}.xlsx",
+            file_name=f"Samhita_portfolio_details_{_now_ist():%Y%m%d}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheet.sheet",
         )
     
@@ -1764,7 +1841,9 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
         if n_holdings > 1:
             sorted_weights = np.sort(weights)
             cum_weights = np.cumsum(sorted_weights)
-            gini = 1 - 2 * np.sum(cum_weights) / (n_holdings * cum_weights[-1]) if cum_weights[-1] > 0 else 0
+            # (n + 1)/n, not 1: without the 1/n an equal-weight book of thirty read −0.03, not 0.
+            gini = ((n_holdings + 1) / n_holdings
+                    - 2 * np.sum(cum_weights) / (n_holdings * cum_weights[-1])) if cum_weights[-1] > 0 else 0
 
         avg_weight = weights.mean()
         div_ratio = 1 / (hhi / 10000) if hhi > 0 else n_holdings
@@ -1854,7 +1933,7 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
             fig_lorenz = go.Figure()
             fig_lorenz.add_trace(go.Scatter(
                 x=list(range(n + 1)),
-                y=[0] + list(np.linspace(0, 100, n)),
+                y=list(np.linspace(0, 100, n + 1)),   # n + 1 points: 0 holdings to n
                 mode='lines',
                 name='Equal Weight',
                 line=dict(color=ink_subtle(), dash='dash', width=1),
@@ -1967,7 +2046,7 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
         _pad_for_value_labels(fig_contrib, frac=0.45)
 
         render_chart_panel(fig_contrib, key="contribution",
-                               units="return pp · risk share %")
+                               context="PORTFOLIO · return pp · risk share %")
         
         # Statistics as READOUTS, not markdown bullets. A bullet list is
         # prose; these are figures, and figures belong in the app's
@@ -2028,22 +2107,59 @@ BENCHMARK_TICKER = '^NSEI'  # NIFTY 50 only
 BENCHMARK_NAME = 'NIFTY 50'
 
 
+#: Days fetched before a window opens, so its first row is a real session with every holding on it.
+HISTORY_LEAD_DAYS = 15
+#: A one-day move past this is named on the page: a demerger or a mis-dated split looks like it.
+JUMP_FLAG = 0.40
+
+
+def _drop_bad_prints(prices: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    """Blank a run of prices at a different scale that then comes back.
+
+    Yahoo served MON100 at a tenth of its price for two sessions around its 2021 split: −90%, then
+    +892%. A price that falls or rises more than fivefold and is back near its old level within
+    five sessions was not traded there. A move that stays (a demerger, a crash) is left alone.
+    """
+    out, repaired = prices.copy(), []
+    for sym in out.columns:
+        s = out[sym].dropna()
+        ratio = s / s.shift(1)
+        for when in ratio.index[(ratio > 5) | (ratio < 0.2)]:
+            i = s.index.get_loc(when)
+            before = s.iloc[i - 1]
+            after = s.iloc[i:i + 6] / before
+            back = np.flatnonzero(((after > 0.67) & (after < 1.5)).to_numpy())
+            if len(back) and back[0] > 0:
+                out.loc[s.index[i:i + back[0]], sym] = np.nan
+                repaired.append(f"{sym} {when:%d %b %Y}")
+    return out, repaired
+
+
+def _large_moves(prices: pd.DataFrame) -> list[str]:
+    """Every one-day move past JUMP_FLAG, as 'SYMBOL −65% on 12 Nov 2025', newest first."""
+    moves = prices.pct_change(fill_method=None).stack()
+    moves = moves[moves.abs() > JUMP_FLAG].sort_index(ascending=False)
+    return [f"{sym} {v * 100:+.0f}% on {when:%d %b %Y}" for (when, sym), v in moves.items()]
+
+
 @st.cache_data(ttl=300, show_spinner=False)
 def fetch_analysis_data(
-    symbols: list[str], days_back: int
+    symbols: list[str], start: date
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Fetch historical data for portfolio and NIFTY 50 benchmark.
+    """Fetch historical data for portfolio and NIFTY 50 benchmark, from the last
+    session on or before ``start`` (the base every return is measured from).
     Portfolio data is aligned to NIFTY 50 trading dates to avoid
     holiday/timezone edge cases.
 
     Diagnostics go to the terminal log; no Streamlit spinner/banners here.
     """
-    end_date = datetime.now()
-    start_date = end_date - timedelta(days=days_back)
+    today = _today_ist()
+    start_date = start - timedelta(days=HISTORY_LEAD_DAYS)
+    end_date = today + timedelta(days=1)      # yfinance leaves the end day out: today's session was missing
 
     log.header("Samhita · Analysis history", VERSION)
     log.main_header("Request", {"Source": "yfinance", "Holdings": f"{len(symbols)} + NIFTY 50 benchmark",
-                                 "Window": f"{start_date:%d-%b-%Y} → {end_date:%d-%b-%Y} ({days_back} days)"})
+                                 "Window": f"{start:%d-%b-%Y} → {today:%d-%b-%Y} ({(today - start).days} days)"})
     t0 = time.perf_counter()
 
     try:
@@ -2066,7 +2182,7 @@ def fetch_analysis_data(
         benchmark_close = benchmark_data['Close']
         if isinstance(benchmark_close, pd.DataFrame):
             benchmark_close = benchmark_close.iloc[:, 0]
-        benchmark_df = benchmark_close.to_frame(name=BENCHMARK_NAME)
+        benchmark_df = benchmark_close.dropna().to_frame(name=BENCHMARK_NAME)
         
         # Get valid trading dates from NIFTY 50
         valid_dates = benchmark_df.index
@@ -2090,19 +2206,26 @@ def fetch_analysis_data(
             log.end_run("FAILED")
             return pd.DataFrame(), benchmark_df
 
-        # Get close prices
-        if len(tickers) == 1:
-            portfolio_close = portfolio_data['Close'].to_frame()
-            portfolio_close.columns = [symbols[0]]
-        else:
-            portfolio_close = portfolio_data['Close']
-            portfolio_close.columns = [ticker_map.get(c, c) for c in portfolio_close.columns]
+        # Get close prices. One ticker comes back as a frame too (a Series in older yfinance):
+        # taking it for a Series left a one-holding portfolio with no Analytics at all.
+        portfolio_close = portfolio_data['Close']
+        if isinstance(portfolio_close, pd.Series):
+            portfolio_close = portfolio_close.to_frame(name=tickers[0])
+        portfolio_close.columns = [ticker_map.get(c, c) for c in portfolio_close.columns]
+        portfolio_close, repaired = _drop_bad_prints(portfolio_close)
+        if repaired:
+            log.detail(f"Bad prints dropped · {_fmt_symlist(repaired)}")
         
         # Align portfolio data to NIFTY 50 dates only
         portfolio_aligned = portfolio_close.reindex(valid_dates)
         
         # Forward fill any missing values (in case some stocks didn't trade)
         portfolio_aligned = portfolio_aligned.ffill()
+
+        # Cut to the window only now. Filled from inside it, a holding whose bar Yahoo dropped on
+        # the first session had no base and lost its first day (20 of 30, one week in December).
+        base = max(0, int(valid_dates.searchsorted(pd.Timestamp(start), side="right")) - 1)
+        portfolio_aligned, benchmark_df = portfolio_aligned.iloc[base:], benchmark_df.iloc[base:]
 
         dt = time.perf_counter() - t0
         log.success(
@@ -2131,24 +2254,19 @@ def compute_metrics(
     - Zero volatility
     - Missing benchmark data
     """
-    m = {}
-    
-    if returns.empty or len(returns) < 2:
-        # Return empty dict with safe defaults
-        return {
-            'total_return': 0, 'cagr': 0, 'volatility': 0, 'daily_vol': 0,
-            'periods': 0, 'annualised': False,
-            'max_drawdown': 0, 'drawdown_series': pd.Series(),
-            'sharpe': 0, 'sortino': 0, 'calmar': 0,
-            'var_95': 0, 'var_99': 0, 'cvar_95': 0,
-            'win_rate': 0, 'win_days': 0, 'lose_days': 0,
-            'best_day': 0, 'worst_day': 0,
-            'skewness': 0, 'kurtosis': 0, 'profit_factor': 0,
-            'beta': 1, 'alpha': 0, 'correlation': 0, 'r_squared': 0,
-            'tracking_error': 0, 'info_ratio': 0, 'treynor': 0,
-            'up_capture': 100, 'down_capture': 100, 'benchmark_return': 0
-        }
-    
+    # What cannot be measured is NaN, shown as a dash. These used to be stand-ins (beta 1, capture
+    # 100%, a benchmark return of 0), so the 1W window printed "NIFTY 50 +0.0%" beside a chart
+    # whose legend read −1.74%.
+    m = dict.fromkeys((
+        'total_return', 'cagr', 'volatility', 'daily_vol', 'max_drawdown', 'sharpe', 'sortino',
+        'calmar', 'var_95', 'var_99', 'cvar_95', 'win_rate', 'best_day', 'worst_day', 'skewness',
+        'kurtosis', 'profit_factor', 'beta', 'alpha', 'correlation', 'r_squared', 'tracking_error',
+        'info_ratio', 'treynor', 'up_capture', 'down_capture', 'benchmark_return'), np.nan)
+    m |= {'periods': 0, 'annualised': False, 'win_days': 0, 'lose_days': 0,
+          'drawdown_series': pd.Series(dtype=float)}
+    if len(returns) < 2:
+        return m
+
     # Period metrics
     total_ret = (1 + returns).prod() - 1
     n_days = len(returns)
@@ -2190,8 +2308,6 @@ def compute_metrics(
     # Sharpe - handle zero/near-zero volatility
     if daily_vol > 1e-8:
         m['sharpe'] = (excess_mean / daily_vol) * np.sqrt(252)
-    else:
-        m['sharpe'] = 0 if abs(excess_mean) < 1e-8 else (np.sign(excess_mean) * 10)  # Cap at ±10
     
     # Sortino — downside deviation is the root-mean-square SHORTFALL below the
     # target, taken across every observation. The std() of just the negative
@@ -2201,15 +2317,11 @@ def compute_metrics(
     downside_vol = float(np.sqrt((shortfall ** 2).mean()))
     if downside_vol > 1e-8:
         m['sortino'] = (excess_mean / downside_vol) * np.sqrt(252)
-    else:
-        # Never fell short of the target over this window.
-        m['sortino'] = m['sharpe'] * 1.5 if m['sharpe'] > 0 else 0
+    # else it never fell short of the target: there is no downside to divide by.
     
     # Calmar - handle zero drawdown
     if abs(m['max_drawdown']) > 0.01:  # At least 0.01% drawdown
         m['calmar'] = m['cagr'] / abs(m['max_drawdown'])
-    else:
-        m['calmar'] = m['cagr'] if m['cagr'] > 0 else 0
     
     # VaR and CVaR (always negative or zero for losses)
     m['var_95'] = np.percentile(returns, 5) * 100
@@ -2231,35 +2343,18 @@ def compute_metrics(
     if n_days >= 5:
         m['skewness'] = returns.skew()
         m['kurtosis'] = returns.kurtosis()
-    else:
-        m['skewness'] = 0
-        m['kurtosis'] = 0
     
     # Profit Factor
     gains = returns[returns > 0].sum()
     losses = abs(returns[returns < 0].sum())
     if losses > 1e-8:
         m['profit_factor'] = gains / losses
-    elif gains > 0:
-        m['profit_factor'] = 10  # Cap at 10 for display
-    else:
-        m['profit_factor'] = 0
-    
-    # Initialize benchmark defaults
-    m['beta'] = 1
-    m['alpha'] = 0
-    m['correlation'] = 0
-    m['r_squared'] = 0
-    m['tracking_error'] = 0
-    m['info_ratio'] = 0
-    m['treynor'] = 0
-    m['up_capture'] = 100
-    m['down_capture'] = 100
-    m['benchmark_return'] = 0
-    
+
     # Benchmark-relative metrics
-    if benchmark_returns is not None and len(benchmark_returns) > 5:
+    if benchmark_returns is not None:
         aligned = pd.concat([returns, benchmark_returns], axis=1).dropna()
+        if len(aligned) > 0:       # what the index did needs no minimum; how the book moved with it does
+            m['benchmark_return'] = ((1 + aligned.iloc[:, 1]).prod() - 1) * 100
         if len(aligned) > 5:
             p_ret = aligned.iloc[:, 0]
             b_ret = aligned.iloc[:, 1]
@@ -2269,12 +2364,9 @@ def compute_metrics(
             if var_b > 1e-10:
                 cov = np.cov(p_ret, b_ret)[0, 1]
                 m['beta'] = cov / var_b
-            else:
-                m['beta'] = 1
             
             # Benchmark return
             b_total = (1 + b_ret).prod() - 1
-            m['benchmark_return'] = b_total * 100
             
             # Alpha (CAPM). Every term here must be on the SAME annual basis —
             # the risk-free rate is annual, so the portfolio and benchmark
@@ -2293,7 +2385,7 @@ def compute_metrics(
             
             # Correlation and R-squared
             corr = p_ret.corr(b_ret)
-            m['correlation'] = corr if not np.isnan(corr) else 0
+            m['correlation'] = corr
             m['r_squared'] = m['correlation'] ** 2
             
             # Tracking Error
@@ -2305,14 +2397,10 @@ def compute_metrics(
             if tracking > 1e-8:
                 excess_ret = p_cagr - b_cagr
                 m['info_ratio'] = excess_ret / tracking
-            else:
-                m['info_ratio'] = 0
             
             # Treynor Ratio
             if abs(m['beta']) > 0.01:
                 m['treynor'] = (p_cagr - rf_rate) / m['beta']
-            else:
-                m['treynor'] = 0
             
             # Up/Down Capture
             up_mask = b_ret > 0
@@ -2322,23 +2410,31 @@ def compute_metrics(
             # 1.10 by 1.08 gives 101.8%; the portfolio actually captured
             # 10%/8% = 125% of the upside. Because both factors sit near 1.0,
             # the old form pinned every capture ratio near 100%.
-            if up_mask.sum() > 0:
-                up_p = (1 + p_ret[up_mask]).prod() - 1
-                up_b = (1 + b_ret[up_mask]).prod() - 1
-                if abs(up_b) > 1e-8:
-                    m['up_capture'] = (up_p / up_b) * 100
+            #
+            # And per DAY, not compounded over the window: ten years of up days compounded on
+            # each side put a book with a beta of 0.75 at 18% of the upside.
+            def _per_day(r: pd.Series) -> float:
+                return float(np.expm1(np.log1p(r).mean()))
 
-            if down_mask.sum() > 0:
-                down_p = (1 + p_ret[down_mask]).prod() - 1
-                down_b = (1 + b_ret[down_mask]).prod() - 1
-                if abs(down_b) > 1e-8:
-                    m['down_capture'] = (down_p / down_b) * 100
-    
+            for key, mask in (('up_capture', up_mask), ('down_capture', down_mask)):
+                if mask.any() and abs(_per_day(b_ret[mask])) > 1e-8:
+                    m[key] = _per_day(p_ret[mask]) / _per_day(b_ret[mask]) * 100
+
     return m
 
 
+def _stat(value: float, spec: str, unit: str = "") -> str:
+    """A statistic as text, or a dash where the window is too short to measure it."""
+    return "—" if pd.isna(value) else _zero_unsigned(f"{value:{spec}}{unit}")
+
+
+def _tone(value: float, tone: str) -> str:
+    """A card's colour; a dash takes none."""
+    return "neutral" if pd.isna(value) else tone
+
+
 def render_analysis_mode(
-    df: pd.DataFrame, metrics: dict[str, float], anchor_date: datetime | None = None,
+    df: pd.DataFrame, metrics: dict[str, Any], anchor_date: date | None = None,
     progress_slot=None,
 ) -> None:
     """Render the Obsidian Quant analytics terminal."""
@@ -2366,35 +2462,40 @@ def render_analysis_mode(
     # chart belongs. All plots on this page share the one `tf_selected` key.
     if anchor_date:
         st.toast(f"Anchor date active · metrics from {anchor_date.strftime('%b %d, %Y')}")
-        days_back = (datetime.now().date() - anchor_date).days + 1
-        selected_tf = "CUSTOM"
+        start = anchor_date
+        selected_tf = f"SINCE {anchor_date:%d %b %Y}".upper()
     else:
         selected_tf = st.session_state.tf_selected
-        if selected_tf == 'YTD':
-            today = datetime.now()
-            days_back = (today - datetime(today.year, 1, 1)).days + 1
-        else:
-            days_back = TIMEFRAMES[selected_tf]
-    
+        today = _today_ist()
+        # A year to date is measured from the last close of the year before.
+        start = (date(today.year - 1, 12, 31) if selected_tf == 'YTD'
+                 else today - timedelta(days=TIMEFRAMES[selected_tf]))
+
+    def _ctx(units: str) -> str:
+        """The panel's own window. The shared default reads the window control, which an anchor
+        date overrides, so an anchored page was labelled 1Y throughout."""
+        return f"PORTFOLIO · {selected_tf} · {units}"
+
     # =========================================================================
     # FETCH DATA (aligned to NIFTY 50 dates)
     # =========================================================================
     
-    symbols = df['SYMBOL'].tolist()
-    quantities = df.set_index('SYMBOL')['QUANTITY'].to_dict()
+    # A share held in two rows is one position here; keyed by symbol, the second row replaced the first.
+    quantities = df.groupby('SYMBOL', sort=False)['QUANTITY'].sum().to_dict()
+    symbols = list(quantities)
 
     # Themed progress card — shown only when the data window actually changes
     # (new timeframe/anchor = real fetch). Cosmetic reruns hit cache and stay
     # instant, so the bar is skipped. The native st.spinner is intentionally
     # not used (UI/UX cohesion).
-    _an_key = (tuple(symbols), days_back, str(anchor_date))
+    _an_key = (tuple(symbols), start, str(anchor_date))
     _show_prog = (st.session_state.get('_samhita_an_key') != _an_key
                   and progress_slot is not None)
     if _show_prog:
         progress_bar(progress_slot, 30, "Fetching Analysis History",
                      f"yfinance · {len(symbols)} holdings + NIFTY 50")
 
-    portfolio_prices, benchmark_prices = fetch_analysis_data(symbols, days_back)
+    portfolio_prices, benchmark_prices = fetch_analysis_data(symbols, start)
 
     if _show_prog:
         progress_bar(progress_slot, 100, "History Ready",
@@ -2412,22 +2513,6 @@ def render_analysis_mode(
             action_label="Try a shorter window, or use Refresh Prices",
         )
         return
-    
-    # Apply anchor date filter if set
-    if anchor_date:
-        anchor_datetime = pd.Timestamp(anchor_date)
-        portfolio_prices = portfolio_prices[portfolio_prices.index >= anchor_datetime]
-        benchmark_prices = benchmark_prices[benchmark_prices.index >= anchor_datetime]
-        
-        if portfolio_prices.empty:
-            render_empty_state(
-                "Anchor date is beyond the available history",
-                f"No sessions were priced on or after "
-                f"<strong>{anchor_date.strftime('%b %d, %Y')}</strong>.",
-                eyebrow="Anchor active",
-                action_label="Pick an earlier anchor date in the rail",
-            )
-            return
     
     # Build the portfolio index by CHAIN-LINKING like-for-like daily returns.
     #
@@ -2454,13 +2539,14 @@ def render_analysis_mode(
     # actually held on the first day of the window.
     row_sum = holdings_value.sum(axis=1, min_count=1)
     anchor = row_sum.first_valid_index()
-    if anchor is None or port_returns.empty:
+    if anchor is None or len(port_returns) < 2:
         render_empty_state(
             "Not enough overlapping history",
-            "No two consecutive sessions have a price for the same holding, so "
-            "there is no like-for-like return to chain together.",
+            "This window holds fewer than two daily returns for any holding, so "
+            "there is nothing to measure.",
             eyebrow="Analytics unavailable",
-            action_label="Widen the window, or check the holdings' listing dates",
+            action_label=("Pick an earlier anchor date in the rail" if anchor_date else
+                          "Widen the window, or check the holdings' listing dates"),
         )
         return
     base = float(row_sum.loc[anchor])
@@ -2470,6 +2556,28 @@ def render_analysis_mode(
         base * (1 + port_returns).cumprod(),
     ]).sort_index()
     
+    # What this page is, and what it could not include.
+    n_rows = portfolio_prices.notna().sum()
+    absent = [s for s in symbols if n_rows.get(s, 0) < 2]
+    late = [s for s in symbols if s not in absent and pd.isna(portfolio_prices[s].iloc[0])]
+    notices = []
+    if absent:
+        share = df.loc[df['SYMBOL'].isin(absent), 'WT'].sum()
+        notices.append({"kind": "warning", "title": "Left out of this page",
+                        "body": (f"{_fmt_symlist(absent)}: Yahoo has no price history for them. They are "
+                                 f"{share:.1f}% of the portfolio's value.")})
+    if late:
+        notices.append({"kind": "info", "title": "Shorter history",
+                        "body": f"{_fmt_symlist(late)} no price at the start of this window; joining when theirs begin."})
+    jumps = _large_moves(portfolio_prices)
+    if jumps:
+        notices.append({"kind": "warning", "title": "Large one-day moves",
+                        "body": (f"{_fmt_symlist(jumps, 6)}. A demerger or a mis-dated split looks like this and "
+                                 f"is counted as a gain or a loss: check before relying on this window.")})
+    render_notice_rail(notices)
+    render_note("Today's quantities, held through the whole window. It shows how the current portfolio would "
+                "have done, not your account's record: past trades and dividends are not in it.")
+
     # Get benchmark returns
     bench_returns = None
     if not benchmark_prices.empty and BENCHMARK_NAME in benchmark_prices.columns:
@@ -2486,7 +2594,7 @@ def render_analysis_mode(
     port_norm = (port_value / port_value.iloc[0]) * 100
 
     fig = go.Figure()
-    port_ret_display = m.get('total_return', 0)
+    port_ret_display = m['total_return']
     fig.add_trace(go.Scatter(
         x=port_norm.index,
         y=port_norm.values,
@@ -2519,7 +2627,7 @@ def render_analysis_mode(
     fig.update_xaxes(rangeslider=dict(visible=False), rangeselector=dict(visible=False))
 
     render_chart_panel(fig, key="portfolio-vs-benchmark",
-                       units="indexed to 100", window=True)
+                       context=_ctx("indexed to 100"), window=not anchor_date)
 
     # ── Returns & Risk-Adjusted Performance ─────────────────────────────────
     render_section_header(
@@ -2530,37 +2638,37 @@ def render_analysis_mode(
     c1, c2, c3, c4, c5, c6 = st.columns(6)
 
     with c1:
-        val = m.get('total_return', 0)
-        _cagr_note = (f"CAGR: {m.get('cagr', 0):+.1f}%" if m.get('annualised', True)
-                      else f"Annualised: {m.get('cagr', 0):+.1f}% · short window")
-        render_metric_card("Period Return", f"{val:+.2f}%",
+        val = m['total_return']
+        _cagr_note = (f"CAGR: {m['cagr']:+.1f}%" if m['annualised']
+                      else f"Annualised: {m['cagr']:+.1f}% · short window")
+        render_metric_card("Period Return", _stat(val, "+.2f", "%"),
                            subtext=_cagr_note,
-                           color_class='success' if val >= 0 else 'danger')
+                           color_class=_tone(val, 'success' if val >= 0 else 'danger'))
     with c2:
-        alpha = m.get('alpha', 0)
+        alpha = m['alpha']
         cls = 'success' if alpha > 0 else 'danger' if alpha < 0 else 'neutral'
-        render_metric_card("Alpha", f"{alpha:+.2f}%", subtext="Excess return",
-                           color_class=cls)
+        render_metric_card("Alpha", _stat(alpha, "+.2f", "%"), subtext="Over CAPM · annualised",
+                           color_class=_tone(alpha, cls))
     with c3:
-        sharpe = m.get('sharpe', 0)
+        sharpe = m['sharpe']
         cls = 'success' if sharpe > 1 else 'warning' if sharpe > 0.5 else 'danger'
-        render_metric_card("Sharpe", f"{sharpe:.2f}", subtext="Rf = 6.5%",
-                           color_class=cls)
+        render_metric_card("Sharpe", _stat(sharpe, ".2f"), subtext=f"Rf = {RF_RATE:.1%}",
+                           color_class=_tone(sharpe, cls))
     with c4:
-        sortino = m.get('sortino', 0)
+        sortino = m['sortino']
         cls = 'success' if sortino > 1.5 else 'warning' if sortino > 0.5 else 'danger'
-        render_metric_card("Sortino", f"{sortino:.2f}", subtext="Downside risk",
-                           color_class=cls)
+        render_metric_card("Sortino", _stat(sortino, ".2f"), subtext="Downside risk",
+                           color_class=_tone(sortino, cls))
     with c5:
-        calmar = m.get('calmar', 0)
+        calmar = m['calmar']
         cls = 'success' if calmar > 1 else 'warning' if calmar > 0.5 else 'danger'
-        render_metric_card("Calmar", f"{calmar:.2f}", subtext="Return / MaxDD",
-                           color_class=cls)
+        render_metric_card("Calmar", _stat(calmar, ".2f"), subtext="Return / MaxDD",
+                           color_class=_tone(calmar, cls))
     with c6:
-        ir = m.get('info_ratio', 0)
+        ir = m['info_ratio']
         cls = 'success' if ir > 0.5 else 'warning' if ir > 0 else 'danger'
-        render_metric_card("Info Ratio", f"{ir:.2f}", subtext="Active return / TE",
-                           color_class=cls)
+        render_metric_card("Info Ratio", _stat(ir, ".2f"), subtext="Active return / TE",
+                           color_class=_tone(ir, cls))
 
     # ── Risk Metrics ────────────────────────────────────────────────────────
     render_section_header(
@@ -2571,31 +2679,31 @@ def render_analysis_mode(
     c1, c2, c3, c4, c5, c6 = st.columns(6)
 
     with c1:
-        vol = m.get('volatility', 0)
-        render_metric_card("Volatility", f"{vol:.1f}%", subtext="Annualized",
-                           color_class="warning")
+        vol = m['volatility']
+        render_metric_card("Volatility", _stat(vol, ".1f", "%"), subtext="Annualized",
+                           color_class=_tone(vol, "warning"))
     with c2:
-        mdd = m.get('max_drawdown', 0)
+        mdd = m['max_drawdown']
         cls = 'danger' if mdd < -20 else 'warning' if mdd < -10 else 'success'
-        render_metric_card("Max Drawdown", f"{mdd:.1f}%", subtext="Peak to trough",
-                           color_class=cls)
+        render_metric_card("Max Drawdown", _stat(mdd, ".1f", "%"), subtext="Peak to trough",
+                           color_class=_tone(mdd, cls))
     with c3:
-        var95 = m.get('var_95', 0)
-        render_metric_card("VaR (95%)", f"{var95:.2f}%", subtext="Daily at risk",
-                           color_class="danger")
+        var95 = m['var_95']
+        render_metric_card("VaR (95%)", _stat(var95, ".2f", "%"), subtext="Daily at risk",
+                           color_class=_tone(var95, "danger"))
     with c4:
-        cvar = m.get('cvar_95', 0)
-        render_metric_card("CVaR (95%)", f"{cvar:.2f}%", subtext="Expected shortfall",
-                           color_class="danger")
+        cvar = m['cvar_95']
+        render_metric_card("CVaR (95%)", _stat(cvar, ".2f", "%"), subtext="Expected shortfall",
+                           color_class=_tone(cvar, "danger"))
     with c5:
-        beta = m.get('beta', 1)
+        beta = m['beta']
         cls = 'warning' if beta > 1.2 else 'info' if beta < 0.8 else 'neutral'
-        render_metric_card("Beta", f"{beta:.2f}", subtext="Market sensitivity",
-                           color_class=cls)
+        render_metric_card("Beta", _stat(beta, ".2f"), subtext="Market sensitivity",
+                           color_class=_tone(beta, cls))
     with c6:
-        te = m.get('tracking_error', 0)
-        render_metric_card("Tracking Error", f"{te:.1f}%", subtext="vs Benchmark",
-                           color_class="info")
+        te = m['tracking_error']
+        render_metric_card("Tracking Error", _stat(te, ".1f", "%"), subtext="vs Benchmark",
+                           color_class=_tone(te, "info"))
 
     # ── Benchmark Comparison ────────────────────────────────────────────────
     render_section_header(
@@ -2606,29 +2714,29 @@ def render_analysis_mode(
     c1, c2, c3, c4, c5, c6 = st.columns(6)
 
     with c1:
-        bench_ret = m.get('benchmark_return', 0)
-        render_metric_card("Benchmark", f"{bench_ret:+.1f}%", subtext=BENCHMARK_NAME,
-                           color_class='success' if bench_ret >= 0 else 'danger')
+        bench_ret = m['benchmark_return']
+        render_metric_card("Benchmark", _stat(bench_ret, "+.1f", "%"), subtext=BENCHMARK_NAME,
+                           color_class=_tone(bench_ret, 'success' if bench_ret >= 0 else 'danger'))
     with c2:
-        excess = m.get('total_return', 0) - m.get('benchmark_return', 0)
-        render_metric_card("Excess Return", f"{excess:+.1f}%", subtext="vs Benchmark",
-                           color_class='success' if excess > 0 else 'danger')
+        excess = m['total_return'] - m['benchmark_return']
+        render_metric_card("Excess Return", _stat(excess, "+.1f", "%"), subtext="vs Benchmark",
+                           color_class=_tone(excess, 'success' if excess > 0 else 'danger'))
     with c3:
-        up_cap = m.get('up_capture', 100)
-        render_metric_card("Up Capture", f"{up_cap:.0f}%", subtext="Bull market",
-                           color_class='success' if up_cap > 100 else 'warning')
+        up_cap = m['up_capture']
+        render_metric_card("Up Capture", _stat(up_cap, ".0f", "%"), subtext="Bull market",
+                           color_class=_tone(up_cap, 'success' if up_cap > 100 else 'warning'))
     with c4:
-        down_cap = m.get('down_capture', 100)
-        render_metric_card("Down Capture", f"{down_cap:.0f}%", subtext="Bear market",
-                           color_class='success' if down_cap < 100 else 'warning')
+        down_cap = m['down_capture']
+        render_metric_card("Down Capture", _stat(down_cap, ".0f", "%"), subtext="Bear market",
+                           color_class=_tone(down_cap, 'success' if down_cap < 100 else 'warning'))
     with c5:
-        r2 = m.get('r_squared', 0)
-        render_metric_card("R-Squared", f"{r2:.2f}", subtext="Explained variance",
-                           color_class="info")
+        r2 = m['r_squared']
+        render_metric_card("R-Squared", _stat(r2, ".2f"), subtext="Explained variance",
+                           color_class=_tone(r2, "info"))
     with c6:
-        corr = m.get('correlation', 0)
-        render_metric_card("Correlation", f"{corr:.2f}", subtext="vs Benchmark",
-                           color_class="info")
+        corr = m['correlation']
+        render_metric_card("Correlation", _stat(corr, ".2f"), subtext="vs Benchmark",
+                           color_class=_tone(corr, "info"))
     
     # =========================================================================
     # DRAWDOWN & DISTRIBUTION CHARTS
@@ -2643,7 +2751,7 @@ def render_analysis_mode(
             "Decline from each running peak, and how long it lasted",
             icon="activity", accent="rose",
         )
-        dd_series = m.get('drawdown_series', pd.Series())
+        dd_series = m['drawdown_series']
         if len(dd_series) > 0:
             fig_dd = go.Figure()
             fig_dd.add_trace(go.Scatter(
@@ -2658,10 +2766,10 @@ def render_analysis_mode(
                 hovertemplate='Drawdown: %{customdata}<extra></extra>',
             ))
             fig_dd.add_hline(
-                y=m.get('max_drawdown', 0),
+                y=m['max_drawdown'],
                 line_dash="dash",
                 line_color=chart_color("accent"),
-                annotation_text=f"Max: {m.get('max_drawdown', 0):.1f}%",
+                annotation_text=f"Max: {m['max_drawdown']:.1f}%",
                 # Inside the plot, above the line's right end: "right" put
                 # the label past the plot area, where the panel's edge cut it,
                 # and the line is the floor of the range, so not below it.
@@ -2672,7 +2780,7 @@ def render_analysis_mode(
                 margin=CHART_MARGIN,
                 title="Underwater Equity Curve",
             )
-            render_chart_panel(fig_dd, key="drawdown", units="% from peak")
+            render_chart_panel(fig_dd, key="drawdown", context=_ctx("% from peak"))
 
     with col_dist:
         render_section_header(
@@ -2713,10 +2821,10 @@ def render_analysis_mode(
                                  color=ink_subtle()),
         )
         fig_hist.add_vline(
-            x=m.get('var_95', 0),
+            x=m['var_95'],
             line_dash="dash",
             line_color=chart_color("rose"),
-            annotation_text=f"VaR: {m.get('var_95', 0):.1f}%",
+            annotation_text=f"VaR: {m['var_95']:.1f}%",
             # TOP, like the mean beside it. "bottom left" put this label at the
             # foot of the plot — which on a histogram is exactly where the bars
             # are, so it read as grey type over five blue columns. A reference
@@ -2734,7 +2842,7 @@ def render_analysis_mode(
         )
         # One bar at a time: a shared hover headed the bar's range with its centre, "−0.455".
         fig_hist.update_layout(hovermode="closest")
-        render_chart_panel(fig_hist, key="return-dist", units="daily %")
+        render_chart_panel(fig_hist, key="return-dist", context=_ctx("daily %"))
     
     # ── Rolling Analytics (dynamic window based on timeframe) ───────────────
     data_length = len(port_returns)
@@ -2782,7 +2890,7 @@ def render_analysis_mode(
                 )
                 fig_rs.update_xaxes(tickformat='%b %Y')
                 render_chart_panel(fig_rs, key="rolling-sharpe",
-                                   units=f"{rolling_window}d rolling")
+                                   context=_ctx(f"{rolling_window}d rolling"))
 
         with col_rb:
             if bench_returns is not None and len(bench_returns) > rolling_window:
@@ -2790,14 +2898,11 @@ def render_analysis_mode(
                 aligned.columns = ['Port', 'Bench']
 
                 if len(aligned) > rolling_window:
-                    roll_betas = []
-                    roll_dates = []
-                    for i in range(rolling_window, len(aligned)):
-                        w = aligned.iloc[i-rolling_window:i]
-                        cov = np.cov(w['Port'], w['Bench'])[0, 1]
-                        var = w['Bench'].var()
-                        roll_betas.append(cov / var if var > 0 else 1)
-                        roll_dates.append(aligned.index[i])
+                    # The window ends ON the day it is dated, as the rolling Sharpe beside it does; it
+                    # stopped a day short, so the newest session never counted.
+                    roll = (aligned['Port'].rolling(rolling_window).cov(aligned['Bench'])
+                            / aligned['Bench'].rolling(rolling_window).var()).dropna()
+                    roll_dates, roll_betas = roll.index, roll.values
 
                     if len(roll_betas) > 0:
                         fig_rb = go.Figure()
@@ -2818,19 +2923,19 @@ def render_analysis_mode(
                         )
                         fig_rb.update_xaxes(tickformat='%b %Y')
                         render_chart_panel(fig_rb, key="rolling-beta",
-                                           units=f"{rolling_window}d rolling")
+                                           context=_ctx(f"{rolling_window}d rolling"))
 
     # ── Monthly Returns Heatmap ─────────────────────────────────────────────
-    render_section_header(
-        "Monthly Returns Heatmap",
-        "Month-over-month return by calendar year · a starred year is partial",
-        icon="grid", accent="emerald",
-    )
-    
     # Calculate monthly returns
     monthly = port_value.resample('ME').last().pct_change(fill_method=None).dropna() * 100
     
-    if len(monthly) > 1:
+    # The header goes with its chart: on 1W and 1M it stood over nothing.
+    if len(monthly) > 0:
+        render_section_header(
+            "Monthly Returns Heatmap",
+            "Month-over-month return by calendar year · a starred year is partial",
+            icon="grid", accent="emerald",
+        )
         # Create a proper month-year structure
         monthly_df = pd.DataFrame({
             'Year': monthly.index.year,
@@ -2858,17 +2963,14 @@ def render_analysis_mode(
                 else:
                     row.append(np.nan)
             
-            # Year column. This is the return over the part of the year the
-            # window actually covers — for the earliest year that is rarely
-            # 1 January, so partial years are marked rather than presented as
-            # a full-year figure.
-            year_slice = port_value[port_value.index.year == year]
-            if len(year_slice) > 0 and year_slice.iloc[0] > 0:
-                year_ret = ((year_slice.iloc[-1] / year_slice.iloc[0]) - 1) * 100
-                partial = year_slice.index[0].month != 1
-            else:
-                year_ret = np.nan
-                partial = False
+            # Year column, from the last close of the year before, so the months compound to it.
+            # Measured from the year's own first session it lost that day's return. A year the
+            # window opens inside has no such close: it runs from the window's base, starred.
+            in_year = port_value[port_value.index.year == year]
+            earlier = port_value[port_value.index.year < year]
+            partial = earlier.empty
+            year_base = in_year.iloc[0] if partial else earlier.iloc[-1]
+            year_ret = (in_year.iloc[-1] / year_base - 1) * 100
             row.append(year_ret)
 
             heatmap_data.append(row)
@@ -2902,7 +3004,7 @@ def render_analysis_mode(
         fig_heat.update_yaxes(autorange='reversed', type='category', dtick=1,
                               showgrid=False, zeroline=False, tickfont=_tick)
 
-        render_chart_panel(fig_heat, key="monthly-heatmap", units="monthly %")
+        render_chart_panel(fig_heat, key="monthly-heatmap", context=_ctx("monthly %"))
 
     # ── Holding Attribution ─────────────────────────────────────────────────
     render_section_header(
@@ -2961,7 +3063,7 @@ def render_analysis_mode(
             x=attr_df['Contribution'],
             orientation='h',
             marker_color=colors,
-            text=[f"{x:+.2f}%" for x in attr_df['Contribution']],
+            text=[_stat(x, "+.2f", "%") for x in attr_df['Contribution']],
             # OUTSIDE: `auto` drops the value inside the bar and paints it
             # in the app's ink — the same darkness as the saturated fill
             # it lands on, and rotated 90 degrees in a narrow column.
@@ -2978,7 +3080,7 @@ def render_analysis_mode(
         fig_attr.update_yaxes(showgrid=False, zeroline=False)
         _pad_for_value_labels(fig_attr)
         render_chart_panel(fig_attr, key="attribution",
-                           units="pp of period return")
+                           context=_ctx("pp of period return"))
     
     # =========================================================================
     # STATISTICS TABLE
@@ -2990,41 +3092,40 @@ def render_analysis_mode(
 
         with col_s1:
             render_sub_header("Performance")
-            _tr, _cg = m.get('total_return', 0), m.get('cagr', 0)
+            _tr, _cg = m['total_return'], m['cagr']
             render_rail_readout([
                 ("Total Return", f"{_tr:+.2f}%", "long" if _tr >= 0 else "short"),
-                ("CAGR" if m.get('annualised', True) else "Annualised",
+                ("CAGR" if m['annualised'] else "Annualised",
                  f"{_cg:+.2f}%", "long" if _cg >= 0 else "short"),
-                ("Best Day", f"{m.get('best_day', 0):+.2f}%", "long"),
-                ("Worst Day", f"{m.get('worst_day', 0):.2f}%", "short"),
-                ("Win Rate", f"{m.get('win_rate', 0):.1f}%", ""),
-                ("Win / Lose", f"{m.get('win_days', 0)} / {m.get('lose_days', 0)}", ""),
-                ("Profit Factor", f"{m.get('profit_factor', 0):.2f}", ""),
+                ("Best Day", _stat(m['best_day'], "+.2f", "%"), "long"),
+                ("Worst Day", _stat(m['worst_day'], ".2f", "%"), "short"),
+                ("Win Rate", _stat(m['win_rate'], ".1f", "%"), ""),
+                ("Win / Lose", f"{m['win_days']} / {m['lose_days']}", ""),
+                ("Profit Factor", _stat(m['profit_factor'], ".2f"), ""),
             ])
 
         with col_s2:
             render_sub_header("Risk")
             render_rail_readout([
-                ("Volatility (Ann.)", f"{m.get('volatility', 0):.2f}%", ""),
-                ("Daily Volatility", f"{m.get('daily_vol', 0):.3f}%", ""),
-                ("Max Drawdown", f"{m.get('max_drawdown', 0):.2f}%", "short"),
-                ("VaR 95%", f"{m.get('var_95', 0):.2f}%", "caution"),
-                ("VaR 99%", f"{m.get('var_99', 0):.2f}%", "caution"),
-                ("CVaR 95%", f"{m.get('cvar_95', 0):.2f}%", "short"),
+                ("Volatility (Ann.)", _stat(m['volatility'], ".2f", "%"), ""),
+                ("Daily Volatility", _stat(m['daily_vol'], ".3f", "%"), ""),
+                ("Max Drawdown", _stat(m['max_drawdown'], ".2f", "%"), "short"),
+                ("VaR 95%", _stat(m['var_95'], ".2f", "%"), "caution"),
+                ("VaR 99%", _stat(m['var_99'], ".2f", "%"), "caution"),
+                ("CVaR 95%", _stat(m['cvar_95'], ".2f", "%"), "short"),
             ])
 
         with col_s3:
             render_sub_header("Distribution")
             render_rail_readout([
-                ("Skewness", f"{m.get('skewness', 0):.3f}", ""),
-                ("Kurtosis", f"{m.get('kurtosis', 0):.3f}", ""),
-                ("Sharpe", f"{m.get('sharpe', 0):.2f}", ""),
-                ("Sortino", f"{m.get('sortino', 0):.2f}", ""),
-                ("Calmar", f"{m.get('calmar', 0):.2f}", ""),
-                ("Treynor", f"{m.get('treynor', 0):.3f}", ""),
+                ("Skewness", _stat(m['skewness'], ".3f"), ""),
+                ("Kurtosis", _stat(m['kurtosis'], ".3f"), ""),
+                ("Sharpe", _stat(m['sharpe'], ".2f"), ""),
+                ("Sortino", _stat(m['sortino'], ".2f"), ""),
+                ("Calmar", _stat(m['calmar'], ".2f"), ""),
+                ("Treynor", _stat(m['treynor'], ".3f"), ""),
             ])
 
-    st.toast(f"Analytics loaded for {selected_tf}")
 
 
 if __name__ == "__main__":
