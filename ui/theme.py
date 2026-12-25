@@ -31,7 +31,7 @@ from pathlib import Path
 import streamlit as st
 
 # ── Product identity ────────────────────────────────────────────────────────
-VERSION = "v2.0.38"
+VERSION = "v2.0.39"
 PRODUCT_NAME = "Samhita"
 COMPANY = "@thebullishvalue"
 
