@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.2.0] - 2026-12-25
+### Changed
+- **Turning an iPad leaves no blank.** A row of figures that did not fit left the page empty beside it. It now
+  divides evenly and fills its row at any width: five as three and two, never one alone. After a turn the page
+  also asks Safari to measure it again, for when Safari keeps the zoom of the way it was held.
+- **Message boxes have no coloured bar**: a hairline, a faint tint and the title in its colour, in every kind
+  of box.
+- **Export Holdings is** on the foot of the table it belongs to, not loose under it.
+
+### Fixed
+- A table's column headings have their full row (their top 8px were under the band above), and the chosen
+  value in a select box stands in the middle (it was 4px high).
+- The palest text, the status chips and the main button in Slate now reach the 4.5:1 that small text needs.
+- A loss written with its currency sign, "-₹11,800", takes the proper minus in tables.
+
+---
+
 ## [v2.1.0] - 2026-12-25
 Built from simulated visits, against the questions set out in `docs/VISION.md`.
 ### Added

@@ -2024,16 +2024,13 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
                         'CURRENT PRICE': 'Price', 'GAIN %': 'Gain %',
                         'TODAY CHANGE': 'Today ₹', 'TODAY %': 'Today %', 'WT': 'Weight %'},
             max_height=560,
-        )
-        render_note("Amounts in rupees. Select a heading to sort by it. Gain is against cost basis; "
-                    "Today % is against the previous session's close.")
-
-        excel_data = to_excel(df)
-        st.download_button(
-            "Export Holdings (Excel)",
-            excel_data,
-            file_name=f"Samhita_portfolio_details_{_now_ist():%Y%m%d}.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheet.sheet",
+            footer=("Amounts in rupees. Select a heading to sort by it. Gain is against cost basis; "
+                    "Today % is against the previous session's close."),
+            actions=lambda: st.download_button(
+                "Export Holdings (Excel)", to_excel(df),
+                file_name=f"Samhita_portfolio_details_{_now_ist():%Y%m%d}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheet.sheet",
+            ),
         )
     
     with tab3:

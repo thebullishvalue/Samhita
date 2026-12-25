@@ -240,6 +240,7 @@ def panel(
     chip: "tuple[str, str] | None" = None,
     footer: str = "",
     window: bool = False,
+    actions=None,
 ):
     """Context manager wrapping any content in the shared panel chrome.
 
@@ -248,6 +249,9 @@ def panel(
     Use it directly for anything that is neither a chart nor a table (an
     embedded widget, a bespoke layout) so that thing still belongs to the
     system rather than sitting on the page unframed.
+
+    ``actions`` draws the buttons that act on what the panel holds, such as a table's download, on the
+    panel's foot band; ``footer`` then stands on the same band, to their left.
     """
     with st.container(key=f"panel-{key}"):
         if window:
@@ -265,8 +269,21 @@ def panel(
         else:
             render_panel_header(title, context=context, meta=meta, chip=chip)
         yield
-        if footer:
+        if actions:
+            with panel_foot(key, footer):
+                actions()
+        elif footer:
             st.markdown(f'<div class="panel-foot">{footer}</div>', unsafe_allow_html=True)
+
+
+def panel_foot(key: str, note: str = ""):
+    """The band that closes a panel holding something to press: ``note`` (escaped HTML) on the left, what the
+    caller draws on the right."""
+    foot = st.container(key=f"footband-{key}", horizontal=True, gap="small", vertical_alignment="center",
+                        horizontal_alignment="right")
+    if note:
+        foot.markdown(f'<div class="foot-note">{note}</div>', unsafe_allow_html=True)
+    return foot
 
 
 def default_chart_context(units: str = "") -> str:
@@ -393,6 +410,7 @@ def render_table_panel(
     chip: "tuple[str, str] | None" = None,
     footer: str = "",
     window: bool = False,
+    actions=None,
     **table_kwargs,
 ) -> None:
     """Render a DataFrame inside the shared panel chrome.
@@ -408,7 +426,7 @@ def render_table_panel(
     Remaining kwargs still pass through to the table renderer.
     """
     ctx = default_chart_context(units) if context is None else context
-    with panel(key, title, context=ctx, meta=meta, chip=chip, footer=footer,
+    with panel(key, title, context=ctx, meta=meta, chip=chip, footer=footer, actions=actions,
                window=window):
         render_data_table(df, **table_kwargs)
 
@@ -887,7 +905,7 @@ def _fmt_cell(value, precision: int) -> str:
     return _SIGNED.sub("\u2212", html_mod.escape(str(value)))
 
 
-_SIGNED = _re.compile(r"(?<![\w.])-(?=\d)")     # a hyphen-minus that signs a number
+_SIGNED = _re.compile(r"(?<![\w.])-(?=[₹$€£]?\d)")     # a hyphen-minus that signs a number
 _NONZERO = _re.compile(r"[1-9]")                  # a figure with no other digit reads as zero
 
 
@@ -1190,10 +1208,8 @@ def render_data_table(
     <tbody>{''.join(body_rows)}</tbody>
     </table></div>{sort_js}</body></html>"""
 
-    # +8: the panel pads the table's element container by --s2 (8px) under its
-    # header (theme.css); the container's height is the one given here, so the
-    # padding must be added to it or it comes out of the table.
-    _components_html(table_html, height=iframe_h + 8, scrolling=False)
+    # Exactly the table's height: the 8px once added for an inset under the panel's header went with the inset.
+    _components_html(table_html, height=iframe_h, scrolling=False)
 
 
 def render_warning_box(title: str, content: str) -> None:
