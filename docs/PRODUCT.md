@@ -11,7 +11,9 @@ Nothing here is built yet. What runs today is described in [`GUIDE.md`](GUIDE.md
 **What "exact" covers.** Function, structure, workflow, fields, calculations and report contents: all of it. What stays Samhita's own is the name, logo, colours, artwork and help
 wording, because those belong to MProfit as a brand.
 
-**What was removed since version two:** the purchase planner, risk pages, contribution, replayed market falls and the *what if* view. MProfit does not have them.
+**The one addition:** Samhita's present risk ratios and correlations stay, by the owner's decision, as a fourth view in Analytics. The purchase planner and the other extras of version two are gone.
+
+**Proven, not assumed.** The rules here were run over a real MProfit export and set beside MProfit's own reports for it. See 21.1. The first release is planned in [`PLAN.md`](PLAN.md).
 
 **Contents**
 **A. The product** · 1 The whole of it on one page · 2 Users and access · 3 Families, entities, portfolios, groups, strategies
@@ -294,14 +296,18 @@ Import                                                    Import log   [search t
 
 | Template | Release |
 |---|---|
+| **MProfit's own transaction export**, several files at once, one for each portfolio | **3.0** |
 | Opening balances, date-wise, by Excel: for stocks and ETFs, bonds, NCDs | 3.0 |
-| **MProfit's own transaction export.** If the family's record is already there, this brings it across whole | 3.1 |
 | Zerodha tradebook · Trade History Cash, the two files supplied | 3.1 |
 | Samhita transactions, by Excel, for every asset class | 3.1 |
 | Any other broker, by matching its columns once and keeping it as a template | 3.1 |
 | Holding statements, for reconciling | 3.1 |
 | Mutual fund statement from CAMS or KFintech | 3.4 |
 | Contract notes in PDF, for the family's brokers, bonds included | 3.4 |
+
+**MProfit's export, as it really is.** Columns: date, transaction type, asset type, asset, quantity, price, amount, bank narration, bank reference, folio or reference. It names neither the portfolio nor the ISIN, so:
+the family and portfolio are offered from the file's name and confirmed; assets are matched by name, once; an NCD's rate and maturity are read from its name and its ISIN from the reference column. *Amount* already includes charges;
+*price* does not. MProfit exports one portfolio at a time; Samhita takes all the files together, and its own *All transactions* works on a group and a family as well.
 
 **History comes first.** As MProfit advises, the first step for each account is its whole trade history from the broker. You have said the trades before April 2025 can be had, so opening balances are for exceptions only.
 
@@ -364,6 +370,9 @@ Name and kind (*Group, Entity, Portfolio*) · current value · today's gain · u
 | **My XIRR against index CAGR** | Up to five indices |
 | **XIRR comparison** | My XIRR against **the same cash flows put in the index**. *Change benchmark:* single index, or **blends** of up to five by percentage that must total 100, saved |
 | **By asset class, by asset, by portfolio, by adviser** | *View table:* opening valuation, total inflow, total outflow, income, closing valuation, total gain and percentage, XIRR. *Summary* or *Details*. Each row opens to the next level |
+
+### Risk *(Samhita's own)*
+Today's Analytics page: volatility, drawdown, Sharpe and its relatives, beta and correlations. It describes *today's holdings carried back*, and says so.
 
 ### Portfolio
 The holdings table again, in this face, by asset, category or adviser, with *Actions* (tag adviser) and *Preferences*.
@@ -587,7 +596,25 @@ Rules sit in one table with dates; a sale follows the rule of its date. Listed r
 Also as in MProfit: the 31 January 2018 price · **bonus stripping**, on or off · STT never deducted · five advance-tax periods · trading portfolios as business income, with year-end stock at cost or market, whichever is lower · section numbers of the year
 concerned (the 2025 Act makes 111A and 112A into 196 and 198).
 
-**MProfit's own worked examples are the acceptance tests**
+### 21.1 What was proven
+
+One real portfolio, exported from MProfit: seven years, over 1,500 rows, shares, ETFs, NCDs and deposits, bonuses, a demerger. The rules of section 20 were run on the export alone and compared with MProfit's reports.
+
+| Compared with MProfit's | Result |
+|---|---|
+| Portfolio summary | Every holding agrees in quantity and cost; the total to the paisa, less one of rounding |
+| Capital gains, ITR format | Every sale and purchase pair in the report agrees: intraday, short and long |
+| Income summary | Agrees |
+
+It also settled details no help page states:
+- **Same-day purchases and sales are matched first,** then the oldest. Bonus shares wait their turn by their own date, at no cost.
+- **A demerger** is two lines on one day: the old share restated at its reduced cost, and the new one, which keeps the *old purchase date*.
+- **The *Stocks* gains report leaves out gold, silver and overseas ETFs.** They are not equity for tax, and belong with the debt and hybrid report.
+- **A sale with no purchase behind it is left out of the gains report without a word.** Samhita lists it above the total. This is the one place a faithful copy should not be faithful.
+
+### 21.2 MProfit's worked examples
+
+**Its help pages' own cases are acceptance tests too**
 
 | Case | Input | Answer |
 |---|---|---|
@@ -640,7 +667,10 @@ open if `samhita-data` is ever found public. PAN, phone and bank numbers found i
 
 That comparison answers, by itself, the question of which accounts make up the sheet.
 
-**The present Dashboard, Analytics and Position pages** stay until their MProfit counterparts are approved, then go. Some of what they show, such as risk ratios and correlations, is not in MProfit and would go with them.
+**What the sheet turned out to be.** Every one of its lines appears in the one portfolio examined, which holds a little over a quarter of it. So it is one strategy spread over several portfolios, and in Samhita it becomes a **strategy** (section 3), which needs no typing once
+each portfolio is imported.
+
+**The present Dashboard and Position pages** stay until their MProfit counterparts are approved, then go. **Analytics stays,** as the Risk view.
 
 ---
 
@@ -648,8 +678,8 @@ That comparison answers, by itself, the question of which accounts make up the s
 
 | Release | Delivers | Finished when |
 |---|---|---|
-| **3.0 The working screen** | `samhita-data`; sign-in, **users and access**; families, entities, portfolios, groups; the table, asset menu, transactions; contract note form; **stocks, ETFs, traded bonds, NCDs**; prices by hand; opening balances; the workbook brought in; portfolio summary; audit | Value equals today's Samhita to the paisa. Two users save at once and nothing is lost. A user sees only what was ticked |
-| **3.1 Import and reconcile** | Templates, mapping, preview, log, undo; MProfit's export and both broker files; reconcile; transaction reports | Files import; again, nothing changes. Quantities equal the broker's |
+| **3.0 The working screen** | `samhita-data`; sign-in, **users and access**; families, entities, portfolios, groups; the table, asset menu, transactions; contract note form; **stocks, ETFs, traded bonds, NCDs**; prices by hand; **MProfit's export**; opening balances; the workbook brought in; portfolio summary; audit | Value equals today's Samhita to the paisa. Two users save at once and nothing is lost. A user sees only what was ticked |
+| **3.1 Import and reconcile** | Broker templates and both broker files; reconcile; transaction reports | Files import; again, nothing changes. Quantities equal the broker's |
 | **3.2 Corporate actions, income and tax** | Auto and manual actions; interest and dividends; capital gains reports; ClearTax and Winman; due dates; lock | MProfit's examples pass. One year agrees with MProfit's own report, line by line |
 | **3.3 Analytics and performance** | Dashboard's three views; XIRR; benchmarks and blends; Prime reports; saved settings; batch; strategies and goals; advisers | XIRR agrees with MProfit's for the same transactions |
 | **3.4 Funds and exposure** | Mutual funds and their statement; equity exposure; categories; global reports; PDF contract notes | Exposure adds up to the holdings |
@@ -657,7 +687,7 @@ That comparison answers, by itself, the question of which accounts make up the s
 | **3.6 PMS, AIF, international, F&O** | | |
 | **3.7 Accounts and Tally** | | |
 
-Version two's order is kept: the working screen first, trade files second. Users and bonds have moved into the first release. The live app does not change until each release is approved.
+Version two's order is kept: the working screen first, brokers' trade files second. Users, bonds and MProfit's export have moved into the first release: the export carries the real history, and typing it again would be waste. The live app does not change until each release is approved.
 
 ---
 
@@ -671,7 +701,9 @@ Everything in MProfit's menus, and when it arrives.
 | Families, entities, portfolios, groups, brokers, `(+)` everywhere | 3.0 |
 | Working screen, tabs, net worth, asset menu, transactions, contract note, off-market, transfers, gifts | 3.0 |
 | Traded bonds, NCDs, set current and historical prices | 3.0 |
-| Import templates, mapping, preview, duplicates, log, undo | 3.1 |
+| Import mapping, preview, duplicates, log, undo | 3.0 |
+| Broker templates | 3.1 |
+| Firm's name, address and email on every report | 3.0 |
 | Reconcile with broker and depository | 3.1 |
 | All transactions, CSV export, bulk delete, transfer of charges | 3.1 |
 | Auto corporate actions, by asset, by hand in bulk | 3.2 |
@@ -709,20 +741,20 @@ Said now, so that none is a surprise later.
 
 ## 27. What only your login can show
 
-This vision was drawn from MProfit's public pages and the pictures in its help articles. *Your answer 7* can turn "very close" into "exact". In order of value:
+**Received:** one portfolio's transactions, portfolio summary, capital gains and income. They settled the rules (21.1).
 
-1. **The transaction export** of each portfolio: *Actions → View all transactions → Export to CSV*. If your family's record is in MProfit, this is the whole history in one step.
-2. **These reports in Excel, for one portfolio and one year:** portfolio summary, XIRR, capital gains ITR format, performance review, income. They become the answers Samhita must match.
-3. **Pictures of the menus** the help pages do not show in full: *Preferences*, *XIRR ▾*, *Actions ▾*, and each group in the Reports window, above all *Capital gains, Transactions, Advanced*.
-4. **The forms** for NCD and traded bond, filled in and unsaved.
+**Still useful, in this order**
+1. **The same transaction export for each other portfolio.** MProfit gives it one portfolio at a time; there is no family-wide one. This is all 3.0 needs to hold the family's whole history.
+2. For the portfolio already sent: **XIRR**, and **capital gains for debt and hybrid funds** (where gold, silver and overseas ETFs should appear).
+3. **Pictures of the menus:** *Preferences*, *XIRR ▾*, and each group in the Reports window, above all *Capital gains, Transactions, Advanced*.
 
-Upload them in the chat; they are never put in a repository's code or tests. **Do not send the password.** It is not needed.
+They are never put in a repository's code or tests. **Never send the password.**
 
 ---
 
 ## 28. Decisions
 
-**Settled by the owner:** an exact copy of MProfit in function and purpose · inside Samhita · its own `samhita-data`, nothing from `nivesa-data` · users, families and portfolios created in the app · several users · no planner · bonds and NCDs matter first after stocks · trade
+**Settled by the owner:** an exact copy of MProfit in function and purpose · inside Samhita · its own `samhita-data`, nothing from `nivesa-data` · users, families and portfolios created in the app · several users · no planner · bonds and NCDs matter first after stocks · risk ratios stay · trade
 files in the second phase.
 
 **Taken here, open to change**
@@ -733,9 +765,9 @@ files in the second phase.
 | Samhita keeps its own name and colours on MProfit's layout | Those are MProfit's property |
 | Returns under a year start as absolute | MProfit offers both; this is the honest one to start with |
 | Charges can be un-transferred; Edit and Delete leave a trail | The user sees MProfit's behaviour; nothing is lost beneath |
-| Risk ratios and correlations go when the new pages arrive | MProfit has none. Say so if you want them kept |
+| Sales with no purchase are listed above the gains total | MProfit leaves them out silently |
 
-**Still needed to begin 3.0:** the private repository `samhita-data`. Nothing else. Names of people and accounts are entered in the app, never in a file or in this chat.
+**Ready to begin 3.0.** `samhita-data` exists and is private. Names of people and accounts are entered in the app, never in the code.
 
 ---
 

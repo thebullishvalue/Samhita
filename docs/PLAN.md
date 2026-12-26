@@ -1,0 +1,68 @@
+# Samhita 3.0 · The working screen: build plan
+
+The first release of [`PRODUCT.md`](PRODUCT.md). At its end the family's holdings, built from their real history, sit on MProfit's working screen, for several users, in a private store.
+
+## What changes in the order
+
+**MProfit's transaction export comes in with this release.** It was tested on a real portfolio, and holdings, gains and income rebuilt from it agree with MProfit's own reports. It holds the whole history, so opening
+balances are needed only for exceptions. Brokers' own trade files stay in the second phase.
+
+## The build, in seven steps
+
+Each step ends in something that can be checked, on the working branch. The live app does not change until the last.
+
+| | Step | Contents | Done when |
+|---|---|---|---|
+| 1 | **The engine** | Transactions in, holdings and matched sales out. Intraday then oldest first; bonus, split, merger, demerger, transfer; NCD repayment; any date | The private MProfit check passes; every rule has a small invented case; ten years of 50,000 rows in under two seconds |
+| 2 | **The store** | SQLite in `samhita-data`; read at start, saved as a version; queue, clash and retry; audit; restore | Two saves at once lose nothing. Storage down: nothing opens empty |
+| 3 | **Users** | First owner by set-up code; sign-in; owner, admin, custom access; read, write, import | A user cannot reach another family by link, export or search |
+| 4 | **Masters** | Family, entity, portfolio, group; brokers; assets with ISIN, symbol and class; `(+)` in every list; firm's name for reports | A family is set up without leaving the import |
+| 5 | **Import** | MProfit's export, many files; opening balances; mapping, preview, duplicates, log, undo; the workbook as *Consolidated* | Each file twice adds nothing. Undo returns the exact state before |
+| 6 | **The working screen** | Rail, toolbar, tabs, table, net worth, asset menu, transactions, contract note, off-market, NCD form, prices by hand | Matches MProfit's portfolio summary. Usable at 320 pixels and by keyboard |
+| 7 | **Report and release** | Portfolio summary in Excel and PDF; guide, changelog; every page checked in all themes and widths | The owner compares it with MProfit and approves |
+
+## How it is put together
+
+| Module | Does | Never does |
+|---|---|---|
+| `core/engine.py` | Every calculation | Read files, or draw |
+| `core/store.py` | Load, save, versions, clash | Calculate |
+| `core/ledger.py` | Records, audit, checks before saving | Draw |
+| `core/access.py` | Users, passwords, rights. Every read and write passes through it | |
+| `core/importers/` | One reader for each file kind, giving the same rows | Save |
+| `core/prices.py` | Today's four sources, moved from `samhita.py`; prices by hand | |
+| `views/` | One file for each screen | Calculate |
+| `samhita.py` | Start, sign-in, navigation | |
+
+Today's pages keep running from their present code until replaced; Analytics stays, as Risk.
+
+**Records:** user · access · family · entity · portfolio · group · broker · asset · asset name match · transaction · price by hand · import · audit · setting. Money and quantities are stored as exact decimals, never as floating numbers. Changes to the layout are numbered and applied at start, after a copy
+is kept.
+
+## Decisions a real export forced
+
+| Found | Decision |
+|---|---|
+| The export names no portfolio | Read family and portfolio from the file's name, and ask to confirm |
+| It has no ISIN for shares | Match by name, once, against the exchanges' lists; anything unsure is asked |
+| Amount includes charges; price does not | Cost is the amount. The difference is kept as charges, unsplit |
+| NCDs carry rate and maturity in their name, ISIN in the reference | Read both into the asset, shown for checking |
+| A demerger does not say which share it came from | Paired by date; if two fall on one day, asked |
+| Sales exist with no purchase behind them, most likely IPO shares | Listed in the preview and on the screen, with *Add IPO allotment* beside each |
+| An amount can be plainly wrong against quantity × price | The preview marks any row more than 5% apart |
+| Interest on NCDs is often not entered | Shown as *no interest recorded since …*. Nothing is filled in by itself |
+| An NCD can pass its maturity and still be held | Marked *matured*, with *Record redemption* beside it |
+
+## Safety
+
+- Real files are used only on the developer's side to check the engine. No name, amount or holding enters this repository; its tests use invented ones.
+- The key to `samhita-data` is made for that repository alone, and is typed by the owner into Streamlit's secrets. It is never sent in chat.
+- Before the new version goes live, this code repository should be made private, since its workbook and its history show the family's holdings. Streamlit can run from a private repository.
+
+## What the owner does, and when
+
+| When | What |
+|---|---|
+| Any time | Export each other portfolio's transactions from MProfit |
+| At step 2 | Nothing. It is tested with a throwaway store |
+| At step 7 | Make the key, put it and a set-up code into Streamlit's secrets (steps will be given), sign in, import, compare |
