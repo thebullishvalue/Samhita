@@ -104,11 +104,15 @@ Stocks and ETFs only. Due dates belong to bonds and wait for them.
 | Fractions of a bonus share | Dropped. The company pays them in cash, which is entered as it comes |
 | Rights, buybacks, demergers, mergers | Listed, not applied. The first two depend on the owner's choice, and the bulletin gives no terms for the others |
 | Shares since renamed | The exchange's list of symbol changes leads from the old symbol to the present one |
-| Tax on dividends | 10% once a company pays over ₹5,000 in the year, ₹10,000 from April 2025; 7.5% from 14 May 2020 to March 2021. The payment that crosses the limit bears the tax of those before it |
+| Tax on dividends | 10% once a company pays over ₹5,000 in the year, ₹10,000 from April 2025; 7.5% from 14 May 2020 to March 2021. The payment that crosses the limit bears the tax of those before it; later ones bear their own |
 | Which rule for a sale | That of the day of sale: `core/tax.py` holds each change with its date. Sections are those of the 1961 Act until March 2026 and of the 2025 Act since |
 | 31 January 2018 | The day's highest price from the exchange's file, followed through later splits, mergers and demergers. A price typed by hand for that day comes first |
 | Bonus stripping | On, as in MProfit, with a switch. Bought within three months before, sold within nine after, some bonus shares still held: the loss is set aside and joins their cost |
 | Gold, silver, debt and overseas funds | Told by the fund's name, changed by hand, reported apart from equity |
+| An ex-date that was moved | The bulletin keeps the old day too. The same bonus or split within thirty days, or the same dividend in the same words within ten, counts once, on the later day |
+| Two dividends on one day | Each is entered. If the record has them as one sum, both are taken as there |
+| Funds sold before 23 July 2024 after three years | Cost raised by the inflation index, from the notified table |
+| Schedule 112A | One line for each purchase made by 31 January 2018, since the return compares cost and that day's price line by line |
 | Portfolios kept for trading | Business income: out of the gains reports, with a report of stock in trade |
 
 **Checked.** MProfit's four worked examples are tests, with its figures. On the private record every line of MProfit's gains report agrees, intraday, short and long, and so does income. The exchange's

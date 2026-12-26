@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v3.2.1] - 2026-12-26
+A second reading of 3.2, against the exchange's own lists since 2017 and MProfit's report.
+### Fixed
+- Excel files had lost their number formats, dates and bold totals.
+- A bonus, split or dividend whose ex-date was moved could be entered twice, once for each day.
+- Two dividends of one day, entered in the record as one sum, were offered again.
+- Schedule 112A put purchases made at different costs before February 2018 in one line. The return would have worked out
+  another gain from it. Each purchase has its own line.
+- Funds sold before 23 July 2024 as long term had no indexation.
+- The bonus stripping switch did nothing in the ClearTax and Winman files, and unrealised gains left its loss out.
+- A dividend after the yearly limit was already passed bore tax for earlier ones again.
+- A few trust distributions with no rupee sign were not read.
+### Changed
+- Every tax report names the shares whose price of 31 January 2018 is not known.
+- Corporate actions names shares listed on the BSE alone, and *By hand* says what is still needed.
+
 ## [v3.2.0] - 2026-12-26
 Corporate actions, income and tax.
 ### Added

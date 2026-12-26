@@ -59,7 +59,8 @@ def excel(title: str, about: list[str], firm: dict[str, str], table: Table, form
             c = ws.cell(r, i, v if v is None or isinstance(v, (str, date)) else float(v))
             if isinstance(v, str):
                 c.data_type = "s"               # a name that begins like a formula stays a name
-            c.number_format, formats[i - 1], Font(bold=last or r - n - 1 in strong, size=10)
+            c.number_format = "DD/MM/YYYY" if isinstance(v, date) else formats[i - 1]
+            c.font = Font(bold=last or r - n - 1 in strong, size=10)
             if last:
                 c.border = Border(top=rule)
     ws.column_dimensions["A"].width = 46

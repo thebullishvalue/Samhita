@@ -95,3 +95,18 @@ def test_a_day_that_cannot_be_read_is_told_and_asked_again():
 def test_a_symbol_is_followed_to_its_present_name():
     name = actions.now_called([(date(2020, 1, 1), "A", "B"), (date(2022, 1, 1), "B", "C"), (date(2023, 1, 1), "D", "A")])
     assert (name("A", date(2019, 1, 1)), name("B", date(2021, 1, 1)), name("B", date(2022, 6, 1)), name("A", date(2023, 6, 1))) == ("C", "C", "B", "A")
+
+
+def test_a_day_that_was_moved_counts_once():
+    def a(day, kind, value, said):
+        return actions.Action("X", date(2023, 9, day), kind, D(value), said)
+    was, now = a(5, "BONUS", 2, "BONUS 2:1"), a(15, "BONUS", 2, "BONUS 2:1")
+    assert actions._kept([was, now]) == [now]
+    assert actions._kept([a(5, "SPLIT", 10, "FVSPLT"), a(15, "SPLIT", 10, "FV SPLT")])[0].day.day == 15
+    assert len(actions._kept([a(1, "DIVIDEND", 1, "DIV - RE 1"), a(4, "DIVIDEND", 1, "DIV - RE 1")])) == 1
+    assert len(actions._kept([a(1, "DIVIDEND", 1, "INTDIV - RE 1"), a(4, "DIVIDEND", 1, "AGM/DIV - RE 1")])) == 2
+    assert len(actions._kept([a(1, "DIVIDEND", 1, "DIV - RE 1"), a(14, "DIVIDEND", 1, "DIV - RE 1")])) == 2
+
+
+def test_a_trust_s_sum_without_the_rupee_sign():
+    assert actions.read_purpose("X", date(2024, 1, 1), "DISTRIBUTION - 3.35", True)[0].value == D("3.35")

@@ -40,6 +40,8 @@ class Deduction:
         floor = self.floor if self.floor is not None else Decimal(10000 if day >= date(2025, 4, 1) else 5000)
         if before + now <= floor:
             return ZERO
+        if before > floor:              # the limit was passed earlier, and that payment bore the tax of those before it
+            return (now * rate / 100).quantize(_PAISA)
         return min(now, max(ZERO, ((before + now) * rate / 100 - taken).quantize(_PAISA)))
 
 
@@ -93,6 +95,10 @@ def due(txns: list[Txn], found: list[Action], symbols: dict[int, str], tax: Dedu
     group = _together(mine)
     used: set[int] = set()
     paid = {(a.symbol, a.day) for a in found if a.kind in ("DIVIDEND", "DISTRIBUTION")}
+    whole: dict[tuple, list[Decimal]] = defaultdict(list)       # an interim and a final dividend can fall on one day
+    for a in found:
+        if a.kind in ("DIVIDEND", "DISTRIBUTION"):
+            whole[a.symbol, a.day].append(a.value)
     out: list[Due] = []
     for a in sorted((a for a in found if a.symbol in assets), key=lambda a: (a.day, a.symbol, _ORDER.get(a.kind, 2))):
         for aid in assets[a.symbol]:
@@ -104,7 +110,7 @@ def due(txns: list[Txn], found: list[Action], symbols: dict[int, str], tax: Dedu
                 for t in near:
                     if t.asset == aid and t.date == a.day and t.kind == "SPLIT" and t.ratio:
                         held *= t.ratio
-            d = _one(a, aid, held, near, used, tax, portfolio, {day for s, day in paid if s == a.symbol})
+            d = _one(a, aid, held, near, used, tax, portfolio, {day for s, day in paid if s == a.symbol}, whole[a.symbol, a.day])
             out.append(d)
             if d.state == "new" and not skip(d.key):
                 extra = Txn(10 ** 9 + len(mine), a.day, d.kind, aid, d.qty, ZERO, d.amount, ratio=d.ratio, tds=d.tds)
@@ -114,7 +120,8 @@ def due(txns: list[Txn], found: list[Action], symbols: dict[int, str], tax: Dedu
     return out
 
 
-def _one(a: Action, aid: int, held: Decimal, near: list[Txn], used: set[int], tax: Deduction | None, portfolio: int, paid: set[date]) -> Due:
+def _one(a: Action, aid: int, held: Decimal, near: list[Txn], used: set[int], tax: Deduction | None, portfolio: int, paid: set[date],
+         day: list[Decimal]) -> Due:
     d = Due(portfolio, aid, a.day, a.kind, held, "new", terms=a.terms, note=a.said)
     here = [t for t in near if t.asset == aid and t.id not in used and a.day - timedelta(days=3) <= t.date <= a.day + _LATE]
 
@@ -133,8 +140,13 @@ def _one(a: Action, aid: int, held: Decimal, near: list[Txn], used: set[int], ta
             taken = tax.on(a.day, sum((t.amount for t in year), ZERO), amount, sum((t.tds for t in year), ZERO))
         d = replace(d, amount=amount, tds=taken, terms=f"₹{a.value.normalize():f} a share")
         there = [t for t in here if t.kind in engine.INCOME]
-        same = next((t for t in there if t.date == a.day), None) or next(
-            (t for t in there if t.date not in paid and (abs(t.amount - amount) < 1 or taken and abs(t.amount - amount + taken) < 1)), None)
+        near_by = [t for t in there if t.date == a.day or t.date not in paid]
+        if len(day) > 1 and any(abs(t.amount - held * sum(day)) < 1 for t in near_by):
+            return replace(d, state="here")         # both of the day's dividends stand there as one
+        same = min((t for t in near_by if abs(t.amount - amount) < 1 or taken and abs(t.amount - amount + taken) < 1),
+                   key=lambda t: abs((t.date - a.day).days), default=None)
+        if same is None and len(day) == 1:
+            same = next((t for t in near_by if t.date == a.day), None)
         if same is None:
             return d
         used.add(same.id)

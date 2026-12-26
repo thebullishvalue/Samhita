@@ -89,7 +89,8 @@ def read_purpose(symbol: str, day: date, said: str, trust: bool = False) -> list
     elif re.search(r"\bFV\s*SPL?I?T|FVSPLT|\bCO?NSL?O?L?I?DA", text):
         out.append(Action(symbol, day, "SPLIT?", said=said))
     if trust and re.search(r"DI?ST|DIV|INT\b|RET\s*CAP", text) and "RIGHTS" not in text:
-        each = sum(map(Decimal, re.findall(r"R[SE]\W*" + _NUMBER, text) or re.findall(_NUMBER + r"(?= PE?R)", text)), Decimal(0))
+        each = sum(map(Decimal, re.findall(r"R[SE]\W*" + _NUMBER, text) or re.findall(_NUMBER + r"(?= PE?R)", text)
+                              or re.findall(r"- ?" + _NUMBER + "$", text)), Decimal(0))
         out.append(Action(symbol, day, "DISTRIBUTION" if each else "DISTRIBUTION?", each, said))
     elif "DIV" in text or "SPDV" in text:
         each = _dividends(text.replace("SPDV", "SPLDIV"))
@@ -210,10 +211,26 @@ def between(since: date, until: date, http=None, told: Callable[[float], None] |
         last.update(dict.fromkeys(_READ[d], d))
     out: dict[tuple, Action] = {}
     for (symbol, ex, said, trust), seen in last.items():
-        if since <= ex <= until and seen >= sessions[max(0, bisect_left(sessions, ex) - 1)]:
+        if since <= ex and (ex > until or seen >= sessions[max(0, bisect_left(sessions, ex) - 1)]):
             for a in read_purpose(symbol, ex, said, trust):
                 out[symbol, ex, a.kind, a.value] = a
-    return sorted(out.values(), key=lambda a: (a.day, a.symbol, a.kind)), [d for d in bad if d >= since]
+    kept = _kept(sorted(out.values(), key=lambda a: (a.day, a.symbol, a.kind)))     # one moved past ``until`` has not happened yet
+    return [a for a in kept if a.day <= until], [d for d in bad if d >= since]
+
+
+def _kept(found: list[Action]) -> list[Action]:
+    """Less those whose day was moved: the list keeps the old day too. No company gives one bonus or split twice in a month, or pays the same
+    dividend, in the same words, twice in ten days; so the later one counts."""
+    out: list[Action] = []
+    later: dict[tuple, date] = {}
+    for a in reversed(found):
+        whole = a.kind in ("BONUS", "SPLIT")
+        key = a.symbol, a.kind, a.value, "" if whole else a.said
+        if key in later and (later[key] - a.day).days <= (30 if whole else 10):
+            continue
+        later[key] = a.day
+        out.append(a)
+    return out[::-1]
 
 
 # ── symbols that changed ─────────────────────────────────────────────────────────────────────────────────────────────

@@ -18,10 +18,14 @@ from core import engine
 from core.engine import FAIR_DAY, ZERO, Txn
 
 CLASSES = {"EQUITY": "Shares, equity funds, REITs and InvITs", "OTHER": "Gold, silver and overseas funds", "DEBT": "Debt funds"}
+INDEXED = "20%, with indexation"
+UNKNOWN = "The price of 31 January 2018 is not known, so what was paid is taken"
 TERMS = ["Intraday", "Short term", "Long term", "Not taxed"]
 #: The five parts of a year in which advance tax falls due: the last day of each, and its name.
 PERIODS = [((6, 15), "Till 15 Jun"), ((9, 15), "Till 15 Sep"), ((12, 15), "Till 15 Dec"), ((3, 15), "Till 15 Mar"), ((3, 31), "Till 31 Mar")]
 
+#: The cost inflation index of each year from 2001-02, as notified. It raises the cost of funds sold long term before 23 July 2024.
+_INDEX = dict(zip(range(2001, 2025), (100, 105, 109, 113, 117, 122, 129, 137, 148, 167, 184, 200, 220, 240, 254, 264, 272, 280, 289, 301, 317, 331, 348, 363)))
 _CUT = date(2024, 7, 23)                # the rates and holding periods of the second Finance Act of 2024
 _NEW_ACT = date(2026, 4, 1)
 _FUND = re.compile(r"\betfs?\b|bees\b|\bexchange traded\b|\bfund\b|\bfof\b", re.I)
@@ -88,10 +92,15 @@ def rule(cls: str, acquired: date, sold: date, intraday: bool = False) -> Rule:
             if sold < date(2018, 4, 1):
                 return Rule("Not taxed", "Nil", "10(38)")
             return Rule("Long term", "12.5%" if sold >= _CUT else "10%", "198" if new else "112A")
-        return Rule("Long term", "12.5%" if sold >= _CUT else "20%, with indexation", "197" if new else "112")
+        return Rule("Long term", "12.5%" if sold >= _CUT else INDEXED, "197" if new else "112")
     if cls == "EQUITY":
         return Rule("Short term", "20%" if sold >= _CUT else "15%", "196" if new else "111A")
     return Rule("Short term", "Own rate", "Own rate")
+
+
+def indexed(cost: Decimal, acquired: date, sold: date) -> Decimal:
+    first, last = (max(2001, year_of(d).year) for d in (acquired, sold))
+    return cost * _INDEX[last] / _INDEX[first]
 
 
 def allowance(sold: date) -> Decimal:
@@ -110,13 +119,19 @@ class Gain:
     qty: Decimal
     proceeds: Decimal
     paid: Decimal
-    cost: Decimal                       # what the law allows: with the 2018 price, or a bonus-stripped loss
+    cost: Decimal                       # what the law allows: with the 2018 price, the inflation index, or a bonus-stripped loss
     fair: Decimal | None                # of all of qty, on 31 January 2018; None when it does not apply
     rule: Rule
     buy_id: int = 0
     base: Decimal = ZERO
     note: str = ""
     sale_id: int = 0
+    stripped: Decimal = ZERO            # what bonus stripping added to the cost, or took from it
+
+    @property
+    def bought(self) -> Decimal:
+        """The cost before the 2018 price or the index, which the return and the tax programs work out for themselves."""
+        return self.paid + self.stripped
 
     @property
     def gain(self) -> Decimal:
@@ -138,30 +153,33 @@ def gains(txns: list[Txn], book: engine.Book, cls: Callable[[int], str], fair: C
             continue
         r, cost, proceeds, note, value = rule(cls(m.asset), m.acquired, m.sold, m.intraday), m.cost, m.proceeds, "", None
         if r.section in ("112A", "198") and m.acquired <= FAIR_DAY:
-            price = fair(m.root or m.asset)
+            price = fair(m.root or m.asset) if m.base else None
             if price is None:
-                note = "The price of 31 January 2018 is not known"
+                note = UNKNOWN
             else:
                 value = price * m.base
                 cost = max(cost, min(value, proceeds))
+        elif r.rate == INDEXED:
+            cost, note = indexed(cost, m.acquired, m.sold), "Cost raised by the inflation index"
         if kinds.get(m.sale_id) == "BUYBACK":
             if deemed(m.sold):
                 proceeds, cost, value, note = ZERO, m.cost, None, "Buyback: what was paid is income"
             elif date(2019, 7, 5) <= m.sold < date(2024, 10, 1):
                 r, note = Rule("Not taxed", "Nil", "10(34A)"), "Buyback: the company paid the tax"
         out.append(Gain(portfolio, m.asset, cls(m.asset), m.sold, m.acquired, m.qty, proceeds, m.cost, cost, value, r, m.buy_id, m.base, note, m.sale_id))
-    return _stripped(txns, book, out) if stripping else out
+    return _stripped(txns, book, out)[0] if stripping else out
 
 
-def _stripped(txns: list[Txn], book: engine.Book, rows: list[Gain]) -> list[Gain]:
+def _stripped(txns: list[Txn], book: engine.Book, rows: list[Gain]) -> tuple[list[Gain], dict[int, Decimal]]:
     """Section 94(8): a loss on shares bought within three months before a bonus and sold within nine after it, while bonus shares are still
-    held, is not a loss. It becomes the cost of those bonus shares. For shares, on sales from April 2022."""
+    held, is not a loss. It becomes the cost of those bonus shares. For shares, on sales from April 2022. With the rows, what each bonus's shares
+    have had added to their cost, by its transaction."""
     bonuses: dict[int, list[Txn]] = defaultdict(list)
     for t in txns:
         if t.kind == "BONUS":
             bonuses[t.asset].append(t)
     if not bonuses:
-        return rows
+        return rows, {}
     left = {t.id: sum((x.base for lots in book.lots.values() for x in lots if x.txn == t.id), ZERO) for b in bonuses.values() for t in b}
     later: list[dict[int, Decimal]] = []        # bonus shares still there after each row's whole sale: counted from the end back
     sale, now = None, left
@@ -176,30 +194,37 @@ def _stripped(txns: list[Txn], book: engine.Book, rows: list[Gain]) -> list[Gain
     out = []
     for g, still in zip(rows, later):
         if extra[g.buy_id]:
-            g = replace(g, cost=g.cost + extra[g.buy_id] * g.base, note=g.note or "Cost includes a loss under bonus stripping")
+            g = replace(g, cost=g.cost + extra[g.buy_id] * g.base, stripped=extra[g.buy_id] * g.base, note=g.note or "Cost includes a loss under bonus stripping")
         b = next((t for t in bonuses.get(g.asset, ()) if g.gain < 0 and g.sold >= date(2022, 4, 1) and g.rule.term in ("Short term", "Long term")
                   and g.buy_id != t.id and after(t.date, -3) <= g.acquired < t.date <= g.sold <= after(t.date, 9) and still[t.id] > 0), None)
         if b:
             extra[b.id] += -g.gain / still[b.id]
-            g = replace(g, cost=g.proceeds, note="Bonus stripping: the loss joins the cost of the bonus shares")
+            g = replace(g, cost=g.proceeds, stripped=g.stripped + g.gain, note="Bonus stripping: the loss joins the cost of the bonus shares")
         out.append(g)
-    return out
+    return out, extra
 
 
-def unrealised(book: engine.Book, on: date, price: Callable[[int], Decimal | None], cls: Callable[[int], str],
+def unrealised(txns: list[Txn], book: engine.Book, on: date, price: Callable[[int], Decimal | None], cls: Callable[[int], str],
                fair: Callable[[int], Decimal | None], portfolio: int = 0) -> list[Gain]:
-    """What is held, as if it were sold on ``on`` at the market."""
+    """What is held, as if it were sold on ``on`` at the market. ``txns``: those up to that day."""
     out = []
+    joined = _stripped(txns, book, gains(txns, book, cls, fair, stripping=False, portfolio=portfolio))[1]
     for aid, lots in book.lots.items():
         p = price(aid)
         if p is None:
             continue
         for x in lots:
-            r, cost, value = rule(cls(aid), x.acquired, on), x.cost, None
-            if r.section in ("112A", "198") and x.acquired <= FAIR_DAY and (f := fair(x.root or aid)) is not None:
-                value = f * x.base
-                cost = max(cost, min(value, x.qty * p))
-            out.append(Gain(portfolio, aid, cls(aid), on, x.acquired, x.qty, x.qty * p, x.cost, cost, value, r, x.txn, x.base))
+            more = joined.get(x.txn, ZERO) * x.base
+            r, cost, value, note = rule(cls(aid), x.acquired, on), x.cost + more, None, "Cost includes a loss under bonus stripping" if more else ""
+            if r.section in ("112A", "198") and x.acquired <= FAIR_DAY:
+                if x.base and (f := fair(x.root or aid)) is not None:
+                    value = f * x.base
+                    cost = max(cost, min(value, x.qty * p))
+                else:
+                    note = UNKNOWN
+            elif r.rate == INDEXED:
+                cost = indexed(cost, x.acquired, on)
+            out.append(Gain(portfolio, aid, cls(aid), on, x.acquired, x.qty, x.qty * p, x.cost, cost, value, r, x.txn, x.base, note, stripped=more))
     return out
 
 

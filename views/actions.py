@@ -101,6 +101,9 @@ def _found(desk: Desk, at: Scope) -> None:
         notes.append({"kind": "warning", "title": "Some days could not be read", "body": f"The exchange did not answer for {len(bad)} day{'' if len(bad) == 1 else 's'}"
                       f"{', ' + format(bad[0], '%d %b %Y') if len(bad) == 1 else ''}. Press Find again: only those are asked for."})
     blank = sorted(assets[k]["name"] for k in held if k not in symbols and asset in (None, k))
+    if other := sorted(assets[k]["name"] for k, s in symbols.items() if k in held and s.endswith(".BO")):
+        notes.append({"kind": "info", "title": "On the BSE alone", "body": f"{', '.join(escape(n) for n in other[:5])}{f' and {len(other) - 5} more' if len(other) > 5 else ''}: "
+                      "the NSE lists no actions for these. Enter them by hand."})
     if blank:
         notes.append({"kind": "info", "title": "Not looked up", "body": f"{', '.join(escape(n) for n in blank[:5])}{f' and {len(blank) - 5} more' if len(blank) > 5 else ''} "
                       f"{'has' if len(blank) == 1 else 'have'} no NSE symbol. Give one from the share's menu, under Name and symbol."})
@@ -196,8 +199,10 @@ def _by_hand(desk: Desk, at: Scope) -> None:
                 other = _pick(desk, "New share", "cah_other") or ""
             if kind == "DEMERGER":
                 kept = x.text_input("Cost that stays with the old share, %", key="cah_kept", help="The company publishes it, for instance 95.32.")
-    if not (name and day and first.strip() and second.strip() and (kind not in ("DEMERGER", "MERGER") or other) and (kind != "DEMERGER" or kept.strip())):
-        st.caption("It is worked out for every portfolio that held the share the day before.")
+    needed = {"the share": name, "the ex-date": day, "rupees a share" if kind in ("DIVIDEND", "DISTRIBUTION") else "the terms": first.strip() and second.strip(),
+              "the new share": other or kind not in ("DEMERGER", "MERGER"), "the cost that stays": kept.strip() or kind != "DEMERGER"}
+    if left := [what for what, there in needed.items() if not there]:
+        st.caption(f"Still needed: {', '.join(left)}. It is then worked out for every portfolio that held the share the day before.")
         return
     ids = {a["name"].casefold(): k for k, a in desk.assets().items()}
     aid = ids.get(" ".join(name.split()).casefold())

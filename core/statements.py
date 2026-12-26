@@ -209,6 +209,12 @@ def _sum(rows, what: str) -> Decimal:
     return sum((getattr(g, what) for g in rows), ZERO)
 
 
+def _unknown(rows: list[tax.Gain], names: dict) -> str:
+    """Said under every tax report whose figures miss that day's price."""
+    blank = sorted({names[g.asset]["name"] for g in rows if g.note == tax.UNKNOWN})
+    return f" The price of 31 January 2018 is not known for {', '.join(blank[:6])}{f' and {len(blank) - 6} more' if len(blank) > 6 else ''}: set it by hand from the share's menu, for that day." if blank else ""
+
+
 def itr(desk: Desk, at: Scope, since: date, until: date, how: Choice) -> Report:
     """MProfit's ITR format, in its columns."""
     names = desk.assets()
@@ -236,7 +242,8 @@ def itr(desk: Desk, at: Scope, since: date, until: date, how: Choice) -> Report:
 def gains_summary(desk: Desk, at: Scope, since: date, until: date, how: Choice) -> Report:
     """Gains by the five parts of the year in which advance tax falls due."""
     sums: dict[tuple, list[Decimal]] = defaultdict(lambda: [ZERO] * 5)
-    for g in _mine(gains(desk, at, since, until, how), how):
+    every = _mine(gains(desk, at, since, until, how), how)
+    for g in every:
         sums[tax.TERMS.index(g.rule.term), tax.year_of(g.sold), g.rule.rate, g.rule.section][tax.period_of(g.sold)] += g.gain
     years = {k[1] for k in sums}
     rows = [[tax.TERMS[t] + (f", {y:%Y}-{(y.year + 1) % 100:02d}" if len(years) > 1 else ""), rate, section, *parts, sum(parts, ZERO)]
@@ -247,27 +254,24 @@ def gains_summary(desk: Desk, at: Scope, since: date, until: date, how: Choice) 
     limit = {tax.allowance(y) for y in years}
     note = f"Long-term gains on equity bear no tax up to ₹{'1,25,000' if limit == {Decimal(125000)} else '1,00,000 a year until March 2024, and ₹1,25,000 since' if len(limit) > 1 else '1,00,000'} in a year, across all of a person's accounts." if how.equity else ""
     return Report("Capital gains summary", ["Gain", "Rate", "Section", *names, "In all"], rows, [0, 0, 0, *[2] * 6], signed={*names, "In all"},
-                  dated="period", note=note)
+                  dated="period", note=note + _unknown(every, desk.assets()))
 
 
 def schedule_112a(desk: Desk, at: Scope, since: date, until: date, how: Choice) -> Report:
-    """The return's own columns. Shares bought by 31 January 2018 one by one; the rest in one line, as the return now asks."""
+    """The return's own columns. Each purchase made by 31 January 2018 on its own line, since the return compares its cost with that day's
+    price line by line; the rest in one line, as the return now asks."""
     names = desk.assets()
     every = [g for g in gains(desk, at, since, until, how) if g.rule.section in ("112A", "198")]
     cut = date(2024, 7, 23)
     rows = []
 
     def line(first: str, sold: date, isin: str, name: str, got: list[tax.Gain], apart: bool) -> list:
-        sale, paid, fair = _sum(got, "proceeds"), _sum(got, "paid"), sum((g.fair or ZERO for g in got), ZERO)
+        sale, paid, fair = _sum(got, "proceeds"), _sum(got, "bought"), sum((g.fair or ZERO for g in got), ZERO)
         qty, cost = _sum(got, "qty"), _sum(got, "cost")
         return [name, first, "BE" if sold < cut else "AE", isin, qty if apart else None, sale / qty if apart else None, sale, cost, paid,
                 min(sale, fair) if apart else None, fair / qty if apart else None, fair if apart else None, ZERO, cost, sale - cost]
-    old: dict[tuple, list[tax.Gain]] = defaultdict(list)
-    for g in every:
-        if g.acquired <= engine.FAIR_DAY:
-            old[names[g.asset]["name"].casefold(), g.asset, g.sold].append(g)
-    for (_, aid, sold), got in sorted(old.items()):
-        rows.append(line("BE", sold, names[aid]["isin"], names[aid]["name"], got, True))
+    for g in sorted((g for g in every if g.acquired <= engine.FAIR_DAY), key=lambda g: (names[g.asset]["name"].casefold(), g.sold, g.acquired)):
+        rows.append(line("BE", g.sold, names[g.asset]["isin"], names[g.asset]["name"], [g], True))
     for early in (True, False):
         got = [g for g in every if g.acquired > engine.FAIR_DAY and (g.sold < cut) == early]
         if got:
@@ -281,12 +285,12 @@ def schedule_112a(desk: Desk, at: Scope, since: date, until: date, how: Choice) 
     return Report("Schedule 112A", head, rows, [0, 0, 0, 0, 0, *[2] * 10], signed={"(14) Balance"}, dated="period",
                   note="BE and AE: on or before, and after, 31 January 2018 in (1a), and before, and from, 23 July 2024 in (1b). The return asks for "
                        "shares bought since February 2018 in one line. Copy the figures into the portal's own template for the year. Expenses of "
-                       "the sale are already out of (6).")
+                       "the sale are already out of (6)." + _unknown(every, names))
 
 
 def unrealised(desk: Desk, at: Scope, until: date, held: list[Holding], how: Choice) -> Report:
     names, prices = desk.assets(), _prices(held)
-    got = [g for pid in _taxed(desk, at) for g in tax.unrealised(desk.book(pid, until), until, prices.get, how.cls, how.fair, pid)]
+    got = [g for pid in _taxed(desk, at) for g in tax.unrealised([t for t in desk.txns(pid) if t.date <= until], desk.book(pid, until), until, prices.get, how.cls, how.fair, pid)]
     sums: dict[tuple, list[tax.Gain]] = defaultdict(list)
     for g in _mine(got, how):
         sums[names[g.asset]["name"].casefold(), g.asset, tax.TERMS.index(g.rule.term)].append(g)
@@ -308,32 +312,34 @@ def unrealised(desk: Desk, at: Scope, until: date, held: list[Holding], how: Cho
         cut = len(rows) - len(strong)
         rows.append(["Total", "", "", None, *(sum((r[i] for r in rows[:cut]), ZERO) for i in (4, 5, 6)), None])
     return Report("Unrealised capital gains", ["Asset name", "If sold now", "Rate", "Quantity", "Cost for tax", "Current value", "Gain", "Next turns long term"], rows,
-                  [0, 0, 0, 0, 2, 2, 2, 0], signed={"Gain"}, strong=strong)
+                  [0, 0, 0, 0, 2, 2, 2, 0], signed={"Gain"}, strong=strong, note=_unknown(_mine(got, how), names).strip())
 
 
 def cleartax(desk: Desk, at: Scope, since: date, until: date, how: Choice) -> Report:
     """As MProfit gives it: the columns that ClearTax's template works out for itself are left blank."""
     names = desk.assets()
-    rows = [[names[g.asset]["isin"], names[g.asset]["name"], g.qty, g.acquired, g.paid, g.sold, g.proceeds / g.qty, None,
+    every = [g for g in _mine(gains(desk, at, since, until, how), how) if g.rule.term in ("Short term", "Long term")]
+    rows = [[names[g.asset]["isin"], names[g.asset]["name"], g.qty, g.acquired, g.bought, g.sold, g.proceeds / g.qty, None,
              g.fair / g.qty if g.fair is not None else None, None]
-            for g in _mine(gains(desk, at, since, until, how), how) if g.rule.term in ("Short term", "Long term")]
+            for g in every]
     return Report("ClearTax format", ["ISIN", "Description of shares sold", "Number of Shares", "Date of Purchase (DD/MM/YYYY)", "Purchase Value",
                                       "Date of Sale (DD/MM/YYYY)", "Sale Price per Share", "Sale Value", "FMV per Share as on 31 Jan. 2018",
                                       "FMV as on 31 Jan. 2018"], rows, [0, 0, 0, 0, 2, 0, 4, 2, 2, 2], total=False, dated="period",
                   note="Copy each column into ClearTax's own template. Leave out the blank ones: the template works them out. Intraday trades are "
-                       "business income and are not here.")
+                       "business income and are not here." + _unknown(every, names))
 
 
 def winman(desk: Desk, at: Scope, since: date, until: date, how: Choice) -> Report:
     names = desk.assets()
-    rows = [[names[g.asset]["name"], g.qty, g.acquired, g.sold, "Yes" if g.rule.term == "Long term" else "No", g.proceeds, None, None, g.paid,
+    every = [g for g in _mine(gains(desk, at, since, until, how), how) if g.rule.term in ("Short term", "Long term")]
+    rows = [[names[g.asset]["name"], g.qty, g.acquired, g.sold, "Yes" if g.rule.term == "Long term" else "No", g.proceeds, None, None, g.bought,
              g.fair / g.qty if g.fair is not None else None]
-            for g in _mine(gains(desk, at, since, until, how), how) if g.rule.term in ("Short term", "Long term")]
+            for g in every]
     return Report("Winman format", ["Particulars", "Quantity", "Date of Purchase", "Date of Transfer", "Is it LTCG?", "Sale consideration", "Selling Expenses",
                                     "Net Sale consideration", "Actual cost of Acquisition", "FMV u/s 55(2)(ac) per share/unit"], rows,
                   [0, 0, 0, 0, 0, 2, 2, 2, 2, 2], total=False, dated="period",
                   note="Copy each column into Winman's own Excel template. The blank ones are worked out there. Intraday trades are business income and "
-                       "are not here.")
+                       "are not here." + _unknown(every, names))
 
 
 # ── income, profit, value ────────────────────────────────────────────────────────────────────────────────────────────

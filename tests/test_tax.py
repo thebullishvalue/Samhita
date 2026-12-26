@@ -1,17 +1,19 @@
 """Corporate actions on the record, and gains under the law of each day. MProfit's own worked examples are here with its figures; every
 other name and figure is invented."""
 
+import io
 import sys
 from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
 
+import openpyxl
 import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from core import engine, tax  # noqa: E402
+from core import corporate, engine, tax  # noqa: E402
 from core.actions import Action  # noqa: E402
 from core.access import AccessError  # noqa: E402
 from core.engine import Txn  # noqa: E402
@@ -101,6 +103,38 @@ def test_that_day_s_prices_are_found_by_the_present_symbol():
     assets = [{"id": 1, "symbol": "NEW", "isin": "INE999999999"}, {"id": 2, "symbol": "X", "isin": "INE000000002"}, {"id": 3, "symbol": "NEW", "isin": ""},
               {"id": 4, "symbol": "Z", "isin": ""}]
     assert tax.fair_prices(assets, day, lambda s, d: {"OLD": "NEW"}.get(s, s), {3: D(7)}) == {1: D("10.5"), 2: D("20.0"), 3: D(7)}
+
+
+def test_each_old_purchase_has_its_own_line_in_the_schedule(owner, two):  # noqa: F811
+    p = two[1]
+    owner.add_note(p, date(2015, 5, 4), [dict(side="BUY", asset="Alpha", qty=100, price=100)])
+    owner.add_note(p, date(2016, 5, 4), [dict(side="BUY", asset="Alpha", qty=100, price=300)])
+    owner.add_note(p, date(2025, 5, 5), [dict(side="SELL", asset="Alpha", qty=200, price=500)])
+    r = build("Schedule 112A", owner, ("portfolio", p), date(2025, 4, 1), date(2026, 3, 31), [], Choice(EQ, lambda a: D(200)))
+    assert [(x[4], x[7], x[8], x[9], x[14]) for x in r.rows[:-1]] == [(100, 20000, 10000, 20000, 30000), (100, 30000, 30000, 20000, 20000)]
+    assert all(x[7] == max(x[8], x[9]) and x[9] == min(x[6], x[11]) for x in r.rows[:-1])       # what the return works out by itself
+    for kind in ("Schedule 112A", "Capital gains summary", "ClearTax format", "Winman format", "Capital gains, ITR format"):
+        assert "not known" in build(kind, owner, ("portfolio", p), date(2025, 4, 1), date(2026, 3, 31), [], Choice(EQ, NO)).note, kind
+
+
+def test_a_stripped_loss_reaches_what_is_held_and_the_tax_programs(owner, two):  # noqa: F811
+    p = two[1]
+    owner.add_note(p, date(2025, 5, 5), [dict(side="BUY", asset="Alpha", qty=100, price=50)])
+    owner.add(p, "BONUS", "Alpha", date(2025, 6, 2), qty=300)
+    owner.add_note(p, date(2025, 7, 1), [dict(side="SELL", asset="Alpha", qty=100, price=20)])
+    at, days = ("portfolio", p), (date(2025, 4, 1), date(2026, 3, 31))
+    assert build("ClearTax format", owner, at, *days, [], Choice(EQ, NO)).rows[0][4] == 2000
+    assert build("ClearTax format", owner, at, *days, [], Choice(EQ, NO, stripping=False)).rows[0][4] == 5000
+    held = owner.holdings(at, {}, days[1])
+    held[0].price = D(30)
+    assert build("Unrealised capital gains", owner, at, *days, held, Choice(EQ, NO)).rows[0][4:7] == [3000, 9000, 6000]
+
+
+def test_the_inflation_index_raises_an_old_fund_s_cost():
+    t = [T(1, "2012-05-02", "BUY", 1, 10, 20000), T(2, "2024-05-02", "SELL", 1, 10, 50000)]
+    g = gains(t, cls=lambda a: "OTHER")[0]
+    assert (g.cost, g.bought) == (D(36300), 20000)
+    assert gains([t[0], T(2, "2024-08-01", "SELL", 1, 10, 50000)], cls=lambda a: "OTHER")[0].cost == 20000
 
 
 # ── the rules by their dates ─────────────────────────────────────────────────────────────────────────────────────────
@@ -199,6 +233,24 @@ def test_the_same_dividend_twice_is_not_taken_for_one(owner, two):  # noqa: F811
     assert [(d.day.month, d.state) for d in due] == [(6, "new"), (8, "here")]
 
 
+def test_two_dividends_on_one_day(owner, two):  # noqa: F811
+    _, p1, _, p2 = two
+    for p in (p1, p2):
+        buy(owner, p, qty=100)
+    found, sym = [act("DIVIDEND", "2024-07-01", 6), act("DIVIDEND", "2024-07-01", 24)], {aid(owner): "ALPHA"}
+    assert [d.state for d in owner.due([p1], found, sym)] == ["new", "new"]
+    owner.add(p1, "DIVIDEND", "Alpha", date(2024, 7, 1), amount=3000)       # both as one
+    owner.add(p2, "DIVIDEND", "Alpha", date(2024, 7, 1), amount=2400)       # the second alone
+    assert [d.state for d in owner.due([p1], found, sym)] == ["here", "here"]
+    assert [(d.amount, d.state) for d in owner.due([p2], found, sym)] == [(600, "new"), (2400, "here")]
+
+
+def test_tax_once_the_limit_was_passed_before():
+    rule = corporate.Deduction()
+    assert rule.on(date(2024, 9, 2), D(8000), D(1000), D(0)) == 100
+    assert rule.on(date(2024, 9, 2), D(4000), D(4000), D(0)) == 800
+
+
 def test_a_demerger_by_hand_for_all_who_held(owner, two):  # noqa: F811
     _, p1, _, p2 = two
     buy(owner, p1, qty=100)
@@ -289,6 +341,14 @@ def test_every_report_is_made_and_saved(owner, two):  # noqa: F811
     how.equity = False
     assert build("Capital gains, ITR format", owner, at, *days, held, how).rows[-1][-1] == 200
     assert got["Profit and loss summary"].rows[-1][2] == 500
+
+
+def test_an_excel_file_has_its_formats():
+    ws = openpyxl.load_workbook(io.BytesIO(excel("T", ["x"], {}, (["Name", "Day", "Sum"], [["Part", None, None], ["A", date(2025, 1, 2), D("1.5")], ["Total", None, D(2)]]),
+                                                 ["@", "#,##0.00", "#,##0.00"], True, {0}))).active
+    a, b, c = list(ws.iter_rows())[-3:]
+    assert a[0].font.bold and not b[0].font.bold and c[0].font.bold
+    assert (b[1].number_format, b[2].number_format) == ("DD/MM/YYYY", "#,##0.00")
 
 
 def test_a_trading_portfolio_has_no_capital_gains(owner, two):  # noqa: F811
