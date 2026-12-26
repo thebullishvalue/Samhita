@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - *Undo* on an edited transaction could drop a strategy it was given afterwards. It is refused then, as it is when a deleted line has come in again from its file.
 - *Undo* on a new transaction took away the name of a share that was there before and had no transactions left.
 - A file with a share's name that is too long was refused only after its portfolio had been made, which stayed behind empty. It is refused in the preview, with its line.
+- The preview of a file said *new* and *already here* before a portfolio was chosen to compare it with.
 - What *Undo* could not do is said under it, not squeezed beside it.
 
 ## [v4.5.1] - 2026-12-26

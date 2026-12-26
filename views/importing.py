@@ -357,7 +357,7 @@ def _one_file(desk: Desk, places: list[dict], fid: int | None, f, n: int) -> dic
                 if before and pid != before:
                     st.warning("This client's trades went to another portfolio before. Importing them here too would count them twice.")
             aside = sorted([*aside, *plan.aside], key=lambda a: a.line)
-            alike, differs = _preview(kind, rows, aside, plan, n, said)
+            alike, differs = _preview(kind, rows, aside, plan, n, said, bool(name))
             if not name:
                 return None
             new = len(plan.fresh) + (len(plan.alike) if alike else 0) + (len(plan.differs) if differs else 0)
@@ -370,10 +370,11 @@ def _some(names: list[str], most: int = 6) -> str:
     return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "")
 
 
-def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int, said: dict) -> tuple[bool, bool]:
+def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int, said: dict, placed: bool = True) -> tuple[bool, bool]:
     days = f"{min(r.date for r in rows):%d %b %Y} to {max(r.date for r in rows):%d %b %Y}" if rows else "no rows"
     fills = sum(len(r.marks) for r, _ in plan.fresh)
-    st.markdown(f"**{kind}** · {days} · **{len(plan.fresh):,} new**" + (f" from {fills:,} trades" if fills else "") + f", {plan.already:,} already here"
+    st.markdown(f"**{kind}** · {days} · **{len(plan.fresh):,} {'new' if placed else 'to bring in'}**" + (f" from {fills:,} trades" if fills else "")
+                + (f", {plan.already:,} already here" if placed else ". Choose the portfolio to see what is new")      # nothing has been compared yet
                 + (f", {len(aside):,} left aside" if aside else ""))
     notes = []
     if fills > len(plan.fresh):
