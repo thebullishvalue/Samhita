@@ -179,3 +179,35 @@ iframe[srcdoc*="sidebar-popover-guard"] { visibility: hidden; }
     [class*="st-key-panelrow-"] [data-testid="stButtonGroup"] button p { font-size: 11px !important; letter-spacing: 0 !important; overflow: visible !important; text-overflow: clip !important; }
 }
 .st-key-undo [data-testid="stElementContainer"]:has(.undo) { height: auto !important; align-self: center !important; }
+
+/* What the figures are without: one line, with its cure at the end of it. */
+.quiet { font: 400 13px/1.5 Inter, system-ui, sans-serif; color: var(--ink-tertiary); }
+.st-key-quiet > [data-testid="stElementContainer"] { width: auto !important; flex: 0 1 auto !important; min-width: 0; }
+.st-key-quiet { flex-wrap: wrap !important; row-gap: 0 !important; align-items: baseline !important; }
+.st-key-perf-controls button p { white-space: nowrap; }
+.st-key-report-save { width: auto !important; flex: 0 0 auto !important; }
+.st-key-report-head > [data-testid="stLayoutWrapper"]:has(> .st-key-report-save) { width: auto !important; flex: 0 0 auto !important; }
+.st-key-quiet [data-testid="stMarkdownContainer"], .st-key-report-lately [data-testid="stMarkdownContainer"] { margin: 0 !important; }
+html body .stApp .st-key-quiet button { border: 0 !important; background: transparent !important; padding: 0 4px !important; min-height: 28px; min-width: max-content; color: var(--accent) !important; }
+.st-key-quiet button p { color: var(--accent) !important; white-space: nowrap; }
+
+/* Performance and Reports. */
+:is(.st-key-kpi-performance, .st-key-kpi-risk) .metric-card { min-height: 0 !important; padding: 12px 14px !important; gap: 4px !important; }
+:is(.st-key-kpi-performance, .st-key-kpi-risk) .metric-card h2 { padding: 2px 0 !important; }
+.months { overflow-x: auto; }
+.months table { width: 100%; border-collapse: collapse; font: 500 11.5px/1.4 "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; margin: 0 !important; }
+.months :is(th, td) { border: 0 !important; border-bottom: 1px solid var(--line-faint, var(--line)) !important; padding: 8px 10px !important; text-align: right; color: var(--ink) !important; white-space: nowrap; }
+.months thead th { font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-tertiary) !important; }
+.months tbody th { text-align: left; font-weight: 600; position: sticky; left: 0; background: var(--surface-1); }
+.months td:last-child { font-weight: 700; border-left: 1px solid var(--line) !important; }
+.st-key-report-lately { flex-wrap: wrap !important; }
+.st-key-report-lately > [data-testid="stElementContainer"], .st-key-report-lately > [data-testid="stLayoutWrapper"] { align-self: center !important; height: auto !important; }
+.st-key-report-lately button { min-height: 34px; padding: 4px 12px !important; }
+html body .stApp .st-key-report-save [data-testid="stPopoverButton"]:is(*, :hover, :focus, :active) { background: var(--accent-solid) !important; border-color: var(--accent-solid) !important; min-height: 40px; }
+.st-key-report-save [data-testid="stPopoverButton"] :is(p, svg, [data-testid="stIconMaterial"]) { color: #fff !important; }
+.st-key-report-head [data-testid="stPopoverButton"] { min-height: 40px; }
+@media (max-width: 768px) {
+    .st-key-report-head { flex-wrap: wrap !important; }
+    .st-key-report-head > [data-testid="stLayoutWrapper"]:has(> .st-key-report-title) { flex: 1 0 100% !important; }
+    .st-key-report-lately [data-testid="stElementContainer"]:has(button) { max-width: 100%; }
+}

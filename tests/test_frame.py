@@ -121,7 +121,7 @@ def test_every_old_address_has_a_place_and_every_tab_a_name(browser):
     assert all(not t or t in common.TABS[p] for p, t in frame.OLD.values())
     assert not set(frame.OLD) & set(frame.PLACES)
     for tabs in common.TABS.values():
-        assert len({frame._slug(t) for t in tabs}) == len(tabs)
+        assert len({frame.slug(t) for t in tabs}) == len(tabs)
 
 
 def test_a_name_is_shown_as_it_is_in_a_menu():

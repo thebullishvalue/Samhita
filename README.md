@@ -22,8 +22,8 @@ store set up, it keeps every transaction of every family member and works the re
 - **Holdings**: every share with its cost, gain and XIRR; open one for its transactions and its price against what was paid. Grouped by kind, portfolio or person, each with its part of the whole.
 - **Transactions**: every entry, to search, correct or remove; contract notes, bonuses, splits, demergers and more.
 - **Update**: *Trades*, from MProfit's export, brokers' files or a list of holdings, shown before they are saved and undone at will; *Corporate actions*, found by itself for what was held, to approve; *Check with broker*, only what differs, with its likely cause; *To settle*, what only you can say, one line each.
-- **Performance**: *Return*, any period's money in and out, income, gain and return, beside the same money in an index; and *Risk*, how rough today's holdings are.
-- **Reports**: performance, capital gains, income and transactions, as Excel, PDF or CSV, under your own heading, one by one or for every portfolio at once.
+- **Performance**: *Return*, what a period gained, how it came about, and the same money in an index; *What brought it*, by share, portfolio, person or adviser; *Risk*, how far today's holdings could have fallen, and how rough they are.
+- **Reports**: 24, on three shelves, for tax, for review and for the record; as Excel, PDF or CSV, under your own heading, one by one or for every portfolio at once.
 - **Settings**: families, portfolios, groups, strategies and goals, people and what each may see, the audit trail and earlier versions.
 
 [Setting it up](docs/GUIDE.md#the-ledger) takes a few minutes. Without a store, Samhita reads

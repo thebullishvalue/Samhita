@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.6.0] - 2026-12-26
+### Added
+- **Performance has three tabs.** *Return*: what was gained, how it came about from the start to now, and the same money in an index. *What brought it*: the same gain by share, portfolio, person,
+  kind or adviser, the best and the worst named first. *Risk*: how far today's holdings could have fallen, the deepest falls and how long each took to come back, month by month, swings and beta.
+- **Reports is a library**: all 24 on one page, *For tax*, *For review*, *For the record*, each with a line on what it tells. Above them, those used lately and your saved settings.
+- A report opens by itself, with its choices in one row and one *Download*: Excel, PDF, CSV, or one for each portfolio in a zip. Its table is searched and sorted, a share in it opens that share, and on a phone each line opens for what does not fit.
+- The open report, its days, and the days of Performance stand in the address: Back closes a report, and a link opens it as it was. The days chosen are kept while other pages are open.
+### Changed
+- What the figures leave out is told in one quiet line under them, with its cure, not in coloured boxes above.
+- *Make it a report* is *Save as report*, and carries the days and the grouping with it. *Advanced performance review* and *snapshot* are called *Performance review* and *Performance snapshot*, on paper too.
+- Risk is set beside the portfolio's own benchmark, not always the Nifty 50. Ratios stand under *More measures*, each explained in a line. The moving Sharpe and beta charts and the histogram of days are gone.
+- On a phone a long table shows its first 40 lines, then *Show all*. *Performance* was 42,000 dots tall there.
+### Fixed
+- A split the price source had not allowed for counted as a loss of up to 90% in a day in Risk, and showed as one in a share's chart. It is mended from the record. In Risk, any other move of over 40% in a day is checked with the exchange, and left out, and said to be, when it knows of none.
+
 ## [v4.5.2] - 2026-12-26
 ### Changed
 - *Needs you* counts only the sales you can settle, as *To settle* does, and says how many more stand in a locked portfolio. *To settle* names the portfolios it leaves out because they are locked.

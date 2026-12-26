@@ -284,9 +284,10 @@ class Marks:
         return next((got[k] for k in (*way, ("family", family), ("all", 0)) if got.get(k) in known), indices.FIRST)
 
     # ── saved settings, and what was made ────────────────────────────────────────────────────────────────────────
-    def saved(self, report: str) -> list[dict]:
+    def saved(self, report: str = "") -> list[dict]:
+        """This user's saved settings: a report's, or all of them."""
         return [{**dict(r), "choices": json.loads(r["choices"])} for r in self.record.con.execute(
-            "SELECT * FROM saved WHERE user_id=? AND report=? ORDER BY name", (self.user_id, report))]
+            "SELECT * FROM saved WHERE user_id=? AND (report=? OR ?='') ORDER BY name", (self.user_id, report, report))]
 
     def save_choices(self, report: str, name: str, choices: dict) -> None:
         name = clean(name, "settings")

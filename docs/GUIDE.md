@@ -235,18 +235,19 @@ and what differs from the broker. Each line's button opens the form filled in. A
 
 ### Reports
 
-Choose the report, then its period or date. Excel, PDF and CSV are made from what is on the screen. For a past date
+Press a report on its shelf, then choose its period or date. *Download* makes Excel, PDF or CSV from what is on the screen. For a past date
 the prices are the NSE's closing prices of that day; a share not traded that day has its last close of the week
 before, and one with none stands at cost, and the page says so.
 
-Choices can be kept under *Saved settings*. *Report log* lists what you downloaded, to make again. With several portfolios in view, *Batch* makes
-the report for each of them, in one zip.
+Choices can be kept under *Saved settings*, and then stand above the shelves. *Used lately* and *All downloads* bring back what you downloaded before. With several
+portfolios in view, *Download › One for each portfolio* makes the report for each of them, in one zip.
 
 ### Performance
-*Return*: choose a period and up to five indices. *The same money in an index* gives the index every rupee you put in or took out, on the same day. The table
-below opens by share, portfolio, person, kind of asset or adviser. A return over less than a year is not made yearly unless you ask.
+*Return*: choose a period and up to five indices. *The same money in an index* gives the index every rupee you put in or took out, on the same day. *What brought it*
+tells the same gain by share, portfolio, person, kind of asset or adviser. A return over less than a year is not made yearly unless you ask.
 
-*Risk* takes today's holdings and carries them back over a window: it says how rough they are, not what you earned. Its figures are explained under [Analytics](#analytics).
+*Risk* takes today's holdings and carries them back over a window: it says how rough they are, not what you earned.
+Each figure under *More measures* has its meaning beside it. A move of over 40% in a day is checked against the record and the exchange first: a price source sometimes misses a split.
 
 ### Strategies, advisers and benchmarks
 - **Strategy or goal**: *Settings › Strategies*, then *Assign many*; or a transaction's menu, for one or a part of one. It then stands in the list at the top left.
@@ -283,9 +284,9 @@ Defined in `samhita.py` (the version lives in `ui/theme.py`):
 |---|---|---|
 | `BENCHMARK_TICKER` | `^NSEI` | NIFTY 50 index ticker for benchmark comparison |
 | `BENCHMARK_NAME` | `NIFTY 50` | The benchmark's display name |
-| `RF_RATE` | `6.5%` | Annualised risk-free rate used in the Sharpe and Sortino ratios |
+| `RF_RATE` (`core/risk.py`) | `6.5%` | Annualised risk-free rate used in the Sharpe and Sortino ratios |
 | `REFRESH_OPEN`, `REFRESH_CLOSED` | `300`, `900` | Seconds that prices and history are good for, in and out of market hours |
-| `ANNUALISE_FROM_DAYS`, `MIN_RATIO_DAYS` | `350`, `20` | What a window needs before it is annualised, and before it has a Sharpe ratio |
+| `ANNUALISE_FROM_DAYS`, `MIN_RATIO_DAYS` (`core/risk.py`) | `350`, `20` | What a window needs before it is annualised, and before it has a Sharpe ratio |
 
 ### Customization
 

@@ -1,4 +1,4 @@
-"""Reports: chosen, made on screen, then saved as Excel, PDF or CSV from the same rows."""
+"""Reports: the library, by what each is for; then the one that is opened, made on screen and saved as Excel, PDF or CSV from the same rows."""
 
 from __future__ import annotations
 
@@ -11,22 +11,24 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from html import escape
 
-import pandas as pd
 import streamlit as st
 
 from core.ledger import Desk, Scope, text
 from core.reports import excel, indian, pdf
 from core import performance as pf
-from core.statements import EARNED, GROUPS, KINDS_OF, PRICED, TAXED, Report, build
-from ui.components import render_empty_state, render_notice_rail, render_table_panel
-from views.common import (NONE, a_year, attempt, count, door, percent, period, preset, quotes_on, scope_family, scope_name, signed, tax_choice, teller, title, today, unpriced, unread, when)
+from core.statements import EARNED, KINDS_OF, PRICED, TAXED, Report, build
+from ui.components import panel, render_empty_state, render_notice_rail
+from ui.ledger_table import ledger_table
+from views.common import (NONE, a_year, attempt, count, forget, go, percent, period, preset, quiet, quotes_on, scope_family, scope_name, signed, slug, tax_choice, teller, title, today, tone,
+                          unpriced, unread, when)
 from views.portfolio import Quotes
 
 _SOON = 300                             # lines a PDF is made of at once; a longer one is made when asked for
 _FEW = 2000                             # lines drawn on screen; a saved file has them all
 
 
-def _show(r: Report) -> pd.DataFrame:
+def _show(r: Report) -> list[list[str]]:
+    """The first lines in words, as they are read on screen."""
     def cell(v, i):
         if v is None:
             return "" if r.total else NONE
@@ -35,9 +37,38 @@ def _show(r: Report) -> pd.DataFrame:
         if isinstance(v, date):
             return f"{v:%d %b %Y}"
         if r.head[i] in r.signed:
-            return signed(v) if not r.head[i].endswith("%") else percent(v) if "Gain" in r.head[i] or "gain" in r.head[i] else a_year(v)
+            return signed(v, r.places[i]) if not r.head[i].endswith("%") else percent(v) if "Gain" in r.head[i] or "gain" in r.head[i] else a_year(v)
         return indian(v, r.places[i]) if r.places[i] else count(v) if not isinstance(v, int) else f"{v:,}"
-    return pd.DataFrame([[cell(v, i) for i, v in enumerate(row)] for row in (r.rows if len(r.rows) <= _FEW else r.rows[:_FEW])], columns=r.head)
+    return [[cell(v, i) for i, v in enumerate(row)] for row in r.rows[:_FEW]]
+
+
+#: What a line is read for, most wanted first: the figure that stays beside its name on a phone.
+_WANTED = ("In all", "Gain", "Capital gain", "(14) Balance", "Current value", "Closing value", "Value", "XIRR %", "Net amount", "Amount", "Lower of the two", "Closing quantity", "Quantity")
+
+
+def _draw(desk: Desk, at: Scope, r: Report) -> tuple[str, str] | None:
+    """The report as a table that is searched and sorted, whose shares are doors, and whose lines open on a phone for what does not fit."""
+    texts, n = _show(r), len(r.head)
+    figure = [r.head[i] in r.signed or bool(r.places[i]) or any(isinstance(row[i], (int, Decimal, float)) for row in r.rows[:50]) for i in range(n)]
+    first = next((i for i, h in enumerate(r.head) if h in ("Asset name", "Share", "Name", "Particulars") or h.startswith(("Description", "Name of"))), 0)
+    order = [first, *(i for i in range(n) if i != first)]
+    numbers = [i for i in order[1:] if figure[i]]
+    keep = next((i for w in _WANTED for i in numbers if r.head[i] == w), numbers[-1] if numbers else order[-1])
+    columns = [dict(k=str(i), label=r.head[i], num=figure[i] and i != first, keep=i == keep) for i in order]
+    ids = {}
+    for p in desk.members(at):
+        for t in desk.txns(p):
+            ids.setdefault(desk.assets()[t.asset]["name"], t.asset)
+    rows = []
+    for k, (row, words) in enumerate(zip(r.rows, texts)):
+        aid = ids.get(str(row[first]).strip())
+        rows.append({"id": str(aid) if aid else f"line-{k}", "plain": not aid, "strong": k in r.strong, "cells": {str(i): w for i, w in enumerate(words)},
+                     "find": " ".join(str(v) for v in row if isinstance(v, str)),
+                     "tone": {str(i): tone(row[i]) for i in range(n) if r.head[i] in r.signed and isinstance(row[i], (int, float, Decimal))},
+                     "sort": {str(i): v.toordinal() if isinstance(v, date) else float(v) for i, v in enumerate(row) if isinstance(v, (date, int, float, Decimal))}})
+    foot = rows.pop() if r.total and len(r.rows) <= _FEW else None
+    return ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key=f"report_{slug(r.title)}", foot=foot, search="Search" if len(rows) > 12 else "",
+                        fixed=bool(r.strong), tall=720)
 
 
 def _cell(v, places: int) -> str:
@@ -60,9 +91,48 @@ def as_csv(r: Report) -> bytes:
 
 
 _FUNDS = ["Shares and equity funds", "Gold, debt and overseas funds"]
-#: Names too long for the box they are chosen in.
-_SHORT = {"Advanced performance review": "Performance review", "Advanced performance snapshot": "Performance snapshot",
-          "Multi-period returns, detailed": "Multi-period, detailed"}
+#: The library: what a report is for, and what each tells.
+SHELVES: dict[str, dict[str, str]] = {
+    "For tax": {
+        "Capital gains summary": "The year's gains by rate and section, in the advance tax quarters",
+        "Capital gains, ITR format": "Every sale with its cost, grouped as the return asks",
+        "Schedule 112A": "Long-term gains on listed shares, line by line, as the schedule has them",
+        "Unrealised capital gains": "The gain if all were sold today, and what turns long term next",
+        "ClearTax format": "Every sale, as ClearTax takes it in",
+        "Winman format": "Every sale, as Winman takes it in",
+        "Income summary": "Dividends and tax taken from them, by share",
+        "Income, detailed": "Every dividend, on its day",
+    },
+    "For review": {
+        "Advanced performance review": "Each holding in full: cost, value, gain, and its return beside an index",
+        "Advanced performance snapshot": "From the opening to the closing value of a period, line by line",
+        "Multi-period returns": "Months, quarters or years side by side, for each line",
+        "Multi-period returns, detailed": "The same periods for the whole, with the money put in and taken out",
+        "Annualised return (XIRR)": "Each share's yearly return since it was first bought",
+        "Profit and loss summary": "Realised, unrealised and income, by share",
+        "Transaction-wise returns": "Every purchase, sold or held, with what it returned",
+        "Historical valuation": "What was held on any past day, at that day's prices",
+    },
+    "For the record": {
+        "Portfolio summary": "What is held, what it cost and what it is worth",
+        "Holding period": "Each purchase still held, and for how long",
+        "Stock in trade": "At cost or at market, whichever is lower",
+        "Transactions": "Every entry of a period",
+        "Stock register": "Quantities at the start, received, given, and at the end",
+        "Closing balance": "Quantities on a day, to check against a statement",
+        "Contract notes": "Each note with its trades",
+        "Contract note charges": "Brokerage and every levy, note by note",
+    },
+}
+#: Two are called by a shorter name than the one they are kept under.
+_SHORT = {"Advanced performance review": "Performance review", "Advanced performance snapshot": "Performance snapshot"}
+_LATELY = 4                             # reports offered again on the library's page
+
+
+def shown(kind: str) -> str:
+    return _SHORT.get(kind, kind)
+
+
 #: What a saved setting keeps, beside the period: the widgets' own keys.
 _KEEPS = ("rep_period", "report_of", "report_strip", "rep_by", "rep_split", "rep_under", "rep_every", "rep_spans", "rep_beside")
 _DATES = ("rep_from", "rep_to", "rep_on")
@@ -102,43 +172,62 @@ def _keep_valid(key: str, options) -> None:
         st.session_state.pop(key)
 
 
-def _ask(desk: Desk, at: Scope, kind: str, b, c, d) -> Asked:
+def _ask(desk: Desk, at: Scope, kind: str) -> Asked:
+    """The report's choices, in one row."""
     sort = KINDS_OF[kind]
     out = Asked(date(1950, 1, 1), today())
-    if sort == "period":
-        with b:
-            out.since, out.until = period(desk, at, "rep", c, d, more=True)
-    elif sort == "spans":
-        _keep_valid("rep_spans", pf.SPANS)
-        out.spans = b.selectbox("Periods", pf.SPANS, key="rep_spans")
-    else:
-        preset("rep_on", today())
-        out.until = b.date_input("As on", min_value=date(1950, 1, 1), max_value=today(), key="rep_on", format="DD/MM/YYYY")
-    if kind in TAXED:
-        preset("report_of", _FUNDS[0])
-        preset("report_strip", True)
-        with st.container(key="report-tax", horizontal=True, gap="medium", vertical_alignment="center"):
-            out.of = _FUNDS[0] if kind == "Schedule 112A" else st.segmented_control("Of", _FUNDS, key="report_of",
-                                                                                    label_visibility="collapsed") or _FUNDS[0]
-            out.stripping = kind == "Unrealised capital gains" or st.toggle("Bonus stripping", key="report_strip", help="A loss on shares bought within "
-                "three months before a bonus and sold within nine months after it is set aside, and joins the cost of the bonus shares.")
-    if kind in EARNED:
-        names = desk.measures()
-        first = desk.benchmark(at, scope_family(desk, at))
-        _keep_valid("rep_beside", ["", *names])
-        _keep_valid("rep_by", pf.BY)
-        one, two, three = st.columns(3)
-        if kind in ("Advanced performance review", "Advanced performance snapshot", "Multi-period returns"):
-            out.by = one.selectbox("A line for each", pf.BY, key="rep_by")
-        got = two.selectbox("Beside", ["", *names], format_func=lambda k: names.get(k, f"Its benchmark: {names[first]}"), key="rep_beside")
-        out.beside = got or first
-        if kind != "Annualised return (XIRR)":
-            out.yearly = pf.UNDER[three.selectbox("Returns under a year", list(pf.UNDER), key="rep_under")]
-        if kind == "Advanced performance review":
-            out.split = st.toggle(f"Open each to its {pf.INSIDE[out.by].lower()}s", key="rep_split")
-        if kind == "Annualised return (XIRR)":
-            out.every = st.toggle("With what was sold out", key="rep_every")
+    own = 2 * (sort == "period" and _own_days())        # two boxes more
+    by, beside, under = (kind in EARNED and kind in x for x in (
+        ("Advanced performance review", "Advanced performance snapshot", "Multi-period returns"), EARNED, EARNED - {"Annualised return (XIRR)"}))
+    toggles = kind in TAXED - {"Unrealised capital gains"} or kind in ("Advanced performance review", "Annualised return (XIRR)")
+    n = 1 + own + by + beside + under
+    with st.container(key="report-choices"):
+        cells = iter(st.columns(max(4, n)))
+        if sort == "period":
+            with next(cells):
+                out.since, out.until = period(desk, at, "rep", *((next(cells), next(cells)) if own else (st, st)), more=True)
+        elif sort == "spans":
+            _keep_valid("rep_spans", pf.SPANS)
+            preset("rep_spans", pf.SPANS[0])
+            out.spans = next(cells).selectbox("Periods", pf.SPANS, key="rep_spans")
+        else:
+            preset("rep_on", today())
+            out.until = next(cells).date_input("As on", min_value=date(1950, 1, 1), max_value=today(), key="rep_on", format="DD/MM/YYYY")
+        if by:
+            _keep_valid("rep_by", pf.BY)
+            preset("rep_by", pf.BY[0])
+            out.by = next(cells).selectbox("A line for each", pf.BY, key="rep_by")
+        if beside:
+            names = desk.measures()
+            first = desk.benchmark(at, scope_family(desk, at))
+            _keep_valid("rep_beside", ["", *names])
+            preset("rep_beside", "")
+            out.beside = next(cells).selectbox("Beside", ["", *names], format_func=lambda k: names.get(k, f"Its benchmark: {names[first]}"), key="rep_beside") or first
+        if under:
+            _keep_valid("rep_under", pf.UNDER)
+            preset("rep_under", "Absolute")
+            out.yearly = pf.UNDER[next(cells).selectbox("Returns under a year", list(pf.UNDER), key="rep_under")]
+        if kind in TAXED or toggles:
+            with st.container(key="report-tax", horizontal=True, gap="medium", vertical_alignment="center"):
+                if kind in TAXED:
+                    _keep_valid("report_of", _FUNDS)
+                    preset("report_of", _FUNDS[0])
+                    preset("report_strip", True)
+                    out.of = _FUNDS[0] if kind == "Schedule 112A" else st.segmented_control("Of", _FUNDS, key="report_of", label_visibility="collapsed") or _FUNDS[0]
+                    out.stripping = kind == "Unrealised capital gains" or st.toggle("Bonus stripping", key="report_strip", help="A loss on shares bought within "
+                        "three months before a bonus and sold within nine months after it is set aside, and joins the cost of the bonus shares.")
+                elif kind == "Advanced performance review":
+                    preset("rep_split", False)
+                    out.split = st.toggle(f"Open each to its {pf.INSIDE[out.by].lower()}s", key="rep_split")
+                else:
+                    preset("rep_every", False)
+                    out.every = st.toggle("With what was sold out", key="rep_every")
     return out
+
+
+def _own_days() -> bool:
+    now = st.session_state.get("rep_period", st.session_state.get("_kept", {}).get("rep_period"))
+    return now in ("Own dates", "own-dates")
 
 
 # ── making ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -191,8 +280,8 @@ def _heading(desk: Desk, at: Scope, name: str, r: Report, ask: Asked, done: Done
 
 def _file(what: str, r: Report, about: list[str], firm: dict) -> bytes:
     if what == "xlsx":
-        return excel(r.title, about, firm, (r.head, r.rows), ["@" if i == 0 else "#,##0.00" if p else "#,##0.######" for i, p in enumerate(r.places)], r.total, r.strong)
-    return pdf(r.title, about, firm, (r.head, r.rows), r.places, r.total, r.strong)
+        return excel(shown(r.title), about, firm, (r.head, r.rows), ["@" if i == 0 else "#,##0.00" if p else "#,##0.######" for i, p in enumerate(r.places)], r.total, r.strong)
+    return pdf(shown(r.title), about, firm, (r.head, r.rows), r.places, r.total, r.strong)
 
 
 def _safe(words: str) -> str:
@@ -211,9 +300,9 @@ def _batch(desk: Desk, at: Scope, kind: str, ask: Asked, quotes: Quotes, as_of: 
                 continue
             about, _ = _heading(desk, place, name, done.report, mine, done)
             n += 1
-            z.writestr(f"{_safe(name)} {pid}/{_safe(kind)}.xlsx", _file("xlsx", done.report, about, firm))
+            z.writestr(f"{_safe(name)} {pid}/{_safe(shown(kind))}.xlsx", _file("xlsx", done.report, about, firm))
             if len(done.report.rows) <= _FEW:
-                z.writestr(f"{_safe(name)} {pid}/{_safe(kind)}.pdf", _file("pdf", done.report, about, firm))
+                z.writestr(f"{_safe(name)} {pid}/{_safe(shown(kind))}.pdf", _file("pdf", done.report, about, firm))
     return out.getvalue(), n
 
 
@@ -229,12 +318,10 @@ def _choices() -> dict:
 
 def _take_up(kind: str, choices: dict) -> None:
     """Put a saved setting back, before the widgets are drawn."""
-    group = next((g for g, kinds in GROUPS.items() if kind in kinds), None)
-    if group is None:
+    if kind not in KINDS_OF:
         return
-    st.session_state["report_group"], st.session_state[f"report_{group}"] = group, kind
-    for k in _DATES:
-        st.session_state.pop(k, None)
+    st.session_state["report"] = kind
+    forget(*_DATES)
     for k, v in choices.items():
         if k in _DATES:
             st.session_state[k] = date.fromisoformat(v)
@@ -242,66 +329,134 @@ def _take_up(kind: str, choices: dict) -> None:
             st.session_state[k] = v
 
 
-def _kept(desk: Desk, kind: str) -> None:
-    with st.container(key="report-kept", horizontal=True, gap="small"):
-        with st.popover("Saved settings"):
-            mine = desk.saved(kind)
-            for s in mine:
-                with st.container(key=f"kept-{s['id']}", horizontal=True, vertical_alignment="center"):
-                    st.button(s["name"], key=f"use_{s['id']}", on_click=_take_up, args=(kind, s["choices"]))
-                    if st.button("Remove", key=f"drop_{s['id']}", type="tertiary"):
-                        attempt(lambda s=s: desk.forget_choices(s["id"]) or True, "Removed")
-            if not mine:
-                st.caption("None yet for this report.")
-            name = st.text_input("Save the present choices as", key=f"keep_name_{kind}", placeholder="A name; one that is there is replaced")
-            if st.button("Save settings", type="primary", disabled=not name.strip()):
-                attempt(lambda: desk.save_choices(kind, name, _choices()) or True, "Settings saved")
-        with st.popover("Report log"):
-            log = desk.made()[:15]
-            if not log:
-                st.caption("The reports you download are listed here, to make again.")
-            for i, m in enumerate(log):
-                st.button(f"{m['report']} · {m['place']} · {m['days']} · {when(m['at'])}", key=f"log_{i}", on_click=_take_up, args=(m["report"], m["choices"]))
-            if log:
-                st.caption("Choosing one brings its settings back. The figures are worked out afresh, for the portfolio now on screen.")
+def _back() -> None:
+    st.session_state["report"] = None
 
 
+def _settings(desk: Desk, kind: str) -> None:
+    """The choices of this report that were given a name, and the present ones to be given one."""
+    with st.popover("Saved settings"):
+        mine = desk.saved(kind)
+        for s in mine:
+            with st.container(key=f"kept-{s['id']}", horizontal=True, vertical_alignment="center"):
+                st.button(s["name"], key=f"use_{s['id']}", on_click=_take_up, args=(kind, s["choices"]))
+                if st.button("Remove", key=f"drop_{s['id']}", type="tertiary"):
+                    attempt(lambda s=s: desk.forget_choices(s["id"]) or True, "Removed")
+        if not mine:
+            st.caption("None yet for this report.")
+        name = st.text_input("Save the present choices as", key=f"keep_name_{kind}", placeholder="A name; one that is there is replaced")
+        if st.button("Save settings", disabled=not name.strip()):
+            attempt(lambda: desk.save_choices(kind, name, _choices()) or True, "Settings saved")
+
+
+# ── the library ──────────────────────────────────────────────────────────────────────────────────────────────────────
+def lately(made: list[dict], n: int = _LATELY) -> list[dict]:
+    """The latest of each report with the same choices."""
+    out: dict[tuple, dict] = {}
+    for m in made:
+        if m["report"] in KINDS_OF:
+            out.setdefault((m["report"], json.dumps(m["choices"], sort_keys=True)), m)
+    return list(out.values())[:n]
+
+
+def _days_of(m: dict) -> str:
+    """The days of a report made before, as short as they can be said."""
+    of = m["choices"].get("rep_period")
+    return of if of and of != "Own dates" and KINDS_OF[m["report"]] == "period" else m["days"]
+
+
+def _library(desk: Desk, at: Scope) -> None:
+    taxed = at[0] != "strategy"         # tax is worked out on whole accounts
+    title("Reports", f"For {escape(scope_name(desk, at))}: something to keep, send or file. Choose one, then its days.")
+    made, saved = desk.made(), [s for s in desk.saved() if s["report"] in KINDS_OF]
+    if not taxed:
+        made, saved = [m for m in made if m["report"] not in TAXED], [s for s in saved if s["report"] not in TAXED]
+    recent = lately(made)
+    if recent or saved:
+        with st.container(key="report-lately", horizontal=True, gap="small", vertical_alignment="center"):
+            if recent:
+                st.markdown('<div class="quiet">Used lately</div>', unsafe_allow_html=True, width="content")
+            for i, m in enumerate(recent):
+                st.button(f"{shown(m['report'])} · {_days_of(m)}", key=f"log_{i}", on_click=_take_up, args=(m["report"], m["choices"]))
+            if len(made) > len(recent):
+                with st.popover("All downloads"):
+                    for i, m in enumerate(made[:15]):
+                        if m["report"] in KINDS_OF:
+                            st.button(f"{shown(m['report'])} · {m['place']} · {m['days']} · {when(m['at'])}", key=f"made_{i}", on_click=_take_up, args=(m["report"], m["choices"]), type="tertiary")
+                    st.caption("One opens with its settings. Its figures are worked out afresh, for the portfolio now on screen.")
+            if saved:
+                st.markdown('<div class="quiet">Saved</div>', unsafe_allow_html=True, width="content")
+            for s in saved[:6]:
+                st.button(f"{s['name']} · {shown(s['report'])}", key=f"saved_{s['id']}", on_click=_take_up, args=(s["report"], s["choices"]))
+    with st.container(key="report-shelves"):
+        for place, (shelf, kinds) in zip(st.columns(len(SHELVES), gap="small"), SHELVES.items()):
+            some = {k: about for k, about in kinds.items() if taxed or k not in TAXED}
+            with place, panel(f"shelf-{slug(shelf)}", shelf):
+                pressed = ledger_table([dict(k="name", label="")], [{"id": "all", "label": "", "cells": {}, "rows": [{"id": k, "cells": {"name": [shown(k), about]}} for k, about in some.items()]}],
+                                       key=f"shelf_{slug(shelf)}", tall=900, fold=0)
+            if len(some) < len(kinds):
+                place.caption("Capital gains are worked out on whole accounts, so their reports are made for portfolios, not for a strategy.")
+            if pressed:
+                st.session_state["report"] = pressed[1]
+                st.rerun()
+
+
+# ── one report ───────────────────────────────────────────────────────────────────────────────────────────────────────
 def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
+    kind = st.session_state.get("report")
+    if kind not in KINDS_OF or at[0] == "strategy" and kind in TAXED:
+        st.session_state["report"] = None
+        return _library(desk, at)
     name = scope_name(desk, at)
-    n = sum(len(v) for v in GROUPS.values())
-    title("Reports", f"{n} reports, for {escape(name)}. Choose the kind, then the report, then its days.")
-    groups = [g for g in GROUPS if at[0] != "strategy" or g not in ("Capital gains", "Tax software")]
-    _keep_valid("report_group", groups)
-    g, a, b, c, d = st.columns([1.5, 2.4, 1.6, 1, 1])
-    group = g.selectbox("Kind", groups, key="report_group")
-    kind = a.selectbox("Report", list(GROUPS[group]), key=f"report_{group}", format_func=lambda k: _SHORT.get(k, k))
-    ask = _ask(desk, at, kind, b, c, d)
-    _kept(desk, kind)
-    if at[0] == "strategy":
-        st.caption("Tax is worked out on whole accounts, so its reports are made for portfolios, not for a strategy.")
-    if kind in TAXED and (trading := [desk.portfolio(p)["name"] for p in desk.members(at) if desk.portfolio(p)["trading"]]):
-        st.caption(f"{', '.join(trading)}: kept for trading, so its profit is business income and is not here.")
+    with st.container(key="ledger-back", horizontal=True, vertical_alignment="center", gap="small"):
+        st.button("Reports", icon=":material/arrow_back:", type="tertiary", key="to_reports", on_click=_back)
+    with st.container(key="report-head", horizontal=True, vertical_alignment="bottom", gap="small"):
+        with st.container(key="report-title", width="stretch"):
+            title(shown(kind), f"{next(k[kind] for k in SHELVES.values() if kind in k)}. For {escape(name)}.")
+        _settings(desk, kind)
+        save = st.container(key="report-save")
+    ask = _ask(desk, at, kind)
     done = _make(desk, at, kind, ask, quotes, as_of)
-    r, others = done.report, done.others
+    r = done.report
     if done.unread:
         render_notice_rail(unread(done.unread))
-    if done.blank:
-        render_notice_rail([{"kind": "info", "title": "No price", "body": f"{len(done.blank)} stand at cost: the NSE has no price for them on that day, "
-                             "or they have no symbol."}])
-    if others:
-        st.caption(f"{others} gold, debt or overseas fund{'' if others == 1 else 's'} {'is' if others == 1 else 'are'} taxed otherwise, and shown apart.")
-    if kind in TAXED and KINDS_OF[kind] == "period":
-        if missing := [m for m in desk.unmatched(at) if ask.since <= m["date"] <= ask.until]:
-            names = list(dict.fromkeys(m["asset"] for m in missing))
-            render_notice_rail([{"kind": "warning", "title": "Sales with no purchase", "body": f"{', '.join(escape(n) for n in names[:5])}"
-                                 f"{f' and {len(names) - 5} more' if len(names) > 5 else ''}: sold with no purchase recorded, so not counted here."}])
-            door(desk, "To settle", "Settle them")
+    quiet(desk, *_notes(desk, at, kind, ask, done))
     if _empty(r):
-        render_empty_state("Nothing to report", "There is nothing of this kind in the chosen portfolio and days.", eyebrow=kind)
+        render_empty_state("Nothing to report", "There is nothing of this kind in the chosen portfolio and days.", eyebrow=shown(kind))
         return
     about, days = _heading(desk, at, name, r, ask, done)
-    firm = desk.settings()
-    file = f"{kind} {_safe(name)}"
+    lines = len(r.rows) - r.total - len(r.strong)
+    with panel("report", shown(r.title), context=days.upper(), meta=f"{lines:,} line{'' if lines == 1 else 's'}"):
+        chosen = _draw(desk, at, r)
+    if len(r.rows) > _FEW:
+        st.caption(f"The first {_FEW:,} are shown. Excel and CSV have them all; for a PDF choose a shorter period.")
+    if r.note:
+        st.caption(r.note)
+    with save, st.popover("Download", type="primary", icon=":material/download:"):
+        _download(desk, at, kind, ask, quotes, as_of, name, r, about, days)
+    if chosen and chosen[1].isdigit():
+        go("holdings", holding=int(chosen[1]), tab_share="Overview")
+
+
+def _notes(desk: Desk, at: Scope, kind: str, ask: Asked, done: Done) -> tuple[list[str], str]:
+    """What the report is without, and the button to where it is mended."""
+    said, cure = [], ""
+    if kind in TAXED and KINDS_OF[kind] == "period" and (missing := [m for m in desk.unmatched(at) if ask.since <= m["date"] <= ask.until]):
+        names = list(dict.fromkeys(m["asset"] for m in missing))
+        said.append(f"Sold with no purchase on record, so not counted: {', '.join(escape(n) for n in names[:3])}{f' and {len(names) - 3} more' if len(names) > 3 else ''}.")
+        cure = "Settle them"
+    if kind in TAXED and (trading := [desk.portfolio(p)["name"] for p in desk.members(at) if desk.portfolio(p)["trading"]]):
+        said.append(f"{escape(', '.join(trading))}: kept for trading, so its profit is business income and is not here.")
+    if done.others:
+        said.append(f"{done.others} gold, debt or overseas fund{'' if done.others == 1 else 's'} {'is' if done.others == 1 else 'are'} taxed otherwise, and shown apart.")
+    if n := len(done.blank):
+        said.append(f"{n} stand{'s' if n == 1 else ''} at cost, with no price known on that day.")
+    return said, cure
+
+
+def _download(desk: Desk, at: Scope, kind: str, ask: Asked, quotes: Quotes, as_of: str, name: str, r: Report, about: list[str], days: str) -> None:
+    """One button for each kind of file, and one for a file of each portfolio."""
+    firm, file = desk.settings(), f"{_safe(shown(kind))} {_safe(name)}"
 
     @st.cache_data(show_spinner=False, max_entries=8, ttl=600)
     def made(what: str, rows: list, head: list, about: list, firm: dict, places: list, total: bool, title: str, strong: set) -> bytes:
@@ -309,37 +464,22 @@ def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
 
     def noted() -> None:
         desk.note_made(datetime.now(timezone.utc).strftime(_STAMP), kind, name, days, _choices())
-
-    def buttons() -> None:
-        args = (r.rows, r.head, about, firm, r.places, r.total, r.title, r.strong)
-        st.download_button("Excel", made("xlsx", *args), f"{file}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click=noted)
-        if _SOON < len(r.rows) <= _FEW and not st.session_state.get(f"pdf_{file}_{days}_{len(r.rows)}"):     # a long one takes some seconds
-            if st.button("Make PDF"):
-                st.session_state[f"pdf_{file}_{days}_{len(r.rows)}"] = True
-                st.rerun()
-        elif len(r.rows) <= _FEW:
-            st.download_button("PDF", made("pdf", *args), f"{file}.pdf", "application/pdf", on_click=noted)
-        st.download_button("CSV", as_csv(r), f"{file}.csv", "text/csv", on_click=noted)
-
-    lines = len(r.rows) - r.total - len(r.strong)
-    render_table_panel(_show(r), key="report-summary", title=r.title, context=days.upper(), meta=f"{lines:,} line{'' if lines == 1 else 's'}",
-                       actions=buttons, max_height=720, sign_color_cols=r.signed)
-    if len(r.rows) > _FEW:
-        st.caption(f"The first {_FEW:,} are shown. Excel and CSV have them all; for a PDF choose a shorter period.")
-    if r.note:
-        st.caption(r.note)
-    if len(desk.members(at)) > 1:
-        _batch_box(desk, at, kind, ask, quotes, as_of, name, days, noted)
-
-
-def _batch_box(desk: Desk, at: Scope, kind: str, ask: Asked, quotes: Quotes, as_of: str, name: str, days: str, noted) -> None:
+    args = (r.rows, r.head, about, firm, r.places, r.total, r.title, r.strong)
+    st.download_button("Excel", made("xlsx", *args), f"{file}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click=noted, type="tertiary", width="stretch")
+    if _SOON < len(r.rows) <= _FEW and not st.session_state.get(f"pdf_{file}_{days}_{len(r.rows)}"):     # a long one takes some seconds
+        if st.button("Make the PDF", type="tertiary", width="stretch"):
+            st.session_state[f"pdf_{file}_{days}_{len(r.rows)}"] = True
+            st.rerun()
+    elif len(r.rows) <= _FEW:
+        st.download_button("PDF", made("pdf", *args), f"{file}.pdf", "application/pdf", on_click=noted, type="tertiary", width="stretch")
+    st.download_button("CSV", as_csv(r), f"{file}.csv", "text/csv", on_click=noted, type="tertiary", width="stretch")
+    if len(desk.members(at)) < 2:
+        return
     mark = json.dumps([at, kind, days, vars(ask)], default=str)
     ready = st.session_state.get("_batch")
-    with st.container(key="report-batch", horizontal=True, gap="small", vertical_alignment="center"):
-        if ready and ready[0] == mark:
-            st.download_button(f"Download the zip: {ready[2]} portfolio{'' if ready[2] == 1 else 's'}", ready[1], f"{_safe(kind)} {_safe(name)}.zip", "application/zip",
-                               type="primary", on_click=noted)
-        elif st.button("Batch: this report for each portfolio", help="One zip, with an Excel and a PDF file for every portfolio in view."):
-            with st.spinner("Making them"):
-                st.session_state["_batch"] = (mark, *_batch(desk, at, kind, ask, quotes, as_of))
-            st.rerun()
+    if ready and ready[0] == mark:
+        st.download_button(f"Save the zip: {ready[2]} portfolio{'' if ready[2] == 1 else 's'}", ready[1], f"{file}.zip", "application/zip", on_click=noted, type="tertiary", width="stretch")
+    elif st.button("One for each portfolio, in a zip", key="batch", type="tertiary", width="stretch", help="An Excel and a PDF file for every portfolio in view."):
+        with st.spinner("Making them"):
+            st.session_state["_batch"] = (mark, *_batch(desk, at, kind, ask, quotes, as_of))
+        st.rerun()

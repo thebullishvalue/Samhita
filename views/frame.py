@@ -10,6 +10,7 @@ import json
 import time
 from collections.abc import Callable
 from contextlib import nullcontext
+from datetime import date
 from html import escape
 from urllib.parse import quote, urlencode
 
@@ -18,8 +19,10 @@ from streamlit.components.v1 import html as components_html
 
 from core.engine import ZERO
 from core.ledger import Desk, Scope
-from views import gate, tools
-from views.common import TABS, money, scope_name, tab_now, writable
+from core.performance import BY
+from core.statements import KINDS_OF
+from views import gate, reports, risk, tools
+from views.common import TABS, forget, keep, money, scope_name, slug, tab_now, today, writable
 
 PLACES = {"overview": ("Overview", "home"), "holdings": ("Holdings", "account_balance_wallet"), "performance": ("Performance", "trending_up"),
           "transactions": ("Transactions", "receipt_long"), "reports": ("Reports", "description"), "update": ("Update", "sync"), "settings": ("Settings", "settings")}
@@ -46,8 +49,31 @@ def may_update(desk: Desk) -> bool:
 
 
 # ── the address ──────────────────────────────────────────────────────────────────────────────────────────────────────
-def _slug(tab: str) -> str:
-    return "".join(c if c.isalnum() else "-" for c in tab.lower())
+#: Where the days are chosen: the place, and the name its choices go by.
+_DAYS = {"performance": "perf", "reports": "rep"}
+
+
+def _read_days(key: str, asked: dict[str, str]) -> None:
+    s = st.session_state
+    forget(f"{key}_period", f"{key}_from", f"{key}_to", f"{key}_on")
+    if asked.get("period"):
+        s[f"{key}_period"] = asked["period"]                    # ``period`` finds the name it stands for
+    for k in ("from", "to", "on"):
+        try:
+            d = date.fromisoformat(asked.get(k, ""))
+        except ValueError:
+            continue
+        if date(1950, 1, 1) <= d <= today():
+            s[f"{key}_{k}"] = d
+
+
+def _days(key: str, usual: str) -> dict[str, str]:
+    """The chosen days, for the address, where they are not the usual ones."""
+    s, pick = st.session_state, st.session_state.get(f"{key}_period")
+    if pick is None or pick == usual:
+        return {}
+    own = {k: s[f"{key}_{k}"].isoformat() for k in ("from", "to") if s.get(f"{key}_{k}")} if pick == "Own dates" else {}
+    return {"period": slug(pick), **own}
 
 
 def _views(place: str) -> str:
@@ -65,7 +91,18 @@ def _read(place: str, asked: dict[str, str]) -> None:
         share = asked.get("share", "")
         s["holding"] = int(share[:9]) if share.isdigit() else None
     if (views := _views(place)) in TABS:
-        s[f"tab_{views}"] = next((t for t in TABS[views] if _slug(t) == asked.get("tab")), TABS[views][0])
+        s[f"tab_{views}"] = next((t for t in TABS[views] if slug(t) == asked.get("tab")), TABS[views][0])
+    if place == "reports":
+        s["report"] = next((k for k in KINDS_OF if asked.get("report") in (slug(reports.shown(k)), slug(k))), None)
+    if place in _DAYS and asked.get("tab") != "risk":
+        _read_days(_DAYS[place], asked)
+    if place == "performance":
+        if asked.get("tab") == "risk":
+            risk.read(asked)
+        else:
+            forget("perf_by")
+            if by := next((b for b in BY if slug(b) == asked.get("by")), None):
+                s["perf_by"] = by
 
 
 def arrive(desk: Desk, url_path: str) -> str:
@@ -73,9 +110,10 @@ def arrive(desk: Desk, url_path: str) -> str:
     s, place, asked = st.session_state, place_of(url_path), st.query_params.to_dict()
     sent = s.pop("_sent", False)
     if "_place" not in s:                   # the first page of a visit
-        _read(place, asked)
-        if OLD.get(url_path, ("", ""))[1]:
-            s[f"tab_{OLD[url_path][0]}"] = OLD[url_path][1]
+        old, tab = OLD.get(url_path, ("", ""))
+        _read(place, {**asked, "tab": slug(tab)} if tab else asked)
+        if tab:
+            s[f"tab_{old}"] = tab
         if url_path == "position":
             symbol = asked.get("symbol", "").upper()
             s["holding"] = next((k for k, a in desk.assets().items() if symbol and a["symbol"].upper() == symbol), None)
@@ -106,14 +144,22 @@ def leave(place: str, cookie: str) -> None:
     if place == "holdings" and s.get("holding"):
         now["share"] = str(s["holding"])
     if (views := _views(place)) in TABS and (tab := tab_now(views)) != TABS[views][0]:
-        now["tab"] = _slug(tab)
-    if now.get("tab") == "risk" or views == "share" and "tab" not in now:       # where a chart has a window of its own
-        if s.get("tf_selected", "1Y") != "1Y":
-            now["window"] = s["tf_selected"]
-        if now.get("tab") == "risk" and s.get("anchor_date"):
-            now["from"] = s["anchor_date"].isoformat()
+        now["tab"] = slug(tab)
+    if views == "share" and "tab" not in now and s.get("tf_selected", "1Y") != "1Y":
+        now["window"] = s["tf_selected"]
+    if place == "performance":
+        now |= risk.address() if tab == "Risk" else _days("perf", "All to date")
+        if tab == "What brought it" and (by := s.get("perf_by")) and by != BY[0]:
+            now["by"] = slug(by)
+    if place == "reports" and (kind := s.get("report")):
+        now["report"] = slug(reports.shown(kind))
+        if KINDS_OF[kind] == "period":
+            now |= _days("rep", "This financial year")
+        elif KINDS_OF[kind] == "as on" and (on := s.get("rep_on")) and on != today():
+            now["on"] = on.isoformat()
+    keep()
     was, arrived = s.get("_address") or {}, s.pop("_arrived", False)
-    if not arrived and any(was.get(k) != now.get(k) for k in ("share", "tab")):
+    if not arrived and any(was.get(k) != now.get(k) for k in ("share", "tab", "report")):
         st.query_params.from_dict(now)      # a step of the reader's own: Back undoes it
     if was != now:
         s["_before"], s["_left"] = was, time.monotonic()
@@ -142,7 +188,7 @@ def _slot():
 
 
 def _open(place: str, here: bool) -> None:
-    st.session_state["holding"] = None                  # the whole list, also when pressed while a share is open
+    st.session_state["holding"] = st.session_state["report"] = None     # the whole list, also when pressed while a share or report is open
     if not here:
         st.session_state["_go"] = place
     _shut()

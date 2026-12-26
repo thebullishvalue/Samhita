@@ -30,8 +30,9 @@ import yfinance as yf
 from plotly.subplots import make_subplots
 from streamlit.components.v1 import html as components_html
 
+from core.risk import RF_RATE, attribute_returns, carried, compute_metrics, drop_bad_prints as _drop_bad_prints, large_moves as _large_moves, mend
 from views import common as ledger
-from views import frame, gate, overview, performance, portfolio, reports, tools, update
+from views import frame, gate, overview, performance, portfolio, reports, risk, tools, update
 from ui.theme import (
     _zero_unsigned,
     COMPANY,
@@ -1482,42 +1483,22 @@ def _ledger(progress_slot) -> None:
     live = any(q.live for q in quotes.values())
     as_of = f"{_now_ist():%d %b %Y}" if not quotes else f"{fetched:%d %b %Y · %H:%M} IST" if live else f"{max(days):%d %b %Y} · close"
 
-    def book() -> tuple[pd.DataFrame, dict, list[str]] | None:
-        """What is held, as the pages that came from the portfolio file read it; None when that is nothing."""
-        df, skipped = clean_holdings(ledger.frame(desk, scope))
-        return None if df.empty else (*calculate_metrics(df, got=(quotes, fetched or _now_ist())), skipped)
-
-    def nothing(title: str) -> None:
-        ledger.title(title)
-        render_empty_state("Nothing is held here", "Choose another portfolio at the top of the page, or add to this one.", eyebrow=title)
-
     def home() -> None:
         moved = {k: (last / prev - 1) * 100 for k, (last, prev) in _indices(_epoch()).items() if prev and last == last and prev == prev} if quotes else {}
         overview.render(desk, scope, pairs, max(days, default=None), moved, stands.approve_in(desk.members(scope)))
         if symbols and not quotes:
             _retry_button("retry-quotes")
 
-    def risk() -> None:
-        if (got := book()) is None:
-            render_empty_state("Nothing is held here", "Choose another portfolio at the top of the page.", eyebrow="Risk")
-            return
-        with st.container(key="risk-since", horizontal=True, vertical_alignment="center"):
-            since = _anchor_control()
-        _safe_render("Risk", lambda: render_analysis_mode(got[0], got[1], since, progress_slot=progress_slot))
-
     def price(symbol: str, cost: float, done: list) -> None:
         held = list(ledger.frame(desk, scope)['SYMBOL'].loc[lambda c: c != ""].drop_duplicates())
-        _safe_render("Price", lambda: _price_chart(symbol, cost, held if symbol in held else [symbol], progress_slot, done))
+        _safe_render("Price", lambda: _price_chart(symbol, cost, held if symbol in held else [symbol], progress_slot, done, ledger.shares_changed(desk, scope)))
 
     def returns() -> None:
         head = st.container()
-        if ledger.tabs("performance") == "Return":
-            performance.render(desk, scope, pairs, head)
+        if (view := ledger.tabs("performance")) != "Risk":
+            performance.render(desk, scope, pairs, head, view)
             return
-        with head:
-            ledger.title("Performance", "Today's holdings, carried back: how rough these shares would have been to hold all along. "
-                                        "It is not what was earned. That is under Return.")
-        risk()
+        _safe_render("Risk", lambda: risk.render(desk, scope, pairs, head, lambda symbols, since: _load_history(symbols, since, progress_slot), _retry_button))
 
     stands = update.state(desk, pairs)
     frame.rail_number(stands.waits)
@@ -2456,49 +2437,12 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
 # ANALYSIS MODE - INSTITUTIONAL GRADE ANALYTICS
 # =========================================================================
 
-# Annual risk-free rate used by every risk-adjusted metric (Sharpe, Sortino,
-# alpha, Treynor). Defined once so the cards and the rolling charts agree.
-RF_RATE = 0.065
-
 BENCHMARK_TICKER = '^NSEI'  # NIFTY 50 only
 BENCHMARK_NAME = 'NIFTY 50'
 
 
 #: Days fetched before a window opens, so its first row is a real session with every holding on it.
 HISTORY_LEAD_DAYS = 15
-#: A one-day move past this is named on the page: a demerger or a mis-dated split looks like it.
-JUMP_FLAG = 0.40
-
-
-def _drop_bad_prints(prices: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
-    """Blank a run of prices at a different scale that then comes back.
-
-    Yahoo served MON100 at a tenth of its price for two sessions around its 2021 split: −90%, then
-    +892%. A price that falls or rises more than fivefold and is back near its old level within
-    five sessions was not traded there. A move that stays (a demerger, a crash) is left alone.
-    """
-    out, repaired = prices.copy(), []
-    for sym in out.columns:
-        s = out[sym].dropna()
-        ratio = s / s.shift(1)
-        for when in ratio.index[(ratio > 5) | (ratio < 0.2)]:
-            i = s.index.get_loc(when)
-            before = s.iloc[i - 1]
-            after = s.iloc[i:i + 6] / before
-            back = np.flatnonzero(((after > 0.67) & (after < 1.5)).to_numpy())
-            if len(back) and back[0] > 0:
-                out.loc[s.index[i:i + back[0]], sym] = np.nan
-                repaired.append(f"{sym} {when:%d %b %Y}")
-    return out, repaired
-
-
-def _large_moves(prices: pd.DataFrame) -> list[str]:
-    """Every one-day move past JUMP_FLAG, as 'SYMBOL −65% on 12 Nov 2025', newest first."""
-    moves = prices.pct_change(fill_method=None).stack()
-    moves = moves[moves.abs() > JUMP_FLAG].sort_index(ascending=False)
-    return [f"{sym} {v * 100:+.0f}% on {when:%d %b %Y}" for (when, sym), v in moves.items()]
-
-
 #: Every window up to MAX is cut from one fetch this long, so changing window asks Yahoo nothing.
 HISTORY_DAYS = 3650
 
@@ -2611,210 +2555,6 @@ def _fetch_history(
         return pd.DataFrame(), pd.DataFrame()
 
 
-#: A year, less the holidays that can fall at either end of one. Below it no return is annualised.
-ANNUALISE_FROM_DAYS = 350
-#: Daily returns needed before a Sharpe or Sortino ratio says anything.
-MIN_RATIO_DAYS = 20
-
-
-def compute_metrics(
-    returns: pd.Series,
-    benchmark_returns: pd.Series | None = None,
-    rf_rate: float = RF_RATE,
-) -> dict[str, Any]:
-    """Compute institutional-grade performance metrics.
-
-    Handles edge cases:
-    - Short periods (< 5 days)
-    - Negative total returns
-    - Zero volatility
-    - Missing benchmark data
-    """
-    # What cannot be measured is NaN, shown as a dash. These used to be stand-ins (beta 1, capture
-    # 100%, a benchmark return of 0), so the 1W window printed "NIFTY 50 +0.0%" beside a chart
-    # whose legend read −1.74%.
-    m = dict.fromkeys((
-        'total_return', 'cagr', 'volatility', 'daily_vol', 'max_drawdown', 'sharpe', 'sortino',
-        'calmar', 'var_95', 'var_99', 'cvar_95', 'win_rate', 'best_day', 'worst_day', 'skewness',
-        'kurtosis', 'profit_factor', 'beta', 'alpha', 'correlation', 'r_squared', 'tracking_error',
-        'info_ratio', 'treynor', 'up_capture', 'down_capture', 'benchmark_return'), np.nan)
-    m |= {'periods': 0, 'annualised': False, 'win_days': 0, 'lose_days': 0,
-          'drawdown_series': pd.Series(dtype=float)}
-    if len(returns) < 2:
-        return m
-    a_year = (returns.index[-1] - returns.index[0]).days >= ANNUALISE_FROM_DAYS
-
-    # Period metrics
-    total_ret = (1 + returns).prod() - 1
-    n_days = len(returns)
-    
-    m['total_return'] = total_ret * 100
-
-    # Annualised only once there is a year to annualise. The GIPS standards forbid it for less, and
-    # with reason: a 3-month return raised to the fourth power is a forecast. Everything built on
-    # the annual rate (Calmar, Information Ratio, Treynor) waits with it.
-    m['periods'] = n_days
-    m['annualised'] = a_year
-    if a_year:
-        m['cagr'] = ((1 + total_ret) ** (252 / n_days) - 1) * 100 if total_ret > -1 else -100
-
-    # Volatility
-    daily_vol = returns.std()
-    m['volatility'] = daily_vol * np.sqrt(252) * 100 if daily_vol > 0 else 0
-    m['daily_vol'] = daily_vol * 100
-    
-    # Drawdown
-    cum = (1 + returns).cumprod()
-    # The starting value (1.0) is itself a peak candidate, so a portfolio that
-    # falls from day one still registers the drawdown from its opening level.
-    peak = cum.expanding().max().clip(lower=1.0)
-    dd = (cum - peak) / peak
-    m['max_drawdown'] = dd.min() * 100
-    m['drawdown_series'] = dd * 100
-    
-    # Risk-adjusted ratios
-    rf_daily = rf_rate / 252
-    excess = returns - rf_daily
-    excess_mean = excess.mean()
-    
-    # Sharpe - handle zero/near-zero volatility
-    if daily_vol > 1e-8 and n_days >= MIN_RATIO_DAYS:
-        m['sharpe'] = (excess_mean / daily_vol) * np.sqrt(252)
-    
-    # Sortino — downside deviation is the root-mean-square SHORTFALL below the
-    # target, taken across every observation. The std() of just the negative
-    # subset measures spread around the mean loss, which is a different (and
-    # smaller) quantity that flatters the ratio.
-    shortfall = np.minimum(returns - rf_daily, 0.0)
-    downside_vol = float(np.sqrt((shortfall ** 2).mean()))
-    if downside_vol > 1e-8 and n_days >= MIN_RATIO_DAYS:
-        m['sortino'] = (excess_mean / downside_vol) * np.sqrt(252)
-    # else it never fell short of the target: there is no downside to divide by.
-    
-    # Calmar - handle zero drawdown
-    if abs(m['max_drawdown']) > 0.01:  # At least 0.01% drawdown
-        m['calmar'] = m['cagr'] / abs(m['max_drawdown'])
-    
-    # VaR and CVaR (always negative or zero for losses)
-    m['var_95'] = np.percentile(returns, 5) * 100
-    m['var_99'] = np.percentile(returns, 1) * 100
-    var_threshold = np.percentile(returns, 5)
-    tail = returns[returns <= var_threshold]
-    m['cvar_95'] = tail.mean() * 100 if len(tail) > 0 else m['var_95']
-    
-    # Win rate
-    m['win_rate'] = (returns > 0).mean() * 100
-    m['win_days'] = int((returns > 0).sum())
-    m['lose_days'] = int((returns < 0).sum())
-    
-    # Best/Worst
-    m['best_day'] = returns.max() * 100
-    m['worst_day'] = returns.min() * 100
-    
-    # Skew and Kurtosis - need enough data
-    if n_days >= 5:
-        m['skewness'] = returns.skew()
-        m['kurtosis'] = returns.kurtosis()
-    
-    # Profit Factor
-    gains = returns[returns > 0].sum()
-    losses = abs(returns[returns < 0].sum())
-    if losses > 1e-8:
-        m['profit_factor'] = gains / losses
-
-    # Benchmark-relative metrics
-    if benchmark_returns is not None:
-        aligned = pd.concat([returns, benchmark_returns], axis=1).dropna()
-        if len(aligned) > 0:       # what the index did needs no minimum; how the book moved with it does
-            m['benchmark_return'] = ((1 + aligned.iloc[:, 1]).prod() - 1) * 100
-        if len(aligned) > 5:
-            p_ret = aligned.iloc[:, 0]
-            b_ret = aligned.iloc[:, 1]
-            
-            # Beta
-            var_b = b_ret.var()
-            if var_b > 1e-10:
-                cov = np.cov(p_ret, b_ret)[0, 1]
-                m['beta'] = cov / var_b
-            
-            # Benchmark return
-            b_total = (1 + b_ret).prod() - 1
-            
-            # Alpha (CAPM). Every term must be on the SAME basis. Over a year or more that is the
-            # annual rate; over less, the period itself, with the risk-free rate for that period.
-            aligned_days = len(aligned)
-            p_rate, b_rate, rf = total_ret, b_total, (1 + rf_rate) ** (aligned_days / 252) - 1
-            if a_year:
-                p_rate, rf = m['cagr'] / 100, rf_rate
-                b_rate = (1 + b_total) ** (252 / aligned_days) - 1 if b_total > -1 else -1
-            m['alpha'] = (p_rate - (rf + m['beta'] * (b_rate - rf))) * 100
-
-            # Correlation and R-squared
-            corr = p_ret.corr(b_ret)
-            m['correlation'] = corr
-            m['r_squared'] = m['correlation'] ** 2
-            
-            # Tracking Error
-            tracking_diff = p_ret - b_ret
-            tracking = tracking_diff.std() * np.sqrt(252)
-            m['tracking_error'] = tracking * 100
-            
-            # Information Ratio
-            if tracking > 1e-8 and a_year:
-                excess_ret = p_rate - b_rate
-                m['info_ratio'] = excess_ret / tracking
-            
-            # Treynor Ratio
-            if abs(m['beta']) > 0.01 and a_year:
-                m['treynor'] = (p_rate - rf_rate) / m['beta']
-            
-            # Up/Down Capture
-            up_mask = b_ret > 0
-            down_mask = b_ret < 0
-            
-            # Capture ratios compare RETURNS, not growth factors. Dividing
-            # 1.10 by 1.08 gives 101.8%; the portfolio actually captured
-            # 10%/8% = 125% of the upside. Because both factors sit near 1.0,
-            # the old form pinned every capture ratio near 100%.
-            #
-            # And per DAY, not compounded over the window: ten years of up days compounded on
-            # each side put a book with a beta of 0.75 at 18% of the upside.
-            def _per_day(r: pd.Series) -> float:
-                return float(np.expm1(np.log1p(r).mean()))
-
-            for key, mask in (('up_capture', up_mask), ('down_capture', down_mask)):
-                if mask.any() and abs(_per_day(b_ret[mask])) > 1e-8:
-                    m[key] = _per_day(p_ret[mask]) / _per_day(b_ret[mask]) * 100
-
-    return m
-
-
-def attribute_returns(holdings_value: pd.DataFrame, port_returns: pd.Series) -> tuple[pd.Series, pd.Series]:
-    """Each holding's contribution to the window's return, and its average weight, both in points.
-
-    Built from each holding's DAILY weight, not its weight today: applying today's weight to a
-    year-old return credits the wrong holdings, and mixing holdings that only listed part-way
-    through the window compares different periods. Daily contributions are then Carino-linked,
-    which is what makes them sum exactly to the compounded portfolio return.
-    """
-    prev = holdings_value.shift(1)
-    pairs = holdings_value.notna() & prev.notna()
-    weights = prev.where(pairs).div(prev.where(pairs).sum(axis=1, min_count=1), axis=0)
-    returns = holdings_value.where(pairs) / prev.where(pairs) - 1
-    daily = (weights * returns).reindex(port_returns.index)
-
-    # Carino scaling: k_t on each day, K over the whole window.
-    total = float((1 + port_returns).prod() - 1)
-    scale = pd.Series(1.0, index=port_returns.index)
-    if abs(total) > 1e-12 and total > -1:
-        K = np.log1p(total) / total
-        safe = np.where(port_returns.values > -1 + 1e-12, port_returns.values, np.nan)
-        k_t = np.where(np.abs(safe) > 1e-12, np.log1p(safe) / np.where(safe == 0, 1, safe), 1.0)
-        scale = pd.Series(k_t / K, index=port_returns.index).replace([np.inf, -np.inf], np.nan).fillna(1.0)
-    linked = daily.mul(scale, axis=0).sum(axis=0, min_count=1) * 100
-    return linked, weights.reindex(port_returns.index).mean(axis=0) * 100
-
-
 def window_read(m: dict[str, Any], linked: pd.Series, window: str) -> str:
     """The window in three sentences: against the index, the deepest fall, and what drove it."""
     ret, bench = m['total_return'], m['benchmark_return']
@@ -2923,10 +2663,12 @@ def _marks(closes: pd.Series, done: list, bought: bool) -> tuple[list, list, lis
     return x, y, words
 
 
-def _price_chart(symbol: str, cost: float, book: list[str], progress_slot=None, done: list | None = None) -> None:
+def _price_chart(symbol: str, cost: float, book: list[str], progress_slot=None, done: list | None = None,
+                 changed: dict[str, list] | None = None) -> None:
     """A share's price against what was paid for it. ``done``: (day, bought?, quantity, price), marked on the line."""
     window = st.session_state.setdefault("tf_selected", "1Y")
     prices, _ = _load_history(book, _window_start(window), progress_slot)
+    prices = mend(prices, changed or {})
     closes = prices[symbol].dropna() if symbol in prices.columns else pd.Series(dtype=float)
     context = f"{symbol} · {window} · daily close ₹" + (" · ▲ bought ▼ sold" if done else "")
     if len(closes) < 2:
@@ -3048,32 +2790,8 @@ def render_analysis_mode(
         _retry_button("retry-history")
         return
     
-    # Build the portfolio index by CHAIN-LINKING like-for-like daily returns.
-    #
-    # A holding that had not listed at the start of the window carries leading
-    # NaNs. Summing across holdings row-wise skips those NaNs, so the day a new
-    # holding's history begins its entire market value lands in the total as a
-    # one-day "gain" that never happened. Measuring each day's return only
-    # across holdings priced on BOTH that day and the previous one removes the
-    # artefact, while still letting new holdings join the portfolio thereafter.
-    holdings_value = pd.DataFrame(index=portfolio_prices.index)
-    for sym in portfolio_prices.columns:
-        if sym in quantities:
-            holdings_value[sym] = portfolio_prices[sym] * quantities[sym]
-
-    prev_value = holdings_value.shift(1)
-    both = holdings_value.notna() & prev_value.notna()
-    curr_sum = holdings_value.where(both).sum(axis=1, min_count=1)
-    prev_sum = prev_value.where(both).sum(axis=1, min_count=1)
-
-    port_returns = (curr_sum / prev_sum - 1)
-    port_returns = port_returns.replace([np.inf, -np.inf], np.nan).dropna()
-
-    # Rebuild the value curve from those returns, anchored on the market value
-    # actually held on the first day of the window.
-    row_sum = holdings_value.sum(axis=1, min_count=1)
-    anchor = row_sum.first_valid_index()
-    if anchor is None or len(port_returns) < 2:
+    port_value, port_returns, holdings_value = carried(portfolio_prices, quantities)
+    if len(port_returns) < 2:
         render_empty_state(
             "Not enough overlapping history",
             "This window holds fewer than two daily returns for any holding, so "
@@ -3083,13 +2801,7 @@ def render_analysis_mode(
                           "Widen the window, or check the holdings' listing dates"),
         )
         return
-    base = float(row_sum.loc[anchor])
-    port_returns = port_returns[port_returns.index > anchor]
-    port_value = pd.concat([
-        pd.Series([base], index=[anchor]),
-        base * (1 + port_returns).cumprod(),
-    ]).sort_index()
-    
+
     # What this page is, and what it could not include.
     n_rows = portfolio_prices.notna().sum()
     absent = [s for s in symbols if n_rows.get(s, 0) < 2]

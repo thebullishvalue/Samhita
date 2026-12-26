@@ -1,7 +1,7 @@
 # Samhita · Experience
 
 Where everything stands, how one thing leads to the next, and the rules that keep it so. [PRODUCT.md](PRODUCT.md) says what Samhita does;
-this says how a person moves through it. Where the two differ on layout, this one holds. Status: **stage 1 of 5, the frame, is built (4.0).** The rest is design.
+this says how a person moves through it. Where the two differ on layout, this one holds. Status: **stages 1 to 4 of 5 are built (4.6).** Stage 5 is design.
 
 ---
 
@@ -178,6 +178,12 @@ on one line above its name; *Correct* mends a wrong one; *Set price* is offered 
 The period is chosen once for the first two. *Save as report* carries it to Reports. Of the old Analytics' eight sections, those that answer *how far
 could it fall, and how rough is it?* open the tab; the rest stand under *More measures*.
 
+*Learnt in building it:* eight figures in a row said nothing first. **Return** opens on four, then one sum from what stood at the start to what stands now, beside the
+same money in the index. **What brought it** names the best and the worst in its first sentence, and each share is a door. **Risk** says each measure in words, its trade name after it.
+*Tried and dropped:* the bars and the table of indices were one thing drawn twice, so the bars stand in the table; the moving Sharpe and beta, with a *target* line, judge a manager, which
+this record does not; nine windows from a week up, since a week has no risk to tell.
+A price source that has missed a split makes a fall that never was: every move of over 40% in a day is asked of the record, then of the exchange, before it is counted.
+
 ### Transactions — *what was done, and when?*
 
 Search first, then kind and period. A row's ⋮ edits or deletes. *Delete these* and *Spread charges* are under **⋯** and act on exactly the lines
@@ -195,6 +201,9 @@ shown, with their number in the button.
 
 Above them, *Used lately*, which is the report log, and saved settings. A report opens with its choices in one row, the table, and one **Download**: Excel, PDF,
 CSV, or one of each for every portfolio.
+
+*Learnt in building it:* the shelves need no search box, for all 24 fit one screen, each with a line on what it tells. A report's table is the app's own: it is searched and
+sorted, a share in it opens, and on a phone one figure stays beside each name and the line opens for the rest.
 
 ### Update — *is the record complete and right?*
 
@@ -315,7 +324,7 @@ Nothing beneath changes: no calculation, record or right. Each stage can be rele
 | **1. The frame** (done, 4.0) | Rail in three parts, header with chooser and Add, addresses, old links | Every present page works inside it; every old address lands; Back returns to what was open |
 | **2. Overview, Holdings, the share** (done, 4.4) | The two read most, and the share's page | Portfolio, Dashboard and Position can be removed, and every figure on them is found |
 | **3. Update** (done, 4.5) | Four sections | A month of trades goes from file to *up to date* without leaving it |
-| **4. Performance and Reports** | Three tabs; the library | Analytics can be removed; every report is two clicks away |
+| **4. Performance and Reports** (done, 4.6) | Three tabs; the library | Analytics can be removed; every report is two clicks away |
 | **5. Settings and words** | Rows that open; every label, empty page and message read again | No button left that asks *which one?* |
 
 **Checked on the Streamlit version in use** (1.51), with a small trial: an address for every place, the main one included; old addresses leading on; a rail in

@@ -212,7 +212,7 @@ def writable(desk: Desk, right: str = "write") -> list[dict]:
 
 
 #: The views within a place, and of an open share. The first is what it opens on.
-TABS = {"share": ("Overview", "Transactions"), "performance": ("Return", "Risk"), "update": ("Trades", "Corporate actions", "Check with broker", "To settle"),
+TABS = {"share": ("Overview", "Transactions"), "performance": ("Return", "What brought it", "Risk"), "update": ("Trades", "Corporate actions", "Check with broker", "To settle"),
         "settings": ("Portfolios", "Strategies", "Advisers", "Benchmarks", "People", "Reports", "The record")}
 
 
@@ -255,6 +255,16 @@ def door(desk: Desk, to: str, words: str) -> None:
         go("update", to)
 
 
+def quiet(desk: Desk, said: list[str], cure: str = "") -> None:
+    """What changes the figures shown, in one line under them; ``cure``: the button's words, where *To settle* mends it."""
+    if not said:
+        return
+    with st.container(key="quiet", horizontal=True, vertical_alignment="center", gap="small"):
+        st.markdown(f'<div class="quiet">{" ".join(said)}</div>', unsafe_allow_html=True)
+        if cure and writable(desk) and st.button(cure, key="door", type="tertiary"):
+            go("update", "To settle")
+
+
 # ── days ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 def year_start(d: date) -> date:
     """The first day of the financial year."""
@@ -264,7 +274,29 @@ def year_start(d: date) -> date:
 def preset(key: str, value: Any) -> None:
     """A widget's first value, given so that it can be set again from elsewhere: a saved setting, another page."""
     if key not in st.session_state:
-        st.session_state[key] = value
+        st.session_state[key] = st.session_state.get("_kept", {}).get(key, value)
+
+
+#: The choices that outlive their page: Streamlit forgets a widget's as soon as it is not drawn.
+_KEPT = ("perf_", "rep_", "report_", "risk_")
+
+
+def keep() -> None:
+    """Last thing on a page: remember what was chosen on it, for ``preset``."""
+    s = st.session_state
+    s["_kept"] = {**s.get("_kept", {}), **{k: s[k] for k in list(s) if str(k).startswith(_KEPT)}}
+
+
+def forget(*keys: str) -> None:
+    """Choices back to what they are at first."""
+    for k in keys:
+        st.session_state.pop(k, None)
+        st.session_state.get("_kept", {}).pop(k, None)
+
+
+def slug(words: str) -> str:
+    """A name as it stands in an address."""
+    return "-".join("".join(c if c.isalnum() else " " for c in words.lower()).split())
 
 
 def period(desk: Desk, at: Scope, key: str, left, right, start: str = "This financial year", more: bool = False) -> tuple[date, date]:
@@ -282,9 +314,9 @@ def period(desk: Desk, at: Scope, key: str, left, right, start: str = "This fina
         choices |= {name: (after(now, -n) + timedelta(days=1), now) for name, n in (("Last 3 months", 3), ("Last 1 year", 12), ("Last 2 years", 24),
                                                                                   ("Last 3 years", 36), ("Last 5 years", 60))}
     choices |= {f"{y}-{(y + 1) % 100:02d}": (date(y, 4, 1), date(y + 1, 3, 31)) for y in range(first.year - 2, year_start(begun).year - 1, -1)}
-    if st.session_state.get(f"{key}_period", start) not in choices:        # a year this portfolio does not have
-        st.session_state.pop(f"{key}_period", None)
     preset(f"{key}_period", start)
+    if (now_on := st.session_state[f"{key}_period"]) not in choices:       # as an address has it; or a year this portfolio does not have
+        st.session_state[f"{key}_period"] = next((c for c in choices if slug(c) == now_on), start)
     pick = st.selectbox("Period", list(choices), key=f"{key}_period")
     if choices[pick]:
         since, until = choices[pick]
@@ -517,6 +549,23 @@ def unread(days: list[date]) -> list[dict]:
     return [{"kind": "warning", "title": "Prices missing", "body": f"The exchange's prices for {', '.join(f'{d:%d %b %Y}' for d in days[:4])}"
              f"{' and other days' if len(days) > 4 else ''} could not be read, so everything stands at cost there and these returns are not right. "
              "Try again in a minute."}] if days else []
+
+
+def shares_changed(desk: Desk, at: Scope) -> dict[str, list[tuple[date, float]]]:
+    """Symbol → its splits and bonuses on record, each as new shares for one old: for closes whose source has not allowed for them."""
+    assets, out = desk.assets(), {}
+    for p in desk.members(at):
+        for t in desk.txns(p):
+            if t.kind == "SPLIT" and t.ratio:
+                ratio = float(t.ratio)
+            elif t.kind == "BONUS" and (had := desk.book(p, t.date - timedelta(days=1)).held(t.asset)[0]):
+                ratio = float((had + t.qty) / had)
+            else:
+                continue
+            some = out.setdefault(assets[t.asset]["symbol"], [])
+            if all(d != t.date for d, _ in some):
+                some.append((t.date, ratio))
+    return out
 
 
 def unpriced(told, days: list[date]) -> list[str]:
