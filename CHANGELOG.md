@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.6.1] - 2026-12-27
+### Fixed
+- In Risk, the average part of each holding added up to more than the whole over a long time, where some were listed later. The page now also says how much of today's value the earliest days rest on.
+- A report used lately for "today" was offered under the day it was made, but opened on today. It now says *Today*; one under *All downloads* opens on the very days its line names.
+- An empty report says why, and what would give it a line. *Stock in trade* says it is for portfolios kept for trading.
+- With no index chosen, *Return* said that none could be read.
+
 ## [v4.6.0] - 2026-12-26
 ### Added
 - **Performance has three tabs.** *Return*: what was gained, how it came about from the start to now, and the same money in an index. *What brought it*: the same gain by share, portfolio, person,

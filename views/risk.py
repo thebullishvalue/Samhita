@@ -26,7 +26,7 @@ _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
 _FALLS = [dict(k="from", label="From the peak of"), dict(k="low", label="Lowest on"), dict(k="back", label="Back at the peak"), dict(k="depth", label="Fell", num=True, keep=True),
           dict(k="index", label="The index, same days", num=True)]
 _MORE = [dict(k="name", label="Measure"), dict(k="mine", label="These holdings", num=True, keep=True), dict(k="index", label="The index", num=True)]
-_EACH = [dict(k="name", label="Holding"), dict(k="weight", label="Part of the whole", num=True), dict(k="own", label="Its own return", num=True),
+_EACH = [dict(k="name", label="Holding"), dict(k="weight", label="Part, on average", num=True), dict(k="own", label="Its own return", num=True),
          dict(k="part", label="Points", num=True, keep=True)]
 
 
@@ -184,7 +184,8 @@ def _left_out(held: list, prices: pd.DataFrame, now: float, untrue: list[str]) -
         part = float(sum(h.value for h in absent)) / now * 100 if now else 0
         said.append(f"Left out, as no past prices are known: {some([h.name for h in absent])}, {part:.1f}% of the value.")
     if late:
-        said.append(f"Counted only from their first price: {some([h.name for h in late])}.")
+        there = float(sum(h.value for h in held if h not in absent and h not in late)) / now * 100 if now else 0
+        said.append(f"Counted only from their first price: {some([h.name for h in late])}. The earliest days rest on {there:.0f}% of today's value.")
     if untrue:
         said.append(f"The exchange knows of no such move, so it is not counted: {', '.join(escape(j) for j in untrue[:3])}.")
     if jumps := rk.large_moves(prices):
@@ -253,7 +254,7 @@ def _more(m: dict, their: dict | None, daily: pd.Series, index_name: str, words:
     rows += [row("Best day", _day(daily.idxmax()), m["best_day"], get("best_day")), row("Worst day", _day(daily.idxmin()), m["worst_day"], get("worst_day")),
              row("A bad day", "One day in twenty was this bad or worse (VaR, 95%)", m["var_95"], get("var_95")),
              row("Those bad days, on average", "Expected shortfall (CVaR, 95%)", m["cvar_95"], get("cvar_95")),
-             row("Return for its swings", f"Sharpe ratio, over {rate} a year without risk. Above 1 is good", m["sharpe"], get("sharpe"), "ratio"),
+             row("Return for its swings", f"Sharpe ratio, over {rate} a year without risk", m["sharpe"], get("sharpe"), "ratio"),
              row("Return for its falls", "Sortino ratio: only the days below that rate count as risk", m["sortino"], get("sortino"), "ratio"),
              row("Return for its deepest fall", "Calmar ratio: the yearly return over the deepest fall. Needs a year", m["calmar"], get("calmar"), "ratio")]
     if their:

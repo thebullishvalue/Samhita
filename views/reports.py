@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -360,9 +361,24 @@ def lately(made: list[dict], n: int = _LATELY) -> list[dict]:
 
 
 def _days_of(m: dict) -> str:
-    """The days of a report made before, as short as they can be said."""
-    of = m["choices"].get("rep_period")
-    return of if of and of != "Own dates" and KINDS_OF[m["report"]] == "period" else m["days"]
+    """The days one of *Used lately* opens on, as short as they can be said: those of its choice, which move on with the calendar."""
+    of, sort = m["choices"].get("rep_period"), KINDS_OF[m["report"]]
+    if sort == "spans":
+        return str(m["choices"].get("rep_spans", pf.SPANS[0])).split(":")[0]
+    if sort == "as on":
+        return m["days"] if "rep_on" in m["choices"] else "Today"
+    return of if of and of != "Own dates" else m["days"]
+
+
+def _again(m: dict) -> dict:
+    """The choices of a report as it was made: on the very days its line names, whatever today is."""
+    out, days = dict(m["choices"]), [datetime.strptime(d, "%d %b %Y").date().isoformat() for d in re.findall(r"\d{2} [A-Z][a-z]{2} \d{4}", m["days"])]
+    sort = KINDS_OF[m["report"]]
+    if sort == "period" and len(days) == 2:
+        out |= {"rep_period": "Own dates", "rep_from": days[0], "rep_to": days[1]}
+    elif sort == "as on" and days:
+        out["rep_on"] = days[0]
+    return out
 
 
 def _library(desk: Desk, at: Scope) -> None:
@@ -382,8 +398,8 @@ def _library(desk: Desk, at: Scope) -> None:
                 with st.popover("All downloads"):
                     for i, m in enumerate(made[:15]):
                         if m["report"] in KINDS_OF:
-                            st.button(f"{shown(m['report'])} · {m['place']} · {m['days']} · {when(m['at'])}", key=f"made_{i}", on_click=_take_up, args=(m["report"], m["choices"]), type="tertiary")
-                    st.caption("One opens with its settings. Its figures are worked out afresh, for the portfolio now on screen.")
+                            st.button(f"{shown(m['report'])} · {m['place']} · {m['days']} · {when(m['at'])}", key=f"made_{i}", on_click=_take_up, args=(m["report"], _again(m)), type="tertiary")
+                    st.caption("Each opens on those days, with its settings. Its figures are worked out afresh, for the portfolio now on screen.")
             if saved:
                 st.markdown('<div class="quiet">Saved</div>', unsafe_allow_html=True, width="content")
             for s in saved[:6]:
@@ -422,7 +438,7 @@ def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
         render_notice_rail(unread(done.unread))
     quiet(desk, *_notes(desk, at, kind, ask, done))
     if _empty(r):
-        render_empty_state("Nothing to report", "There is nothing of this kind in the chosen portfolio and days.", eyebrow=shown(kind))
+        render_empty_state("Nothing to report", _why_empty(desk, at, kind, ask), eyebrow=shown(kind))
         return
     about, days = _heading(desk, at, name, r, ask, done)
     lines = len(r.rows) - r.total - len(r.strong)
@@ -436,6 +452,20 @@ def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
         _download(desk, at, kind, ask, quotes, as_of, name, r, about, days)
     if chosen and chosen[1].isdigit():
         go("holdings", holding=int(chosen[1]), tab_share="Overview")
+
+
+def _why_empty(desk: Desk, at: Scope, kind: str, ask: Asked) -> str:
+    """Why there is no line, and what would give one."""
+    if kind == "Stock in trade" and not any(desk.portfolio(p)["trading"] for p in desk.members(at)):
+        return "It is for portfolios kept for trading, and none of these is. A portfolio is marked so under Settings, Portfolios."
+    begun = min((t.date for p in desk.members(at) for t in desk.txns(p)), default=None)
+    if begun is None:
+        return "Nothing is recorded here yet. Import or enter transactions first."
+    if ask.until < begun:
+        return f"The record begins on {begun:%d %b %Y}. Choose later days."
+    what = {"Contract notes": "Nothing was bought or sold in these days.",
+            "Contract note charges": "No charges are recorded in these days. They come with a broker's file, or are entered; MProfit's export has none of its own."}.get(kind, "There is nothing of this kind.")
+    return f"{what} {'Choose a longer period.' if KINDS_OF[kind] == 'period' else 'Choose another day.' if KINDS_OF[kind] == 'as on' else ''}".strip()
 
 
 def _notes(desk: Desk, at: Scope, kind: str, ask: Asked, done: Done) -> tuple[list[str], str]:

@@ -114,7 +114,7 @@ def _return(desk: Desk, at: Scope, x: pf.Line, since: date, until: date, begun: 
         dict(label="Total gain", value=rupees(x.gain), subtext=f"{percent(x.percent)} of the money put in", color_class=_colour(x.gain)),
         dict(label="Return", value=a_year(rate), subtext="A year (XIRR)" if how == "XIRR" else "Over the period, not a year", color_class=_colour(rate)),
         dict(label=f"Against {first[0]}", value=rupees(first[4]), subtext=f"It gave the same money {a_year(first[2]) if how == 'XIRR' else percent(first[2])}", color_class=_colour(first[4]))
-        if first else dict(label="Against an index", value=NONE, subtext="None could be read"),
+        if first else dict(label="Against an index", value=NONE, subtext="None could be read" if silent else "None is chosen"),
         dict(label="Realised gain", value=rupees(x.realised), subtext="On what was sold", color_class=_colour(x.realised)),
     ], max_cols=4, key="kpi-performance")
     quiet(desk, *notes)

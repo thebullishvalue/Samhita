@@ -353,4 +353,4 @@ def attribute_returns(holdings_value: pd.DataFrame, port_returns: pd.Series) -> 
         k_t = np.where(np.abs(safe) > 1e-12, np.log1p(safe) / np.where(safe == 0, 1, safe), 1.0)
         scale = pd.Series(k_t / K, index=port_returns.index).replace([np.inf, -np.inf], np.nan).fillna(1.0)
     linked = daily.mul(scale, axis=0).sum(axis=0, min_count=1) * 100
-    return linked, weights.reindex(port_returns.index).mean(axis=0) * 100
+    return linked, weights.reindex(port_returns.index).fillna(0.0).mean(axis=0) * 100      # none of it, on a day before it had a price

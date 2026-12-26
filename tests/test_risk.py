@@ -77,6 +77,15 @@ def test_the_records_own_splits_and_bonuses():
     assert common.shares_changed(desk, ("family", 1)) == {"ALPHA": [(date(2026, 3, 2), 5.0), (date(2026, 5, 4), 1.5)]}
 
 
+def test_the_parts_are_of_the_whole_time():
+    prices = pd.DataFrame({"ALPHA": days(100, 101, 102, 103), "BETA": days(1, 1, 50, 51)})
+    prices.loc[prices.index[:2], "BETA"] = None
+    _, daily, each = risk.carried(prices, {"ALPHA": 1, "BETA": 2})
+    linked, weight = risk.attribute_returns(each, daily)
+    assert weight.sum() == pytest.approx(100) and weight["BETA"] < 20
+    assert linked.sum() == pytest.approx(((1 + daily).prod() - 1) * 100)
+
+
 # ── the library ──────────────────────────────────────────────────────────────────────────────────────────────────────
 def test_every_report_stands_on_one_shelf():
     shelved = [k for kinds in reports.SHELVES.values() for k in kinds]
@@ -89,6 +98,17 @@ def test_used_lately_names_each_report_once():
     made = [{"report": r, "choices": c} for r, c in (("Transactions", {}), ("Transactions", {}), ("Transactions", {"rep_period": "Last month"}), ("Gone", {}), ("Schedule 112A", {}))]
     assert [m["report"] for m in reports.lately(made)] == ["Transactions", "Transactions", "Schedule 112A"]
     assert len(reports.lately(made, 1)) == 1
+
+
+def test_what_is_used_again_says_the_days_it_opens_on():
+    at = {"at": "2026-12-20T10:00:00Z", "place": "Made up"}
+    today_s = {**at, "report": "Portfolio summary", "days": "As on 20 Dec 2026 · close", "choices": {}}
+    year = {**at, "report": "Transactions", "days": "01 Apr 2026 to 20 Dec 2026", "choices": {"rep_period": "This financial year"}}
+    many = {**at, "report": "Multi-period returns", "days": "17 May 2018 to 20 Dec 2026", "choices": {"rep_spans": "Each quarter"}}
+    assert [reports._days_of(m) for m in (today_s, year, many)] == ["Today", "This financial year", "Each quarter"]
+    assert reports._days_of({**today_s, "choices": {"rep_on": "2026-12-20"}}) == today_s["days"]
+    assert reports._again(today_s) == {"rep_on": "2026-12-20"} and reports._again(many) == many["choices"]
+    assert reports._again(year) == {"rep_period": "Own dates", "rep_from": "2026-04-01", "rep_to": "2026-12-20"} and year["choices"] == {"rep_period": "This financial year"}
 
 
 @pytest.fixture
