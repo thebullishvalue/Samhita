@@ -110,6 +110,9 @@ def _after(desk: Desk) -> None:
         if st.button("View what came in", type="primary"):
             st.session_state.pop("_after")
             go("portfolio", scope=("family", fid), holding=None)
+        if any(p["family_id"] == fid for p in writable(desk)) and st.button("Find corporate actions"):
+            st.session_state.pop("_after")
+            go("actions", scope=("family", fid), _ca_asset=None, ca_view="From the exchange")
         if st.button("Reconcile with the broker"):
             st.session_state.pop("_after")
             go("tools", tool="Reconcile")

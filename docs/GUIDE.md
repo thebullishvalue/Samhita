@@ -187,7 +187,7 @@ file asks once which column is which.
 
 - **Rights and buybacks** are only listed: enter them from Portfolio if you took part.
 - **Demergers and mergers** need the company's ratio and split of cost. *By hand* enters one once, for every portfolio that held the share.
-- **Tax deducted on dividends** is worked out where a portfolio asks for it: *Tools › Portfolios › Change one*.
+- **Tax deducted on dividends** is worked out where a portfolio asks for it: *Tools › Portfolios › Change one*. Give all the accounts of one person the same *Person or company* there: the yearly limit is one for them all.
 
 ### Tax reports
 

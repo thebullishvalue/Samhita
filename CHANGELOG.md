@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v3.2.2] - 2026-12-26
+A third reading of 3.0, 3.1 and 3.2 together, for what one does to another.
+### Added
+- After an import, *Find corporate actions* leads straight to them.
+### Fixed
+- The yearly limit on dividends free of tax deducted is one for a person: accounts under one person are counted together.
+- Undoing a file left behind the bonuses and dividends that had been found for its shares.
+- A price typed for 31 January 2018 was taken for today's when the market had none.
+- Undoing a demerger left its new share in the lists. Joining two names of a share lost how it is taxed.
+- When a corporate action differs from the record because trades came in later, the page says how to put it right.
+
 ## [v3.2.1] - 2026-12-26
 A second reading of 3.2, against the exchange's own lists since 2017 and MProfit's report.
 ### Fixed

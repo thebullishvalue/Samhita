@@ -500,6 +500,8 @@ class Desk:
             con.execute("INSERT OR IGNORE INTO price SELECT ?, date, price FROM price WHERE asset_id=?", (into, aid))
             if not new["symbol"] and old["symbol"]:
                 con.execute("UPDATE asset SET symbol=?, isin=? WHERE id=?", (old["symbol"], old["isin"], into))
+            if not new["tax"] and old["tax"]:
+                con.execute("UPDATE asset SET tax=? WHERE id=?", (old["tax"], into))
             con.execute("DELETE FROM asset WHERE id=?", (aid,))
             con.execute("INSERT INTO alias VALUES (?,?,?) ON CONFLICT DO UPDATE SET asset_id=excluded.asset_id", (_RENAMED, old["name"], into))
             self._log(con, "Two shares joined", f"{old['name']} into {new['name']}", before=old)
@@ -714,19 +716,30 @@ class Desk:
         self._insert(con, pid, new, day, f"{kind}_IN", qty=more, link=aid, note=note, pair=first, task=task)
 
     # ── corporate actions ────────────────────────────────────────────────────────────────────────────────────────
-    def _due(self, con, pid: int, found: list, symbols: dict[int, str], skip: Callable[[tuple], bool]) -> list[corporate.Due]:
-        p = con.execute("SELECT * FROM portfolio WHERE id=?", (pid,)).fetchone()
-        rule = corporate.Deduction(dec(p["tds_rate"]) if p["tds_rate"] else None, dec(p["tds_floor"]) if p["tds_floor"] else None) if p["tds"] else None
-        return corporate.due([_txn(r) for r in self._rows(con, pid)], found, symbols, rule, pid, skip)
+    def _due(self, con, pids: Iterable[int], found: list, symbols: dict[int, str], skip: Callable[[tuple], bool]) -> list[corporate.Due]:
+        mine = self._rights(con)
+        rows = {r["id"]: r for r in con.execute("SELECT * FROM portfolio") if r["id"] in mine}
+        person = {p: ("person", r["entity_id"]) if r["entity_id"] else p for p, r in rows.items()}
+        out: list[corporate.Due] = []
+        record: dict[int, list[Txn]] = {}
+        rules = {p: corporate.Deduction(dec(r["tds_rate"]) if r["tds_rate"] else None, dec(r["tds_floor"]) if r["tds_floor"] else None)
+                 for p, r in rows.items() if r["tds"]}
+        for pid in pids:
+            record[pid] = [_txn(r) for r in self._rows(con, pid)]
+            out += corporate.due(record[pid], found, symbols, pid, skip)
+        if {d.portfolio for d in out} & set(rules):
+            people = {person[p] for p in record}
+            record |= {p: [_txn(r) for r in self._rows(con, p)] for p in rows if p not in record and person[p] in people}
+            out = corporate.deduct(out, record, rules, person, skip)
+        return out
 
     def due(self, pids: Iterable[int], found: list, symbols: dict[int, str], out: Iterable[tuple] = ()) -> list[corporate.Due]:
         """What these corporate actions mean for the portfolios that held the shares. ``symbols``: asset → the symbol its actions come under.
         ``out``: the keys of those to be left out, which then do not count for the ones after them."""
-        left, out = set(out), []
+        left, pids = set(out), list(pids)
         for pid in pids:
             self.portfolio(pid)
-            out += self._due(self.record.con, pid, found, symbols, left.__contains__)
-        return sorted(out, key=lambda d: (d.day, d.asset, d.portfolio))
+        return sorted(self._due(self.record.con, pids, found, symbols, left.__contains__), key=lambda d: (d.day, d.asset, d.portfolio))
 
     def apply_actions(self, chosen: list[corporate.Due], found: list, symbols: dict[int, str], what: str) -> int:
         """Record the chosen ones, as one task that can be undone. Each is worked out again on the record as it stands now."""
@@ -735,19 +748,20 @@ class Desk:
         def change(con):
             tid = con.execute("INSERT INTO task (what,added,at,user_id) VALUES (?,0,?,?)", (what[:200], _stamp(), self.user_id)).lastrowid
             n = 0
-            for pid in sorted({d.portfolio for d in chosen}):
+            pids = sorted({d.portfolio for d in chosen})
+            for pid in pids:
                 self._need(con, pid, "write")
-                for d in self._due(con, pid, found, symbols, lambda key: key not in want):
-                    if d.state != "new" or d.key not in want:
-                        continue
-                    if d.kind in ("DEMERGER", "MERGER"):
-                        new = self._asset(con, d.other)
-                        if new == d.asset:
-                            raise EntryError("The new share must be a different one.")
-                        self._two(con, pid, d.asset, new, d.day, d.kind, d.held, d.qty, d.ratio, d.note, tid)
-                    else:
-                        self._insert(con, pid, d.asset, d.day, d.kind, qty=d.qty, amount=d.amount, ratio=d.ratio, tds=d.tds, note=d.note, task=tid)
-                    n += 1
+            for d in self._due(con, pids, found, symbols, lambda key: key not in want):
+                if d.state != "new" or d.key not in want:
+                    continue
+                if d.kind in ("DEMERGER", "MERGER"):
+                    new = self._asset(con, d.other)
+                    if new == d.asset:
+                        raise EntryError("The new share must be a different one.")
+                    self._two(con, d.portfolio, d.asset, new, d.day, d.kind, d.held, d.qty, d.ratio, d.note, tid)
+                else:
+                    self._insert(con, d.portfolio, d.asset, d.day, d.kind, qty=d.qty, amount=d.amount, ratio=d.ratio, tds=d.tds, note=d.note, task=tid)
+                n += 1
             if not n:
                 raise NothingNew("All of these are already here.")
             con.execute("UPDATE task SET added=? WHERE id=?", (n, tid))
@@ -769,7 +783,12 @@ class Desk:
                 raise EntryError("That was already undone.")
             for r in con.execute("SELECT DISTINCT portfolio_id FROM txn WHERE task_id=?", (tid,)).fetchall():
                 self._need(con, r[0], "write")
+            made = [r[0] for r in con.execute("SELECT DISTINCT asset_id FROM txn WHERE task_id=? AND kind LIKE '%_IN'", (tid,))]
             n = con.execute("DELETE FROM txn WHERE task_id=?", (tid,)).rowcount
+            for aid in made:            # a new share that came with the task, and has nothing else
+                con.execute("""DELETE FROM asset WHERE id=? AND symbol='' AND NOT EXISTS (SELECT 1 FROM txn WHERE asset_id=asset.id OR link=asset.id)
+                               AND NOT EXISTS (SELECT 1 FROM price WHERE asset_id=asset.id) AND NOT EXISTS (SELECT 1 FROM alias WHERE asset_id=asset.id)""",
+                            (aid,))
             con.execute("UPDATE task SET undone_at=? WHERE id=?", (_stamp(), tid))
             self._log(con, "Corporate actions undone", f"{row['what']}: {n} removed")
             return n
@@ -1083,6 +1102,19 @@ class Desk:
             return iid
         return self._save(f"import: {len(given)} rows read", change)
 
+    def _groundless(self, con, pid: int) -> int:
+        """Take out the corporate actions that Samhita added for shares which, now that a file is undone, were never held on the day before."""
+        n = 0
+        while True:                     # a dividend on bonus shares goes once the bonus has gone
+            rows = self._rows(con, pid)
+            txns = [_txn(r) for r in rows]
+            gone = [r for r in rows if r["task_id"] and not r["kind"].endswith("_IN")
+                    and engine.run((t for t in txns if t.date < date.fromisoformat(r["date"])), None).held(r["asset_id"])[0] <= 0]
+            if not gone:
+                return n
+            for r in gone:
+                n += con.execute("DELETE FROM txn WHERE id=? OR (pair IS NOT NULL AND pair=?)", (r["id"], r["pair"])).rowcount
+
     def imports(self) -> list[dict]:
         names = {p["id"]: p["name"] for p in self.portfolios()}
         return [{**dict(r), "portfolio": names[r["portfolio_id"]]} for r in self.record.con.execute(
@@ -1095,6 +1127,7 @@ class Desk:
                 raise EntryError("That import was already undone.")
             self._need(con, row["portfolio_id"], "import")
             n = con.execute("DELETE FROM txn WHERE import_id=?", (iid,)).rowcount
+            n += self._groundless(con, row["portfolio_id"])
             con.execute("""DELETE FROM asset WHERE import_id=? AND NOT EXISTS (SELECT 1 FROM txn WHERE asset_id=asset.id OR link=asset.id)
                            """, (iid,))
             con.execute("UPDATE import SET undone_at=? WHERE id=?", (_stamp(), iid))
@@ -1117,7 +1150,9 @@ class Desk:
         that is not a number means no change is known."""
         assets = self.assets()
         by_hand: dict[int, Decimal] = {}
-        for r in self.record.con.execute("SELECT * FROM price WHERE date<=? ORDER BY date", ((upto or date.max).isoformat(),)):
+        on, fair = upto or date.max, engine.FAIR_DAY      # that day's price is set for tax, and says nothing of what a share is worth years after
+        for r in self.record.con.execute("SELECT * FROM price WHERE date<=? AND (date<>? OR ?) ORDER BY date",
+                                         (on.isoformat(), fair.isoformat(), on < date(2018, 4, 1))):
             by_hand[r["asset_id"]] = Decimal(r["price"])
         out: dict[int, Holding] = {}
         cash: dict[int, list] = defaultdict(list)

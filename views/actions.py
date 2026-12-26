@@ -118,6 +118,7 @@ def _found(desk: Desk, at: Scope) -> None:
            f"{here:,} already here" if here else "")
     if odd := [d for d in due if d.state == "differs"]:
         render_table_panel(_frame(desk, odd, True), key="ca-differs", title="Already here, in another amount", context="LEFT AS THEY ARE", meta=str(len(odd)))
+        st.caption("If trades came in after these were added, undo their run under Added before, and find them again.")
     _hand(desk, [d for d in due if d.state == "hand"])
 
 

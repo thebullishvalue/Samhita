@@ -112,7 +112,7 @@ def render(desk: Desk, at: Scope, quotes: Quotes, live: bool, as_of: str, retry)
     if held:
         gain = value - cost
         render_kpi_strip([
-            dict(label="Invested", value=f"₹{money(cost, 0)}", subtext=f"{len(held)} holdings"),
+            dict(label="Invested", value=f"₹{money(cost, 0)}", subtext=f"{len(held)} holding{'' if len(held) == 1 else 's'}"),
             dict(label="Unrealised gain", value=rupees(gain), subtext=percent(rate(gain, cost)), color_class=_colour(gain)),
             dict(label="Realised gain", value=rupees(r['realised']), subtext="Since the first purchase", color_class=_colour(r["realised"])),
             dict(label="Dividends", value=f"₹{money(r['income'], 0)}", subtext="Since the first purchase"),

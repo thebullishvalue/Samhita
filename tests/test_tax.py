@@ -17,7 +17,7 @@ from core import corporate, engine, tax  # noqa: E402
 from core.actions import Action  # noqa: E402
 from core.access import AccessError  # noqa: E402
 from core.engine import Txn  # noqa: E402
-from core.ledger import EntryError, NothingNew  # noqa: E402
+from core.ledger import EntryError, NothingNew, Row  # noqa: E402
 from core.reports import excel, pdf  # noqa: E402
 from core.statements import KINDS_OF, Choice, build  # noqa: E402
 from test_ledger import buy, member, owner, rec, two  # noqa: E402, F401
@@ -279,6 +279,62 @@ def test_tax_on_dividends(owner, two):  # noqa: F811
     assert sum(t.tds for t in owner.txns(p)) > 0
     r = build("Income summary", owner, ("portfolio", p), date(2024, 4, 1), date(2025, 3, 31), [])
     assert r.rows[-1] == ["Total", "", 8000, 1600, 6400]
+
+
+def test_the_yearly_limit_is_one_for_a_person(owner, two):  # noqa: F811
+    one = two[0]
+    a, b, c = (owner.save_portfolio(one, n, entity=e) for n, e in (("A", "First"), ("B", "First"), ("C", "Second")))
+    for p in (a, b, c):
+        buy(owner, p, qty=1000)
+        owner.set_tds(p, True)
+    sym, found = {aid(owner): "ALPHA"}, [act("DIVIDEND", "2024-06-03", 2), act("DIVIDEND", "2024-09-02", 4), act("DIVIDEND", "2024-12-02", 1)]
+    got = {(d.portfolio, d.day.month): d.tds for d in owner.due([a, b, c], found, sym)}
+    assert [got[a, m] for m in (6, 9, 12)] == [got[b, m] for m in (6, 9, 12)] == [0, 600, 100]     # 4,000, then 12,000 in all
+    assert [got[c, m] for m in (6, 9, 12)] == [0, 600, 100]
+    owner.apply_actions(owner.due([a], found[:1], sym), found[:1], sym, "one")
+    assert {d.day.month: d.tds for d in owner.due([b], found[1:2], sym)} == {9: 600}               # 2,000 in the other account, 4,000 here
+    three = [act("DIVIDEND", "2025-06-03", 4)]
+    assert [d.tds for d in owner.due([a, b], three, sym)] == [0, 0]
+    assert [d.tds for d in owner.due([a, b], [act("DIVIDEND", "2025-06-03", 6)], sym)] == [600, 600]
+
+
+def test_undoing_a_file_takes_the_actions_that_stood_on_it(owner, two):  # noqa: F811
+    p = two[1]
+    iid = owner.import_rows(p, [Row(1, date(2024, 1, 1), "BUY", "Alpha", D(100), D(10), D(1000))], "f", "x")
+    buy(owner, p, asset="Beta", qty=10)
+    sym = {aid(owner): "ALPHA", aid(owner, "Beta"): "BETA"}
+    found = [act("BONUS", "2024-06-03", 1, "1:1"), act("DIVIDEND", "2024-07-01", 1), Action("BETA", date(2024, 7, 1), "DIVIDEND", D(1), "", "")]
+    owner.apply_actions(owner.due([p], found, sym), found, sym, "x")
+    owner.add(p, "DIVIDEND", "Alpha", date(2024, 9, 1), amount=5)           # typed by a person: theirs to keep
+    assert owner.undo_import(iid) == 3
+    assert [(t.kind, t.amount) for t in owner.txns(p)] == [("BUY", 1000), ("DIVIDEND", 10), ("DIVIDEND", 5)]
+
+
+def test_undoing_a_demerger_takes_its_new_share(owner, two):  # noqa: F811
+    p = two[1]
+    buy(owner, p, qty=100)
+    found, sym = [act("DEMERGER", "2024-07-01", 1, "1:1", other="Alpha New", kept=D("0.8"))], {aid(owner): "ALPHA"}
+    tid = owner.apply_actions(owner.due([p], found, sym), found, sym, "x")
+    owner.undo_task(tid)
+    assert "Alpha New" not in {a["name"] for a in owner.assets().values()} and owner.book(p).held(aid(owner)) == (100, 10000)
+
+
+def test_the_price_of_2018_is_not_today_s(owner, two):  # noqa: F811
+    p = two[1]
+    buy(owner, p, qty=10)
+    owner.set_price(aid(owner), date(2018, 1, 31), 7)
+    assert owner.holdings(("portfolio", p), {})[0].source == "cost"
+    owner.set_price(aid(owner), date(2024, 5, 1), 9)
+    assert owner.holdings(("portfolio", p), {})[0].price == 9
+
+
+def test_joining_keeps_how_a_share_is_taxed(owner, two):  # noqa: F811
+    p = two[1]
+    buy(owner, p, asset="Alpha")
+    buy(owner, p, asset="Alpha Ltd")
+    owner.set_tax(aid(owner), "OTHER")
+    owner.join_assets(aid(owner), aid(owner, "Alpha Ltd"))
+    assert next(iter(owner.assets().values()))["tax"] == "OTHER"
 
 
 def test_rights_over_tasks(rec, owner, two):  # noqa: F811
