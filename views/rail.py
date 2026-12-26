@@ -8,6 +8,14 @@ from core.ledger import Desk
 from views.common import scope, scope_family
 
 
+def indices(got: dict[str, tuple[float, float]]) -> None:
+    """The market beside the portfolio, as MProfit's rail has it."""
+    lines = [f'<div class="ledger-index"><span>{name}</span><span>{last:,.2f}</span><span class="{"up" if last >= prev else "down"}">'
+             f'{"+" if last >= prev else "\u2212"}{abs(last / prev - 1) * 100:.2f}%</span></div>' for name, (last, prev) in got.items() if last == last and prev == prev and prev]
+    if lines:
+        st.markdown(f'<div class="ledger-indices">{"".join(lines)}</div>', unsafe_allow_html=True)
+
+
 def render(desk: Desk) -> None:
     families = desk.families()
     if not families:

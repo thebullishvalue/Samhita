@@ -70,3 +70,19 @@ is kept.
 | Any time | Export each other portfolio's transactions from MProfit |
 | At step 2 | Nothing. It is tested with a throwaway store |
 | At step 7 | Make the key, put it and a set-up code into Streamlit's secrets ([steps](GUIDE.md#the-ledger)), sign in, import, compare |
+
+---
+
+# Samhita 3.1 · Import and reconcile
+
+| Question | Settled |
+|---|---|
+| One line for each trade, or each day? | Each share, side and day, as MProfit's export has them. Every trade's mark is kept in `trade`, so files may overlap |
+| A trade number that comes twice in one file | Two trades: some brokers split a trade between two rates of brokerage |
+| The same trades from two sources | Compared by day, share, side and total quantity. Equal: left out. Different: shown, and left out unless ticked |
+| Shortened names without an ISIN | The exchange's daily files: a share must have traded at those prices on every day looked at, up to six, and its name must fit. One candidate is certain; otherwise the reader chooses |
+| Lines whose cells have moved | Mended only when the lines of one order agree on side and price; else set aside |
+| Prices on a past date | The exchange's own close, unadjusted, so that it agrees with the quantity held on that day |
+
+`core/market.py` reads the exchange's daily files, `core/importers/broker.py` the brokers', `core/statements.py` makes the
+reports and `views/reconcile.py` sets a statement beside the record.

@@ -20,7 +20,7 @@ _PLAIN = {"limited", "ltd", "the", "company", "of", "and", "growth", "plan", "fu
 _INDEX_PLAIN = _PLAIN | {"index", "total", "return", "tri", "india", "s", "p", "domestic", "price", "bees"}
 #: The issuer's part of an ETF's ISIN, by the fund house's name as it begins the ETF's.
 _HOUSES = {
-    "icici prudential": ("INF109", "INF346"), "nippon india": ("INF204", "INF732"), "motilal oswal": ("INF247",),
+    "icici prudential": ("INF109", "INF346"), "nippon india": ("INF204", "INF732", "INF457"), "motilal oswal": ("INF247",),
     "mirae asset": ("INF769",), "kotak": ("INF174",), "edelweiss": ("INF754",), "tata": ("INF277",), "groww": ("INF666",),
     "sbi": ("INF200",), "hdfc": ("INF179",), "uti": ("INF789",), "axis": ("INF846",), "dsp": ("INF740",),
     "aditya birla sun life": ("INF209",),
@@ -77,6 +77,60 @@ def match(names: list[str], listed: pd.DataFrame) -> dict[str, tuple[str, str]]:
             got = set().union(*(funds.get((code, theme), set()) for code in _HOUSES[house]))
         if len(got) == 1:
             out[name] = next(iter(got))
+    return out
+
+
+def title(symbol: str, listed: pd.DataFrame, spare: str = "") -> str:
+    """A listed share's full name, for the record. An ETF is listed by its index, so its fund house is put before it."""
+    row = listed[listed["SYMBOL"] == symbol]
+    if row.empty:                       # no longer listed: by the name a past day's file gave it
+        return re.sub(r"\s+(Limited|Ltd\.?)$", "", spare, flags=re.I).title() or symbol
+    name, isin, index = row.iloc[0][["NAME", "ISIN", "INDEX"]]
+    if not index:
+        return re.sub(r"\s+(Limited|Ltd\.?)$", "", name, flags=re.I)
+    house = next((h.title().replace("Icici", "ICICI").replace("Sbi", "SBI").replace("Hdfc", "HDFC").replace("Uti", "UTI").replace("Dsp", "DSP")
+                  for h, codes in _HOUSES.items() if isin[:6] in codes), "")
+    index = re.sub(r"\(?\b(Total Return( Index)?|TRI|Index)\b\)?", "", index, flags=re.I)
+    index = re.sub(r"\b(domestic|physical)?\s*price of\s+(physical )?", "", index, flags=re.I)
+    index = " ".join(re.sub(r"[-\s]+$", "", index).split())
+    parts = [] if not house or index.lower().startswith(house.lower()) else [house]
+    return " ".join([*parts, index] + ([] if "etf" in index.lower() else ["ETF"]))
+
+
+def _fits(name: str, symbol: str, full: str, isin: str) -> int:
+    """How well a broker's shortened name fits a listed one: 0 is not at all."""
+    words = [w for w in re.sub(r"[^a-z0-9]+", " ", re.sub(r"\bfv\d*\b", " ", name.lower())).split() if w not in _PLAIN - {"etf"}]
+    if not words:
+        return 0
+    if isin.startswith("INF"):
+        return next((1 for h, codes in _HOUSES.items() if words[0].startswith(h.split()[0]) and isin[:6] in codes), 0)
+    theirs = _words(full)
+    if not theirs or not (words[0] == theirs[0] or len(words[0]) > 3 and theirs[0].startswith(words[0])
+                          or len(words[0]) > 2 and symbol.lower().startswith(words[0])):
+        return 0
+    return 1 + sum(any(len(w) > 1 and (t.startswith(w) or len(t) > 3 and w.startswith(t)) for t in theirs[1:]) for w in words[1:])
+
+
+def by_price(trades: dict[str, list[tuple]], days: dict, listed: pd.DataFrame) -> dict[str, list[str]]:
+    """Name → the symbols it can be, best first; one alone is certain.
+
+    ``trades``: name → (day, lowest and highest price paid). A share is a candidate when, on every one of those days, it traded
+    at those prices on the exchange and its name fits. Two shares seldom pass both.
+    """
+    names = dict(zip(listed["SYMBOL"], listed["NAME"]))
+    out = {}
+    for name, seen in trades.items():
+        can: dict[str, tuple[str, str]] | None = None
+        for d, low, high in seen:
+            f = days.get(d)
+            if f is None:
+                continue
+            f = f[(f["LOW"] <= float(low) + .0051) & (f["HIGH"] >= float(high) - .0051)]
+            here = {s: (n, i) for s, n, i in zip(f["SYMBOL"], f["NAME"], f["ISIN"])}
+            can = here if can is None else {s: v for s, v in can.items() if s in here}
+        fit = {s: _fits(name, s, names.get(s) or n, i) for s, (n, i) in (can or {}).items()}
+        top = max(fit.values(), default=0)
+        out[name] = sorted(s for s, v in fit.items() if v and v == top)
     return out
 
 

@@ -175,3 +175,52 @@ def go(to: str, **state: Any) -> None:
     st.session_state.update(state)
     st.session_state["_go"] = to
     st.rerun()
+
+
+# ── days ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+def year_start(d: date) -> date:
+    """The first day of the financial year."""
+    return date(d.year if d.month >= 4 else d.year - 1, 4, 1)
+
+
+def period(desk: Desk, at: Scope, key: str, left, right, start: str = "This financial year") -> tuple[date, date]:
+    """Choose the days, as MProfit does; ``left`` and ``right`` hold the two dates when they are the reader's own."""
+    now, first = today(), year_start(today())
+    choices = {"This financial year": (first, now), "Last financial year": (date(first.year - 1, 4, 1), first - timedelta(days=1)),
+               "All to date": (date(1950, 1, 1), now), "Own dates": None}
+    pick = st.selectbox("Period", list(choices), index=list(choices).index(start), key=f"{key}_period")
+    if choices[pick]:
+        since, until = choices[pick]
+        if pick == "All to date":
+            since = min((t.date for p in desk.members(at) for t in desk.txns(p)), default=now)
+        return since, until
+    since = left.date_input("From", value=first, min_value=date(1950, 1, 1), max_value=now, key=f"{key}_from", format="DD/MM/YYYY")
+    until = right.date_input("To", value=now, min_value=since, max_value=now, key=f"{key}_to", format="DD/MM/YYYY")
+    return since, until
+
+
+@st.cache_data(show_spinner=False, max_entries=40, ttl=86400)
+def exchange_day(d: date):
+    from core import market
+    return market.last_session(d)
+
+
+def quotes_on(desk: Desk, at: Scope, d: date) -> tuple[dict[str, tuple[float, float]], date | None]:
+    """The exchange's closing prices on a past day, as they were, so they agree with the quantities held then."""
+    with st.spinner("Reading that day's prices"):
+        on, f = exchange_day(d)
+    if on is None:
+        exchange_day.clear()
+        return {}, None
+    by_symbol = {s: (c, p) for s, c, p in zip(f["SYMBOL"], f["CLOSE"], f["PREV"])}
+    by_isin = {i: (c, p) for i, c, p in zip(f["ISIN"], f["CLOSE"], f["PREV"]) if i}
+    from core import listing
+    from views.portfolio import listed
+    assets = list(desk.assets().values())
+    meant = listing.match([a["name"] for a in assets if not a["symbol"]], listed())     # sold long ago, so never given a symbol
+    out = {}
+    for a in assets:
+        symbol, isin = (a["symbol"], a["isin"]) if a["symbol"] else meant.get(a["name"], ("", ""))
+        if got := by_isin.get(isin) or by_symbol.get(symbol):
+            out[a["symbol"] or f"name:{a['name']}"] = got
+    return out, on

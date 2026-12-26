@@ -13,7 +13,7 @@ from core.engine import ZERO
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
 from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail, render_top_bar
 from ui.ledger_table import ledger_table
-from views.common import (NONE, REFUSALS, attempt, count, go, money, percent, rate, rupees, scope_name, signed, today, tone, writable)
+from views.common import (NONE, REFUSALS, attempt, count, go, money, percent, period, rate, rupees, scope_name, signed, today, tone, writable, year_start)
 
 Quotes = dict[str, tuple[float, float]]
 
@@ -35,6 +35,8 @@ _CLASSES = {"EQ": "Stocks & ETFs"}
 
 
 def _figures(h: Holding, today_known: bool) -> tuple[dict, dict, dict, dict]:
+    if h.asset and not h.qty:
+        return {**dict.fromkeys(("cost", "price", "today", "gain", "value"), NONE), "qty": "sold out"}, {}, {}, {}
     before = h.value - h.today
     cells = {
         "qty": [count(h.qty), money(h.average)], "cost": money(h.cost),
@@ -85,8 +87,8 @@ def notices(desk: Desk, at: Scope, held: list[Holding]) -> list[dict]:
         every = list(Counter(m["asset"] for m in missing))
         names = ", ".join(escape(n) for n in every[:4]) + (f" and {len(every) - 4} more" if len(every) > 4 else "")
         out.append({"kind": "warning", "title": "Sales with no purchase", "body":
-                    f"{names}: sold with no purchase recorded, most often shares allotted in an IPO. Their gain is not counted until the "
-                    f"purchase is entered."})
+                    f"{names}: sold with no purchase recorded: bought before the record begins, or allotted in an IPO. Their gain is not "
+                    f"counted until the earlier trades are imported or the purchase is entered."})
     if blank := [h.name for h in held if h.source == "cost"]:
         more = f" and {len(blank) - 4} more" if len(blank) > 4 else ""
         out.append({"kind": "info", "title": "No market price", "body":
@@ -116,8 +118,9 @@ def render(desk: Desk, at: Scope, quotes: Quotes, live: bool, as_of: str, retry)
             dict(label="XIRR", value=percent(r["xirr"] * 100) if r["xirr"] is not None else NONE,
                  subtext="A year, all to date, after charges", color_class=_colour(Decimal(str(r["xirr"] or 0)))),
         ], key="kpi-ledger")
-        with panel("ledger-holdings", "Holdings", context=scope_name(desk, at).upper(), meta=f"{len(held)} held"):
-            chosen = table(desk, held, at)
+        gone = [h for h in _sold_out(desk, at, held)] if st.session_state.get("sold_out") else []
+        with panel("ledger-holdings", "Holdings", context=scope_name(desk, at).upper(), meta=f"{len(held)} held" + (f", {len(gone)} sold out" if gone else "")):
+            chosen = table(desk, held + gone, at)
         if chosen:
             _act(desk, at, *chosen)
     elif desk.register(at):
@@ -128,6 +131,13 @@ def render(desk: Desk, at: Scope, quotes: Quotes, live: bool, as_of: str, retry)
                            if writable(desk) else "Holdings appear here once whoever keeps this portfolio enters them.",
                            eyebrow=scope_name(desk, at))
     dialog(desk, at)
+
+
+def _sold_out(desk: Desk, at: Scope, held: list[Holding]) -> list[Holding]:
+    """Shares once held here and now gone, so that their transactions can still be opened."""
+    assets, now = desk.assets(), {h.asset for h in held}
+    ids = {t.asset for p in desk.members(at) for t in desk.txns(p)} - now
+    return sorted((Holding(a, assets[a]["name"], assets[a]["symbol"], assets[a]["cls"], ZERO, ZERO) for a in ids), key=lambda h: h.name.casefold())
 
 
 def _colour(v: Decimal) -> str:
@@ -162,6 +172,7 @@ def _toolbar(desk: Desk, at: Scope) -> None:
             go("transactions")
         if write and desk.unmatched(at) and st.button("Enter missing purchases"):
             _ask(kind="missing")
+        st.toggle("Show sold out", key="sold_out")
 
 
 def _ask(**what) -> None:
@@ -249,9 +260,15 @@ def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding]) -> None:
             dict(label="XIRR", value=percent(h.xirr * 100) if h.xirr is not None else NONE, subtext="A year, with dividends",
                  color_class=_colour(Decimal(str(h.xirr or 0)))),
         ], key="kpi-holding")
-    rows = desk.register(at, aid)
+    rows = every = desk.register(at, aid)
+    first, second, third, _ = st.columns([1.6, 1.2, 1.2, 1.6])
+    with first:
+        since, until = period(desk, at, f"hold_{aid}", second, third, "This financial year" if any(
+            r["date"] >= year_start(today()).isoformat() for r in rows) else "All to date")
+    rows = [r for r in every if since.isoformat() <= r["date"] <= until.isoformat()]
+    opened, closed = (sum((desk.book(p, d).held(aid)[0] for p in desk.members(at)), ZERO) for d in (since - timedelta(days=1), until))
     one = len({r["portfolio_id"] for r in rows}) == 1
-    with panel("ledger-txns", asset["name"], context=asset["symbol"] or "NO SYMBOL", meta=f"{len(rows)} transactions"):
+    with panel("ledger-txns", asset["name"], context=asset["symbol"] or "NO SYMBOL", meta=f"Opening {count(opened)} · {len(rows)} transactions · closing {count(closed)}"):
         chosen = register_table(desk, rows, f"txns_{aid}", named=False, placed=not one, balance=one)
     if chosen and chosen[0] in ("edit", "delete"):
         _ask(kind=chosen[0], txn=int(chosen[1]))
@@ -265,8 +282,14 @@ def render_transactions(desk: Desk, at: Scope) -> None:
     kinds = left.multiselect("Kind", [k for k in KINDS if any(r["kind"] == k for r in rows)], format_func=KINDS.get, placeholder="Every kind")
     first = min((date.fromisoformat(r["date"]) for r in rows), default=today())
     since = middle.date_input("From", value=max(first, today() - timedelta(days=365)), min_value=date(1950, 1, 1), max_value=today(),
-                              key=f"reg_from_{at}")
+                              key=f"reg_from_{at}", format="DD/MM/YYYY")
     until = right.date_input("To", value=today(), min_value=date(1950, 1, 1), max_value=today(), key=f"reg_to_{at}", format="DD/MM/YYYY")
+    if desk.is_admin or writable(desk):
+        with st.container(key="ledger-toolbar", horizontal=True, gap="small"):
+            if st.button("Delete many"):
+                _ask(kind="many")
+            if any(r["levies"] for r in rows) and st.button("Transfer charges"):
+                _ask(kind="charges")
     shown = [r for r in rows if since.isoformat() <= r["date"] <= until.isoformat() and (not kinds or r["kind"] in kinds)]
     with panel("ledger-register", "Transactions", context=f"{since:%d %b %Y} TO {until:%d %b %Y}".upper(), meta=f"{len(shown):,} of {len(rows):,}"):
         chosen = register_table(desk, shown[:1500], "register", named=True, placed=len(desk.members(at)) > 1, balance=False)
@@ -293,6 +316,10 @@ def dialog(desk: Desk, at: Scope) -> None:
         _missing_form(desk, at)
     elif kind == "price":
         _price_form(desk, what["asset"])
+    elif kind == "many":
+        _many_form(desk, at)
+    elif kind == "charges":
+        _charges_form(desk, at)
     elif kind == "share":
         _share_form(desk, what["asset"])
     elif kind == "edit":
@@ -345,11 +372,14 @@ def _note_form(desk: Desk, at: Scope, asset: int | None) -> None:
         st.session_state["note_rows"] = st.session_state.get("note_rows", 1) + 1
         st.rerun(scope="fragment")
     with st.expander("Charges and contract number"):
+        x, y = st.columns(2)
+        contract, settlement = x.text_input("Contract note number", key="note_no"), y.text_input("Settlement number", key="note_set")
         x, y, z = st.columns(3)
-        charges = x.text_input("Charges, all together", key="note_charges", help="Stamp duty, GST, exchange and other charges. They are shared "
-                               "among the lines by value: added to purchases, taken from sales.")
-        stt = y.text_input("STT", key="note_stt")
-        contract = z.text_input("Contract note number", key="note_no")
+        levies = {"stt": x.text_input("STT", key="note_stt"), "stamp": y.text_input("Stamp duty", key="note_stamp"),
+                  "gst": z.text_input("GST", key="note_gst"), "turnover": x.text_input("Transaction charges", key="note_turn"),
+                  "charges": y.text_input("Other charges", key="note_charges")}
+        spread = st.checkbox("Transfer the charges to the shares", value=True, key="note_spread", help="Shared among the lines by value: added to "
+                             "purchases, taken from sales. It can be undone later from All transactions.")
         count_stt = st.checkbox("Count STT in the cost too", key="note_stt_in", help="Tax law does not allow it as a cost, so it is left out "
                                 "unless you choose otherwise.")
     try:
@@ -377,7 +407,8 @@ def _note_form(desk: Desk, at: Scope, asset: int | None) -> None:
             if said:
                 st.session_state["_note_warn"] = " ".join(said)
                 st.rerun(scope="fragment")
-        done = attempt(lambda: desk.add_note(pid, day, lines, broker=broker, contract=contract, charges=charges, stt=stt, count_stt=count_stt),
+        done = attempt(lambda: desk.add_note(pid, day, lines, broker=broker, contract=contract, settlement=settlement,
+                                             count_stt=count_stt, spread=spread, **levies),
                        "Contract note saved", rerun=False)
         if done:
             _clear("note_", "_note_warn")
@@ -576,12 +607,35 @@ def _delete_form(desk: Desk, at: Scope, tid: int) -> None:
         attempt(lambda: desk.delete([tid]), "Transaction deleted")
 
 
-def summary_rows(held: list[Holding]) -> list[list]:
-    """The portfolio summary, in MProfit's columns; its last row is the total."""
-    out = [[h.name, h.qty, h.average, h.cost, h.price, h.today if h.prev is not None else None,
-            rate(h.today, h.value - h.today) if h.prev is not None else None, h.gain, rate(h.gain, h.cost), h.value] for h in held]
-    cost, value, day = (sum((getattr(h, k) for h in held), ZERO) for k in ("cost", "value", "today"))
-    return [*out, ["Net worth", None, None, cost, None, day, rate(day, value - day), value - cost, rate(value - cost, cost), value]]
+@st.dialog("Delete many transactions")
+def _many_form(desk: Desk, at: Scope) -> None:
+    pid = _place(desk, at, "many_pid")
+    a, b = st.columns(2)
+    since = a.date_input("From", value=year_start(today()), min_value=date(1950, 1, 1), max_value=today(), key="many_from", format="DD/MM/YYYY")
+    until = b.date_input("To", value=today(), min_value=date(1950, 1, 1), max_value=today(), key="many_to", format="DD/MM/YYYY")
+    if pid is None:
+        return
+    rows = [r for r in desk.register(("portfolio", pid)) if since.isoformat() <= r["date"] <= until.isoformat()]
+    kinds = st.multiselect("Kind", [k for k in KINDS if any(r["kind"] == k for r in rows)], format_func=KINDS.get, placeholder="Every kind", key="many_kind")
+    rows = [r for r in rows if not kinds or r["kind"] in kinds]
+    st.markdown(f"**{len(rows):,} transactions** from {since:%d %b %Y} to {until:%d %b %Y} would go.")
+    sure = st.checkbox("Delete them all", key="many_sure")
+    if st.button("Delete", type="primary", width="stretch", disabled=not (rows and sure)):
+        if attempt(lambda: desk.delete([r["id"] for r in rows]), "Transactions deleted", rerun=False):
+            _clear("many_")
+            st.rerun()
 
 
-__all__ = ["render", "render_transactions", "summary_rows", "listed", "symbol_box", "isin_of", "REFUSALS"]
+@st.dialog("Transfer charges")
+def _charges_form(desk: Desk, at: Scope) -> None:
+    st.caption("The charges on contract notes, counted in what each share cost or brought. Taking them out again restores the amounts as they were.")
+    pid = _place(desk, at, "lev_pid")
+    a, b = st.columns(2)
+    since = a.date_input("From", value=year_start(today()), min_value=date(1950, 1, 1), max_value=today(), key="lev_from", format="DD/MM/YYYY")
+    until = b.date_input("To", value=today(), min_value=date(1950, 1, 1), max_value=today(), key="lev_to", format="DD/MM/YYYY")
+    on = st.segmented_control("Charges", ["Count them in cost", "Take them out"], default="Count them in cost", key="lev_on") != "Take them out"
+    if st.button("Save", type="primary", width="stretch", disabled=pid is None):
+        attempt(lambda: f"{desk.spread_charges(pid, since, until, on)}", "Charges transferred" if on else "Charges taken out")
+
+
+__all__ = ["render", "render_transactions", "listed", "symbol_box", "isin_of", "REFUSALS"]

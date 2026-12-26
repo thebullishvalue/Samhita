@@ -164,11 +164,35 @@ family and portfolio, or type new names, read the preview, and import. Do the sa
 - Importing a file again adds only what is new. **Undo** takes a whole import back out.
 - *Sales with no purchase* are most often shares allotted in an IPO. **Enter missing purchases** adds them.
 
+### Bringing in a broker's trades
+
+**Import** takes a broker's trade file, Excel or CSV. Zerodha's tradebook and Trade History Cash are known. Any other
+file asks once which column is which.
+
+- A share's trades on one day become one purchase and one sale at their average price. A file that repeats some of
+  them adds only the rest.
+- *Shares in this file* shows what each name was taken for. Correct one there if it is wrong. A name that is not
+  certain is asked for, and its trades wait until it is chosen.
+- The client's code is remembered with its portfolio, so the next file goes to the same place.
+- Trades already here from MProfit's export or typed by hand are left out, unless you tick them.
+- **Bring in the earliest year first.** A sale of shares bought before the file begins has no purchase behind it.
+
+### Checking against the broker
+
+**Tools → Reconcile** takes a holding statement: any sheet with an ISIN, symbol or name and a quantity. Choose the
+portfolio and the statement's date. Pledged shares are counted as held.
+
+### Reports
+
+Choose the report, then its period or date. Excel, PDF and CSV are made from what is on the screen. For a past date
+the prices are the NSE's closing prices of that day; a share it has no price for stands at cost, and the page says so.
+
 ### How it counts
 
 - Sales are matched to the oldest purchase first, after purchases of the same day.
 - Cost includes brokerage and charges. A bonus share costs nothing, and a split changes no cost.
 - XIRR uses the dates and amounts of every purchase, sale and dividend, and today's value.
+- STT is kept but not counted in cost, as tax law has it, unless you tick it.
 - A share without a symbol or a price of its own stands at cost, and the screen says so.
 
 ### People

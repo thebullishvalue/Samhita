@@ -6,7 +6,7 @@
 
 Portfolio Tracker · Live Prices · Performance · Risk
 
-[![Version](https://img.shields.io/badge/version-3.0.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-3.1.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -20,7 +20,8 @@ store set up, it keeps every transaction of every family member and works the re
 
 - **Portfolio**: holdings, cost, today's change, gains, dividends and XIRR, for a family, a group or one portfolio.
 - **Transactions**: every entry, to search, correct or remove; contract notes, bonuses, splits, demergers and more.
-- **Import**: MProfit's transaction export, or a list of holdings. Shown before it is saved; any import can be undone.
+- **Import**: MProfit's transaction export, brokers' trade files, or a list of holdings. Shown before it is saved; any import can be undone.
+- **Reconcile**: a broker's holding statement set beside the record, share by share.
 - **Reports**: the portfolio summary, as Excel or PDF, under your own heading.
 - **Tools**: families, portfolios, groups, users and what each may see, the audit trail and earlier versions.
 

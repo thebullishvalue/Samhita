@@ -9,16 +9,16 @@ import streamlit as st
 
 from core.ledger import Desk
 from ui.components import panel, render_empty_state, render_table_panel, render_top_bar
-from views import gate
+from views import gate, reconcile
 from views.common import attempt, today, when
 from views.portfolio import _md
 
 
 def render(desk: Desk) -> None:
     render_top_bar(eyebrow="Page", target="TOOLS", status_label=desk.role.upper(), meta_items=[("Signed in as", desk.email)])
-    views = ["Portfolios"] + (["Users", "Reports' heading", "History"] if desk.is_admin else []) + ["My account"]
+    views = ["Portfolios", "Reconcile"] + (["Users", "Reports' heading", "History"] if desk.is_admin else []) + ["My account"]
     view = st.segmented_control("Tool", views, default=views[0], key="tool", label_visibility="collapsed") or views[0]
-    {"Portfolios": _portfolios, "Users": _users, "Reports' heading": _firm, "History": _history, "My account": _account}[view](desk)
+    {"Portfolios": _portfolios, "Reconcile": reconcile.render, "Users": _users, "Reports' heading": _firm, "History": _history, "My account": _account}[view](desk)
 
 
 # ── families and portfolios ──────────────────────────────────────────────────────────────────────────────────────────

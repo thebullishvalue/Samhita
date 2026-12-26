@@ -4,8 +4,19 @@ from __future__ import annotations
 
 from datetime import date
 
-from core.importers import mprofit, sheet
+from core.importers import broker, mprofit, sheet
 from core.ledger import Aside, EntryError, Row
+
+
+def trades(name: str, data: bytes) -> list[broker.Sheet]:
+    """The file's sheets when it is a broker's list of trades, else nothing."""
+    if mprofit.is_mine(data):
+        return []
+    try:
+        sheets = broker.open_sheet(name, data)
+    except EntryError:
+        return []
+    return [s for s in sheets if s.kind or {"side", "trade"} & set(broker.guess(s.head))]
 
 
 def read(name: str, data: bytes, on: date | None = None) -> tuple[str, list[Row], list[Aside]]:

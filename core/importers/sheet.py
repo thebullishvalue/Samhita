@@ -28,8 +28,8 @@ def read(name: str, data: bytes, on: date | None) -> tuple[list[Row], list[Aside
     for top in range(min(20, len(raw))):
         cols = {}
         if any("type" in str(c).lower() for c in raw.iloc[top]):        # a list of trades read as holdings would invent shares
-            raise EntryError("This looks like a list of transactions, not of holdings. Samhita reads MProfit's transaction "
-                             "export; brokers' own files come in a later release.")
+            raise EntryError("This looks like a list of transactions, not of holdings. Bring it in as a file of "
+                             "trades.")
         for i, c in enumerate(raw.iloc[top]):
             key = _COLUMNS.get(str(c).strip().lower())
             if key and key not in cols:

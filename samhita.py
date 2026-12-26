@@ -174,7 +174,7 @@ def _fmt_symlist(symbols: list[str], cap: int = 12) -> str:
 # Symbols that ALREADY contain a '.' are exchange-qualified and used exactly as-is
 # (e.g. NSDL.BO -> NSDL.BO, QUEST.BO -> QUEST.BO).
 def _to_yf_ticker(symbol: str) -> str:
-    return symbol if '.' in symbol else f"{symbol}.NS"
+    return symbol if '.' in symbol or symbol[:1] == '^' else f"{symbol}.NS"
 
 
 # ---------------------------------------------------------------------------
@@ -1228,6 +1228,22 @@ def _save_view(page: str, home: str = "dashboard") -> None:
 
 
 @st.fragment(run_every=60)
+@st.cache_data(show_spinner=False, max_entries=4, ttl=900)
+def _index_quotes(epoch: str) -> dict[str, tuple[float, float]]:
+    names = ["^BSESN", "^NSEI"]
+    got = _tier1_yahoo_quote(names)
+    got |= _tier2_yahoo_history([n for n in names if n not in got])
+    return {name: (got[k].last, got[k].prev_close) for name, k in (("Sensex", "^BSESN"), ("Nifty 50", "^NSEI")) if k in got}
+
+
+def _indices(epoch: str) -> dict[str, tuple[float, float]]:
+    """Sensex and Nifty for the ledger's rail; nothing when Yahoo does not answer, and asked again next time."""
+    got = _index_quotes(epoch)
+    if not got:
+        _index_quotes.clear()
+    return got
+
+
 def _keep_current(epoch: str, symbols: tuple[str, ...], with_history: bool) -> None:
     """In market hours, renew the page's data and then redraw it.
 
@@ -1465,6 +1481,7 @@ def main() -> None:
         if desk is None:
             render_nav_brand()
         elif scope and page_name not in ("import", "tools"):
+            rail.indices(_indices(_epoch()))
             rail.render(desk)
 
         st.markdown('<div class="sidebar-title">Session</div>', unsafe_allow_html=True)

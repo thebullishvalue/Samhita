@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v3.1.0] - 2026-12-26
+Trades come in from the brokers' own files, and what the record holds can be checked against what the broker says.
+### Added
+- **Brokers' trade files.** Zerodha's tradebook and Trade History Cash are known. For any other, match its columns
+  once; the next file like it comes in by itself. A day's trades in a share become one line, as in MProfit, and each
+  trade's number is kept, so a longer file adds only the rest.
+- **Shares known by their prices.** Where a broker shortens names and gives no ISIN, the share is found by what it
+  traded at on those days. What is not certain is asked, once, and remembered.
+- **Overlap between files.** A trade that is already here from another file or by hand is left out; one that differs
+  in quantity is shown.
+- **Tools → Reconcile**: a holding statement beside the record, share by share, with an Excel copy.
+- **Seven more reports**: transaction-wise returns, holding period, transactions, stock register, closing balance,
+  contract notes and their charges. All eight also as CSV.
+- **Portfolio summary as on any date**, at the exchange's closing prices of that day.
+- **Contract notes** take the settlement number and each charge by itself. Charges can be moved into the shares' cost
+  or out of it, then or later.
+- **Delete many** transactions of a portfolio by period and kind.
+- A holding's transactions for a chosen period, with the opening and closing quantity; **Show sold out**; Sensex and
+  Nifty in the rail.
+### Fixed
+- STT that was not counted in the cost was not kept either. It now is.
+- After a share was renamed, importing the file it came from could make it a second share.
+
+---
+
 ## [v3.0.0] - 2026-12-26
 Samhita keeps the record itself: transactions in, everything else worked out from them. For stocks and ETFs.
 It is switched on by a private store ([how](docs/GUIDE.md#the-ledger)); without one the app runs as before.

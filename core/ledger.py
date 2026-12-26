@@ -12,7 +12,7 @@ import secrets
 import sqlite3
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -35,6 +35,7 @@ _NEEDS_QTY = {"BUY", "SELL", "IPO", "RIGHTS", "OPENING", "BONUS", "REINVEST", "B
 _NEEDS_AMOUNT = {"DIVIDEND", "INSTALMENT", "CAPITAL_RETURN"}
 #: Changing one side of these alone would lose or invent shares, so they are deleted whole and entered again.
 _PAIRED = {"DEMERGER", "DEMERGER_IN", "MERGER", "MERGER_IN", "TRANSFER_IN", "TRANSFER_OUT"}
+_RENAMED = "renamed here"              # the source of a share's own earlier names, among the aliases
 Scope = tuple[str, int]
 
 
@@ -91,6 +92,11 @@ class Row:
     isin: str = ""
     acquired: date | None = None
     link: str = ""
+    brokerage: Decimal = ZERO
+    exchange: str = ""
+    trade: str = ""                     # a fill from a broker's file: what tells it from every other
+    marks: list[str] = field(default_factory=list)                  # the fills joined in this line
+    called: str = ""                    # what the file says, when the share has since been renamed here
 
 
 @dataclass
@@ -106,7 +112,8 @@ class Plan:
     """What an import would do, before it does it."""
     fresh: list[tuple[Row, str]] = field(default_factory=list)
     already: int = 0
-    alike: list[tuple[Row, str]] = field(default_factory=list)      # the same as one typed by hand
+    alike: list[tuple[Row, str]] = field(default_factory=list)      # the same as one typed by hand, or from another kind of file
+    differs: list[tuple[Row, str, Decimal]] = field(default_factory=list)      # that share and day is here, in another quantity
     odd: list[Row] = field(default_factory=list)
     new_assets: list[str] = field(default_factory=list)
     shorts: list[tuple[date, str, Decimal, Decimal]] = field(default_factory=list)
@@ -406,8 +413,10 @@ class Desk:
     @staticmethod
     def _asset(con, name: str, symbol: str = "", isin: str = "", import_id: int | None = None) -> int:
         name = _clean(name, "share")
-        row = con.execute("SELECT id FROM asset WHERE name=?", (name,)).fetchone()
+        row = con.execute("SELECT id, symbol FROM asset WHERE name=?", (name,)).fetchone()
         if row:
+            if symbol and not row["symbol"]:
+                con.execute("UPDATE asset SET symbol=?, isin=? WHERE id=?", (symbol.strip().upper(), isin.strip().upper(), row["id"]))
             return row["id"]
         return con.execute("INSERT INTO asset (name,symbol,isin,import_id) VALUES (?,?,?,?)",
                            (name, symbol.strip().upper(), isin.strip().upper(), import_id)).lastrowid
@@ -439,6 +448,9 @@ class Desk:
             self._need_asset(con, aid)
             old = con.execute("SELECT * FROM asset WHERE id=?", (aid,)).fetchone()
             con.execute("UPDATE asset SET name=? WHERE id=?", (name, aid))
+            if old["name"] != name:     # so that a file which still uses the old name finds it
+                con.execute("DELETE FROM alias WHERE source=? AND name=?", (_RENAMED, name))
+                con.execute("INSERT INTO alias VALUES (?,?,?) ON CONFLICT DO UPDATE SET asset_id=excluded.asset_id", (_RENAMED, old["name"], aid))
             self._log(con, "Share renamed", name, before=old)
         self._save("share renamed", change)
 
@@ -511,20 +523,22 @@ class Desk:
     def _insert(self, con, pid: int, aid: int, day: date, kind: str, *, qty=ZERO, price=ZERO, brokerage=ZERO, charges=ZERO,
                 amount=ZERO, acquired: date | None = None, link: int | None = None, ratio: Decimal | None = None,
                 broker: int | None = None, contract: str = "", note: str = "", pair: int | None = None, fp: str | None = None,
-                import_id: int | None = None) -> int:
+                import_id: int | None = None, exchange: str = "", settlement: str = "", levies: dict | None = None) -> int:
         return con.execute(
             """INSERT INTO txn (portfolio_id,asset_id,date,kind,qty,price,brokerage,charges,amount,acquired,link,ratio,broker_id,
-               contract,note,pair,fp,import_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               contract,note,pair,fp,import_id,exchange,settlement,levies) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (pid, aid, day.isoformat(), kind, text(qty), text(price), text(brokerage), text(charges), text(amount),
              acquired.isoformat() if acquired else None, link, text(ratio) if ratio is not None else None, broker, contract,
-             note, pair, fp, import_id)).lastrowid
+             note, pair, fp, import_id, exchange, settlement, json.dumps(levies) if levies else None)).lastrowid
 
-    def add_note(self, pid: int, day: date, lines: list[dict], *, broker: str | None = None, contract: str = "",
-                 charges: Any = 0, stt: Any = 0, count_stt: bool = False) -> int:
+    def add_note(self, pid: int, day: date, lines: list[dict], *, broker: str | None = None, contract: str = "", settlement: str = "",
+                 charges: Any = 0, stt: Any = 0, count_stt: bool = False, stamp: Any = 0, gst: Any = 0, turnover: Any = 0,
+                 spread: bool = True) -> int:
         """A contract note: a day's purchases and sales, with its charges shared among them by value.
 
         Each line: ``side`` BUY or SELL, ``asset`` (a name), ``qty``, ``price``, ``brokerage``. Charges raise what a
         purchase cost and lower what a sale brought. STT is not allowed as a cost by tax law, so it joins them only when asked.
+        Each charge is kept beside its line whatever is chosen; with ``spread`` off they change no cost until asked (``spread_charges``).
         """
         rows = []
         for x in lines:
@@ -540,22 +554,48 @@ class Desk:
                          "gross": qty * price})
         if not rows:
             raise EntryError("Enter at least one purchase or sale.")
-        total = dec(charges) + (dec(stt) if count_stt else ZERO)
-        if total < 0:
+        given = {"stt": dec(stt), "stamp": dec(stamp), "gst": dec(gst), "turnover": dec(turnover), "other": dec(charges)}
+        if min(given.values()) < 0:
             raise EntryError("Charges are entered without a minus sign.")
-        parts = engine.share_out(total, [r["gross"] for r in rows])
+        split = {k: engine.share_out(v, [r["gross"] for r in rows]) for k, v in given.items() if v}
+        levies = [{k: text(v[i]) for k, v in split.items()} | ({"stt_in": 1} if count_stt else {}) if split else None for i in range(len(rows))]
+        parts = [self._levied(x) if spread else ZERO for x in levies]
 
         def change(con):
             self._need(con, pid, "write")
             bid = self._named(con, "broker", broker)
-            for r, part in zip(rows, parts):
+            for r, part, levy in zip(rows, parts, levies):
                 cost = r["brokerage"] + part
                 amount = r["gross"] + cost if r["side"] == "BUY" else max(ZERO, r["gross"] - cost)
                 self._insert(con, pid, self._asset(con, r["asset"]), day, r["side"], qty=r["qty"], price=r["price"],
-                             brokerage=r["brokerage"], charges=part, amount=amount, broker=bid, contract=contract.strip())
+                             brokerage=r["brokerage"], charges=part, amount=amount, broker=bid, contract=contract.strip(),
+                             settlement=settlement.strip(), levies=levy)
             self._log(con, "Contract note added", f"{day:%d %b %Y}, {len(rows)} lines", pid)
             return len(rows)
         return self._save(f"{len(rows)} transactions added", change)
+
+    @staticmethod
+    def _levied(levies: dict | None) -> Decimal:
+        """The part of a line's charges that counts in its cost."""
+        return sum((Decimal(v) for k, v in (levies or {}).items() if k != "stt_in" and (k != "stt" or levies.get("stt_in"))), ZERO)
+
+    def spread_charges(self, pid: int, since: date, until: date, on: bool) -> int:
+        """Count the charges of contract notes in what each line cost or brought, or take them out again. Returns the lines changed."""
+        def change(con):
+            self._need(con, pid, "write")
+            n = 0
+            for r in con.execute("SELECT * FROM txn WHERE portfolio_id=? AND levies IS NOT NULL AND date BETWEEN ? AND ?",
+                                 (pid, since.isoformat(), until.isoformat())).fetchall():
+                part = self._levied(json.loads(r["levies"])) if on else ZERO
+                more = part - Decimal(r["charges"])
+                if not more:
+                    continue
+                amount = Decimal(r["amount"]) + (more if r["kind"] == "BUY" else -more)
+                con.execute("UPDATE txn SET charges=?, amount=? WHERE id=?", (text(part), text(max(ZERO, amount)), r["id"]))
+                n += 1
+            self._log(con, "Charges counted in cost" if on else "Charges taken out of cost", f"{n} lines", pid)
+            return n
+        return self._save("charges", change)
 
     def add(self, pid: int, kind: str, asset: str, day: date, *, qty: Any = 0, amount: Any = 0, price: Any = None,
             ratio: Any = None, note: str = "", other: str = "", other_qty: Any = 0, kept: Any = None, to: int | None = None) -> None:
@@ -655,30 +695,84 @@ class Desk:
 
     # ── import ───────────────────────────────────────────────────────────────────────────────────────────────────
     @staticmethod
+    def _renamed(con, rows: list[Row]) -> list[Row]:
+        """The rows under the names their shares have here now."""
+        now = {r["said"].casefold(): r["name"] for r in con.execute("""SELECT l.name said, a.name FROM alias l JOIN asset a ON a.id=l.asset_id
+                                                                       WHERE source=?""", (_RENAMED,))}
+        for r in con.execute("SELECT name FROM asset"):
+            now.pop(r["name"].casefold(), None)
+        if not now:
+            return rows
+        name = lambda n: now.get(n.casefold(), n)                                                                    # noqa: E731
+        return [replace(r, asset=name(r.asset), link=name(r.link), called=r.asset) if {r.asset.casefold(), r.link.casefold()} & set(now) else r
+                for r in rows]
+
+    @staticmethod
     def _print(rows: list[Row]) -> list[str]:
         """A name for each row that is the same every time the file is read. Two equal trades in a day are two."""
         seen: Counter = Counter()
         out = []
         for r in rows:
-            key = "|".join([r.date.isoformat(), r.kind, r.asset.casefold(), text(r.qty), text(r.price), text(r.amount)])
+            key = "|".join([r.date.isoformat(), r.kind, (r.called or r.asset).casefold(), text(r.qty), text(r.price), text(r.amount)])
             seen[key] += 1
             out.append(hashlib.sha256(f"{key}|{seen[key]}".encode()).hexdigest()[:24])
         return out
 
+    @staticmethod
+    def _join(fills: list[tuple[Row, str]]) -> list[Row]:
+        """A day's fills of one share, bought or sold, as one line at their average price; MProfit keeps them so."""
+        days: dict[tuple, list[tuple[Row, str]]] = defaultdict(list)
+        for r, mark in fills:
+            days[r.date, r.kind, r.asset.casefold()].append((r, mark))
+        out = []
+        for got in days.values():
+            rows = [r for r, _ in got]
+            qty = sum((r.qty for r in rows), ZERO)
+            price = sum((r.qty * r.price for r in rows), ZERO) / qty
+            first, places = rows[0], {r.exchange for r in rows}
+            out.append(Row(first.line, first.date, first.kind, first.asset, qty, price.quantize(Decimal("0.000001")).normalize() + 0,
+                           sum((r.amount for r in rows), ZERO), "; ".join(dict.fromkeys(r.note for r in rows if r.note)), first.symbol, first.isin,
+                           brokerage=sum((r.brokerage for r in rows), ZERO), exchange=places.pop() if len(places) == 1 else "",
+                           marks=[m for _, m in got]))
+        return out
+
+    def _fresh_fills(self, con, pid: int | None, rows: list[Row], plan: Plan) -> list[Row]:
+        have = {r["mark"] for r in con.execute("SELECT mark FROM trade WHERE portfolio_id=?", (pid,))}
+        seen: Counter = Counter()
+        left = []
+        for r in rows:                  # one trade number can come twice, its quantity split between two rates of brokerage
+            key = f"{r.trade or f'{r.date}|{r.kind}|{r.asset.casefold()}|{text(r.price)}'}|{text(r.qty)}"
+            seen[key] += 1
+            mark = hashlib.sha256(f"{key}|{seen[key]}".encode()).hexdigest()[:24]
+            if mark in have:
+                plan.already += 1
+            else:
+                left.append((r, mark))
+        return self._join(left)
+
     def _plan(self, con, pid: int | None, rows: list[Row]) -> Plan:
         plan = Plan()
+        fills = any(r.trade for r in rows)
+        if fills:
+            rows = self._fresh_fills(con, pid, rows, plan)
         have = {r["fp"] for r in con.execute("SELECT fp FROM txn WHERE portfolio_id=? AND fp IS NOT NULL", (pid,))}
-        typed = Counter((r["date"], r["kind"], r["name"].casefold(), Decimal(r["qty"])) for r in con.execute(
-            "SELECT t.*, a.name FROM txn t JOIN asset a ON a.id=t.asset_id WHERE portfolio_id=? AND fp IS NULL", (pid,)))
-        for r, fp in zip(rows, self._print(rows)):
+        # What is here by another way: typed by hand, or from another file.
+        other = con.execute(f"""SELECT t.*, a.name FROM txn t JOIN asset a ON a.id=t.asset_id WHERE portfolio_id=? AND
+                                {'NOT EXISTS (SELECT 1 FROM trade WHERE txn_id=t.id)' if fills else '1'}""", (pid,)).fetchall()
+        prints = [None] * len(rows) if fills else self._print(rows)
+        mine = set(prints) - {None}
+        other = [r for r in other if r["fp"] not in mine]
+        typed = Counter((r["date"], r["kind"], r["name"].casefold(), Decimal(r["qty"])) for r in other)
+        for r, fp in zip(rows, prints):
             key = (r.date.isoformat(), r.kind, r.asset.casefold(), r.qty)
-            if fp in have:
+            if fp and fp in have:
                 plan.already += 1
             elif typed[key] > 0:
                 typed[key] -= 1
                 plan.alike.append((r, fp))
             else:
                 plan.fresh.append((r, fp))
+        self._weigh(plan, typed)
         plan.odd = [r for r, _ in plan.fresh if r.kind in ("BUY", "SELL") and r.price
                     and abs(r.amount - r.qty * r.price) > r.qty * r.price * Decimal("0.05")]
         known = {r["name"].casefold(): r["id"] for r in con.execute("SELECT id, name FROM asset")}
@@ -692,34 +786,118 @@ class Desk:
         plan.shorts = [(s.sold, names[s.asset], s.qty, s.proceeds) for s in engine.run(start + extra).shorts if s.asset in names]
         return plan
 
+    @staticmethod
+    def _weigh(plan: Plan, typed: Counter) -> None:
+        """A share's purchases on a day may stand in the record in other pieces, or in part. Then the totals decide."""
+        there: Counter = Counter()
+        for (day, kind, name, qty), n in typed.items():
+            if n > 0 and kind in ("BUY", "SELL"):
+                there[day, kind, name] += qty * n
+        groups: dict[tuple, list] = defaultdict(list)
+        for x in plan.fresh:
+            groups[x[0].date.isoformat(), x[0].kind, x[0].asset.casefold()].append(x)
+        out = []
+        for key, got in groups.items():
+            here = there.get(key, ZERO)
+            if not here:
+                out += got
+            elif sum((r.qty for r, _ in got), ZERO) == here:
+                plan.alike += got
+            else:
+                plan.differs += [(r, fp, here) for r, fp in got]
+        order = {id(x): i for i, x in enumerate(plan.fresh)}
+        plan.fresh = sorted(out, key=lambda x: order[id(x)])
+
+    # ── what brokers' files call things ──────────────────────────────────────────────────────────────────────────
+    def account(self, source: str, code: str) -> int | None:
+        """The portfolio a client's file went to before."""
+        row = self.record.con.execute("SELECT portfolio_id FROM account WHERE source=? AND code=?", (source, code)).fetchone()
+        return row["portfolio_id"] if row and self.can(row["portfolio_id"], "import") else None
+
+    def templates(self) -> dict[str, tuple[str, dict[str, int]]]:
+        """A file's heading → its name, and which column is which."""
+        return {r["sign"]: (r["name"], json.loads(r["columns"])) for r in self.record.con.execute("SELECT * FROM template")}
+
+    def save_template(self, sign: str, name: str, columns: dict[str, int]) -> None:
+        name = _clean(name, "file")
+
+        def change(con):
+            if not any("import" in r for r in self._rights(con).values()) and not self.is_admin:
+                raise AccessError("You do not have the right to do that.")
+            con.execute("INSERT INTO template VALUES (?,?,?) ON CONFLICT DO UPDATE SET name=excluded.name, columns=excluded.columns",
+                        (sign, name, json.dumps(columns)))
+            self._log(con, "File's columns matched", name)
+        self._save("columns matched", change)
+
+    def know(self, source: str, rows: list[Row], listed) -> dict[str, tuple[str, str, str]]:
+        """What the names in a broker's file mean: name → (the share's name in the record, symbol, ISIN). Only what is certain.
+
+        By what it was taken for before; by ISIN; by symbol; then, for a share new to the record, by the exchange's list."""
+        from core import listing
+        assets = self.assets()
+        said = {r["name"].casefold(): r["asset_id"] for r in self.record.con.execute("SELECT * FROM alias WHERE source=?", (source,))}
+        by_isin = {a["isin"]: a for a in assets.values() if a["isin"]}
+        by_symbol = {a["symbol"]: a for a in assets.values() if a["symbol"]}
+        by_name = {a["name"].casefold(): a for a in assets.values()}
+        blank = [a["name"] for a in assets.values() if not a["symbol"]]
+        meant = {symbol: by_name[n.casefold()] for n, (symbol, _) in listing.match(blank, listed).items()} if blank and len(listed) else {}
+        symbol_of = dict(zip(listed["ISIN"], listed["SYMBOL"])) if len(listed) else {}
+        out = {}
+        for r in rows:
+            if r.asset in out:
+                continue
+            symbol = symbol_of.get(r.isin) or r.symbol
+            a = (assets.get(said.get(r.asset.casefold(), -1)) or by_isin.get(r.isin) or by_symbol.get(symbol) or by_symbol.get(r.symbol)
+                 or by_name.get(r.asset.casefold()) or meant.get(symbol))
+            if a:
+                out[r.asset] = (a["name"], a["symbol"] or symbol, a["isin"] or r.isin)
+            elif symbol:
+                name = listing.title(symbol, listed) if len(listed) else symbol
+                if name.casefold() in by_name:      # another share by that name: never joined on the name alone
+                    name = f"{name} ({symbol})"
+                out[r.asset] = (name, symbol if len(listed) and symbol in set(listed["SYMBOL"]) or not r.exchange.startswith("BSE")
+                                else f"{symbol}.BO", r.isin)
+        return out
+
     def plan(self, pid: int | None, rows: list[Row]) -> Plan:
         if pid is not None and not self.can(pid, "import"):
             raise AccessError("You do not have the right to import here.")
-        return self._plan(self.record.con, pid, rows)
+        return self._plan(self.record.con, pid, self._renamed(self.record.con, rows))
 
-    def import_rows(self, pid: int, rows: list[Row], file: str, kind: str, aside: int = 0, also_alike: bool = False) -> int:
-        """Add what the record does not have yet. Returns the import's number."""
+    def import_rows(self, pid: int, given: list[Row], file: str, kind: str, aside: int = 0, also_alike: bool = False,
+                    also_differs: bool = False, broker: str = "", account: str = "", names: dict[str, str] | None = None) -> int:
+        """Add what the record does not have yet. Returns the import's number. ``account``: the client's code in the file, and
+        ``names``: what the file calls a share → what the record does. Both are remembered for the next file of this kind."""
         def change(con):
             self._need(con, pid, "import")
+            rows = self._renamed(con, given)
             plan = self._plan(con, pid, rows)
-            todo = plan.fresh + (plan.alike if also_alike else [])
+            todo = plan.fresh + (plan.alike if also_alike else []) + ([(r, fp) for r, fp, _ in plan.differs] if also_differs else [])
             if not todo:
                 raise EntryError("Everything in this file is already here.")
             iid = con.execute("INSERT INTO import (portfolio_id,file,kind,rows,added,aside,at,user_id) VALUES (?,?,?,?,?,?,?,?)",
                               (pid, file[:200], kind, len(rows), len(todo), aside, _stamp(), self.user_id)).lastrowid
             order = {id(r): i for i, r in enumerate(rows)}
+            bid = self._named(con, "broker", broker)
             firsts: dict[tuple, int] = {}
-            for r, fp in sorted(todo, key=lambda x: (x[0].date, order[id(x[0])])):
+            for r, fp in sorted(todo, key=lambda x: (x[0].date, order.get(id(x[0]), x[0].line))):
                 aid = self._asset(con, r.asset, r.symbol, r.isin, iid)
                 link = self._asset(con, r.link, import_id=iid) if r.link else None
                 tid = self._insert(con, pid, aid, r.date, r.kind, qty=r.qty, price=r.price, amount=r.amount, acquired=r.acquired,
-                                   link=link, note=r.note, fp=fp, import_id=iid)
+                                   link=link, note=r.note, fp=fp, import_id=iid, brokerage=r.brokerage, exchange=r.exchange, broker=bid)
+                con.executemany("INSERT INTO trade VALUES (?,?,?)", [(pid, m, tid) for m in r.marks])
                 if link is not None:
                     key = (r.date, *sorted((aid, link)))
                     con.execute("UPDATE txn SET pair=? WHERE id=?", (firsts.setdefault(key, tid), tid))
+            if account:
+                con.execute("INSERT INTO account VALUES (?,?,?) ON CONFLICT DO UPDATE SET portfolio_id=excluded.portfolio_id", (kind, account, pid))
+            for said, meant in (names or {}).items():
+                got = con.execute("SELECT id FROM asset WHERE name=?", (meant,)).fetchone()
+                if got:
+                    con.execute("INSERT INTO alias VALUES (?,?,?) ON CONFLICT DO UPDATE SET asset_id=excluded.asset_id", (kind, said, got["id"]))
             self._log(con, "Import", f"{file[:200]}: {len(todo)} of {len(rows)} added", pid)
             return iid
-        return self._save(f"import: {len(rows)} rows read", change)
+        return self._save(f"import: {len(given)} rows read", change)
 
     def imports(self) -> list[dict]:
         names = {p["id"]: p["name"] for p in self.portfolios()}
@@ -749,7 +927,8 @@ class Desk:
     def holdings(self, scope: Scope, quotes: dict[str, tuple[float, float]], upto: date | None = None) -> list[Holding]:
         """What the chosen portfolios hold, each share once, valued at the market, else by hand, else at cost.
 
-        ``quotes``: symbol → (last price, previous close); a previous close that is not a number means no change is known."""
+        ``quotes``: symbol, or "name:" and the name of a share that has none → (last price, previous close); a previous close
+        that is not a number means no change is known."""
         assets = self.assets()
         by_hand: dict[int, Decimal] = {}
         for r in self.record.con.execute("SELECT * FROM price WHERE date<=? ORDER BY date", ((upto or date.max).isoformat(),)):
@@ -761,7 +940,7 @@ class Desk:
             for aid, (qty, cost) in book.holdings().items():
                 a = assets[aid]
                 h = Holding(aid, a["name"], a["symbol"], a["cls"], qty, cost, portfolio=pid)
-                last, prev = quotes.get(a["symbol"], (None, None)) if a["symbol"] else (None, None)
+                last, prev = quotes.get(a["symbol"] or f"name:{a['name']}", (None, None))
                 if last is not None and last == last:
                     h.price, h.source = Decimal(str(last)), "market"
                     h.prev = Decimal(str(prev)) if prev is not None and prev == prev else None

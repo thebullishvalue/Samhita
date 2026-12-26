@@ -299,7 +299,7 @@ Import                                                    Import log   [search t
 | **MProfit's own transaction export**, several files at once, one for each portfolio | **3.0** |
 | Opening balances, date-wise, by Excel: for stocks and ETFs | 3.0 |
 | Zerodha tradebook · Trade History Cash, the two files supplied | 3.1 |
-| Samhita transactions, by Excel, for every asset class | 3.1 |
+| Samhita transactions, by Excel: stocks and ETFs by matching columns; other classes with their release | 3.1 |
 | Any other broker, by matching its columns once and keeping it as a template | 3.1 |
 | Holding statements, for reconciling | 3.1 |
 | Mutual fund statement from CAMS or KFintech | 3.4 |
@@ -681,7 +681,7 @@ each portfolio is imported.
 | Release | Delivers | Finished when |
 |---|---|---|
 | **3.0 The working screen** | `samhita-data`; sign-in, **users and access**; families, entities, portfolios, groups; the table, asset menu, transactions; contract note form; **stocks, ETFs, traded bonds, NCDs**; prices by hand; **MProfit's export**; opening balances; the workbook brought in; portfolio summary; audit | Value equals today's Samhita to the paisa. Two users save at once and nothing is lost. A user sees only what was ticked |
-| **3.1 Import and reconcile** | Broker templates and both broker files; reconcile; transaction reports | Files import; again, nothing changes. Quantities equal the broker's |
+| **3.1 Import and reconcile** | Broker templates and both broker files; reconcile; transaction reports | Files import; again, nothing changes. Quantities equal the broker's. **Built** |
 | **3.2 Corporate actions, income and tax** | Auto and manual actions; interest and dividends; capital gains reports; ClearTax and Winman; due dates; lock | MProfit's examples pass. One year agrees with MProfit's own report, line by line |
 | **3.3 Analytics and performance** | Dashboard's three views; XIRR; benchmarks and blends; Prime reports; saved settings; batch; strategies and goals; advisers | XIRR agrees with MProfit's for the same transactions |
 | **3.4 Funds and exposure** | Mutual funds and their statement; equity exposure; categories; global reports; PDF contract notes | Exposure adds up to the holdings |
@@ -770,7 +770,7 @@ files in the second phase.
 | Charges can be un-transferred; Edit and Delete leave a trail | The user sees MProfit's behaviour; nothing is lost beneath |
 | Sales with no purchase are listed above the gains total | MProfit leaves them out silently |
 
-**Ready to begin 3.0.** `samhita-data` exists and is private. Names of people and accounts are entered in the app, never in the code.
+**3.0 and 3.1 are built.** Next is 3.2, corporate actions, income and tax. `samhita-data` exists and is private. Names of people and accounts are entered in the app, never in the code.
 
 ---
 
