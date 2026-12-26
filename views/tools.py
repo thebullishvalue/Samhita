@@ -287,14 +287,17 @@ def _users(desk: Desk) -> None:
     def add() -> None:
         st.button("Add someone", key="add_user", on_click=_ask, kwargs={"kind": "set:user"})
 
+    def reach(u: dict) -> str:
+        return "Everything" if u["role"] != "user" else _reach(desk, u["access"])
+
     def state(u: dict) -> str:
         return "Stopped" if not u["active"] else "" if u["joined"] else "Has not joined yet"
-    rows = [{"id": str(u["id"]), "plain": u["id"] == desk.user_id or u["role"] == "owner" or u["role"] == "admin" and desk.role != "owner", "when": _ROLE[u["role"]], "cells": {
+    rows = [{"id": str(u["id"]), "plain": u["id"] == desk.user_id or u["role"] == "owner" or u["role"] == "admin" and desk.role != "owner", "when": reach(u), "cells": {
         "name": [u["email"], " · ".join(x for x in ("You" if u["id"] == desk.user_id else "", state(u)) if x)], "role": _ROLE[u["role"]],
-        "sees": "Everything" if u["role"] != "user" else _reach(desk, u["access"])}, "dim": not u["active"]} for u in users]
+        "sees": reach(u)}, "dim": not u["active"]} for u in users]
     n = sum(u["active"] for u in users)
     with panel("ledger-people", "Who may see and do what", meta=f"{n} {'person' if n == 1 else 'people'}", actions=add):
-        chosen = ledger_table([dict(k="name", label="Person"), dict(k="role", label="Type", lead=True), dict(k="sees", label="May", wrap=True)], [{"id": "all", "label": "", "cells": {}, "rows": rows}],
+        chosen = ledger_table([dict(k="name", label="Person"), dict(k="role", label="Type"), dict(k="sees", label="May", wrap=True)], [{"id": "all", "label": "", "cells": {}, "rows": rows}],
                               key="set_people", search="Search people" if len(users) > 12 else "")
     if chosen:
         _ask(kind="set:user", id=int(chosen[1]))
