@@ -412,3 +412,15 @@ def test_no_day_asked_for_is_dropped_from_the_kept_ones(monkeypatch):
 def test_initials_are_one_word():
     from core.listing import key
     assert key("T.V.Today Network") == key("TV Today Network Limited") and key("A B C Tools") == "abc tools"
+
+
+def test_a_demerged_share_is_bought_with_the_old_one(owner, two):  # noqa: F811
+    """From the beginning, the part of the cost that went to the new share was paid when the old one was bought: in its lines and in the total."""
+    p, at = two[1], ("portfolio", two[1])
+    buy(owner, p, asset="Old", day=date(2023, 1, 2), qty=10, price=100)
+    owner.add(p, "DEMERGER", "Old", date(2024, 1, 2), other="New", other_qty=10, kept=80)
+    t = told(owner, at, {"Old": [(date(2023, 1, 2), 90)], "New": [(date(2023, 1, 2), 30)]})
+    rows = {r[0]: r for r in pf.yearly_returns(owner, at, date(2025, 1, 1), t, True).rows}
+    assert rows["Old"][3] == 800 and rows["Old"][4] == 0 and rows["New"][3] == 200
+    assert rows["New"][8] == D(str(round(((300 / 200) ** (365 / 730) - 1) * 100, 2)))
+    assert rows["Total"][3] == 1000 and rows["Total"][6] == rows["Old"][6] + rows["New"][6] == 200

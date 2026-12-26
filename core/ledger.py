@@ -213,15 +213,15 @@ class Desk(Marks):
         return memo[key]
 
     def _save(self, message: str, change: Callable[[sqlite3.Connection], Any]) -> Any:
-        rows = list(self.record.waiting)
-
         def both(con):
             out = change(con)
             self._put_waiting(con, rows)
             return out
         try:
-            got = self.record.save(both, message)
-            del self.record.waiting[:len(rows)]
+            with self.record.saving:            # what waits goes in once, whoever saves
+                rows = list(self.record.waiting)
+                got = self.record.save(both, message)
+                del self.record.waiting[:len(rows)]
             return got
         except sqlite3.IntegrityError as e:
             if "UNIQUE" in str(e):

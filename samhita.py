@@ -442,9 +442,10 @@ _BHAV_MEMO: dict = {}   # exchange → (lookup, session) for the resolution in p
 def _bhav(exch: str, loader):
     """One read of an exchange's bhavcopy per resolution: the tier and the prev-close repair
     share it (the repair read and logged the same file a second time)."""
-    if exch not in _BHAV_MEMO:
-        _BHAV_MEMO[exch] = loader()
-    return _BHAV_MEMO[exch]
+    got = _BHAV_MEMO.get(exch)          # another page's resolution may clear it at any moment
+    if got is None:
+        got = _BHAV_MEMO[exch] = loader()
+    return got
 
 
 def _nse_bhavcopy() -> tuple[dict[str, tuple[float, float]], date | None]:

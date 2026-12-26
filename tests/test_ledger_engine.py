@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from core.engine import Txn, run, share_out, xirr  # noqa: E402
+from core.engine import Txn, flows, run, share_out, xirr  # noqa: E402
 
 A, B = 1, 2
 
@@ -134,3 +134,30 @@ def test_two_shares_demerged_from_one_on_a_day():
 def test_a_demerger_from_bonus_shares_that_cost_nothing():
     b = run(book(("2024-01-01", "BONUS", A, 10, 0), ("2024-02-01", "DEMERGER", A, 0, 0, {"link": B, "ratio": D("0.6")}), ("2024-02-01", "DEMERGER_IN", B, 5, 0, {"link": A})))
     assert b.held(B) == (5, 0) and b.held(A) == (10, 0)
+
+
+def test_a_profit_never_reads_as_a_loss():
+    """Money in and out many times has several rates that net to nothing: the one on the side of what was earned is given."""
+    cash = [(date(2023, 1, 2), -100), (date(2023, 1, 5), 104), (date(2024, 3, 1), -5000), (date(2024, 3, 6), 4950), (date(2024, 9, 2), -300), (date(2024, 9, 4), 380)]
+    got = xirr(cash)
+    assert sum(a for _, a in cash) > 0 and got > 0
+    assert abs(sum(a / (1 + got) ** ((x - date(2023, 1, 2)).days / 365) for x, a in cash)) < 0.01
+    lost = [(x, -a) for x, a in cash]
+    assert xirr(lost) is None or xirr(lost) < 0
+
+
+def test_a_loss_in_two_days_is_nearly_all_of_it_a_year():
+    got = xirr([(date(2025, 1, 1), -100), (date(2025, 1, 3), 90)])
+    assert -1 < got < -0.9999
+    assert xirr([(date(2025, 1, 1), -100), (date(2025, 6, 3), 100)]) == 0
+    assert xirr([(date(2025, 1, 1), -100), (date(2025, 1, 1), 110)]) is None
+
+
+def test_a_demerged_shares_return_begins_when_the_old_one_was_bought():
+    """As MProfit has it: its part of the cost was paid then."""
+    txns = [Txn(1, date(2023, 1, 2), "BUY", 1, D(10), D(100), D(1000)), Txn(2, date(2024, 1, 2), "DEMERGER", 1, ratio=D("0.8"), link=2),
+            Txn(3, date(2024, 1, 2), "DEMERGER_IN", 2, D(10), link=1), Txn(4, date(2025, 1, 1), "SELL", 2, D(10), D(24), D(242))]
+    book = run(txns)
+    new = flows(txns, book, 2)
+    assert (date(2023, 1, 2), D(-200)) in new and abs(xirr(new) - 0.1) < 0.001
+    assert sum(a for _, a in flows(txns, book, 1)) == D(-800)

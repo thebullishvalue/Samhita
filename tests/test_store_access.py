@@ -233,3 +233,44 @@ def test_an_invitation(con):
     con.execute("UPDATE user SET invite_until='2020-01-01T00:00:00+00:00'")
     with pytest.raises(access.AccessError):
         access.accept_invite(con, access.Guard(), "a@b.co", code)
+
+
+def test_many_screens_read_at_once():
+    """Two pages that asked the same thing at one moment each got a crash, or an empty answer that read as "signed out"."""
+    from concurrent.futures import ThreadPoolExecutor
+    rec = Record(Memory(), migrate)
+    rec.open()
+    rec.save(lambda con: con.executemany("INSERT INTO family (name) VALUES (?)", [(f"F{i}",) for i in range(200)]), "x")
+
+    def read(n):
+        for i in range(400):
+            k = 1 + (n * 31 + i) % 200
+            assert rec.con.execute("SELECT id FROM family WHERE id=?", (k,)).fetchone()["id"] == k
+            if i % 40 == 0:
+                assert len(rec.con.execute("SELECT * FROM family").fetchall()) == 200
+        return True
+    with ThreadPoolExecutor(8) as pool:
+        assert all(pool.map(read, range(8)))
+
+
+def test_a_page_opens_while_another_saves():
+    store, going, on = Memory(), threading.Event(), threading.Event()
+    rec = Record(store, migrate)
+    rec.open()
+    put = store.put
+
+    def slow(*a):
+        going.set()
+        assert on.wait(5)
+        put(*a)
+    store.put = slow
+    t = threading.Thread(target=lambda: rec.save(lambda con: con.execute("INSERT INTO family (name) VALUES ('F')"), "x"))
+    t.start()
+    assert going.wait(5)
+    seen = threading.Thread(target=rec.open)
+    seen.start()
+    seen.join(2)
+    stuck = seen.is_alive()
+    on.set()
+    t.join(5)
+    assert not stuck and rec.con.execute("SELECT count(*) FROM family").fetchone()[0] == 1

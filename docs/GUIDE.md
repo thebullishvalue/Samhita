@@ -224,7 +224,7 @@ below opens by share, portfolio, person, kind of asset or adviser. A return over
 
 - Sales are matched to the oldest purchase first, after purchases of the same day.
 - Cost includes brokerage and charges. A bonus share costs nothing, and a split changes no cost.
-- XIRR uses the dates and amounts of every purchase, sale and dividend, and today's value.
+- XIRR uses the dates and amounts of every purchase, sale and dividend, and today's value. Where several rates fit, the one on the side of the actual gain is given. A demerged share counts from the day the old one was bought.
 - STT is kept but not counted in cost, as tax law has it, unless you tick it.
 - A share without a symbol or a price of its own stands at cost, and the screen says so.
 

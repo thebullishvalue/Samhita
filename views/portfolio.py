@@ -15,7 +15,7 @@ from core.strategy import CHOSEN
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
 from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail, render_top_bar
 from ui.ledger_table import ledger_table
-from views.common import (NONE, REFUSALS, apart, attempt, count, go, money, percent, period, rate, rupees, scope_name, signed, today, tone, writable, year_start)
+from views.common import (NONE, REFUSALS, a_year, apart, attempt, count, go, money, percent, period, rate, rupees, scope_name, signed, today, tone, writable, year_start)
 
 Quotes = dict[str, tuple[float, float]]
 
@@ -48,7 +48,7 @@ def _figures(h: Holding, today_known: bool) -> tuple[dict, dict, dict, dict]:
     }
     sort = {"qty": float(h.qty), "cost": float(h.cost), "price": float(h.price or 0), "today": float(h.today), "gain": float(h.gain),
             "value": float(h.value)}
-    tip = {"value": f"XIRR {percent(h.xirr * 100)}"} if h.xirr is not None and h.qty else {}
+    tip = {"value": f"XIRR {a_year(h.xirr * 100)}"} if h.xirr is not None and h.qty else {}
     return cells, sort, {"today": tone(h.today), "gain": tone(h.gain)}, tip
 
 
@@ -119,7 +119,7 @@ def render(desk: Desk, at: Scope, quotes: Quotes, live: bool, as_of: str, retry)
             dict(label="Unrealised gain", value=rupees(gain), subtext=percent(rate(gain, cost)), color_class=_colour(gain)),
             dict(label="Realised gain", value=rupees(r['realised']), subtext="Since the first purchase", color_class=_colour(r["realised"])),
             dict(label="Dividends", value=f"₹{money(r['income'], 0)}", subtext="Since the first purchase"),
-            dict(label="XIRR", value=percent(r["xirr"] * 100) if r["xirr"] is not None else NONE,
+            dict(label="XIRR", value=a_year(r["xirr"] * 100) if r["xirr"] is not None else NONE,
                  subtext="A year, all to date, after charges", color_class=_colour(Decimal(str(r["xirr"] or 0)))),
         ], key="kpi-ledger")
         gone = _sold_out(desk, at, held) if st.session_state.get("sold_out") else []
@@ -276,7 +276,7 @@ def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding]) -> None:
             dict(label="Invested", value=f"₹{money(h.cost, 0)}"),
             dict(label="Unrealised gain", value=rupees(h.gain), subtext=percent(rate(h.gain, h.cost)), color_class=_colour(h.gain)),
             dict(label="Current value", value=f"₹{money(h.value, 0)}", subtext=f"Price ₹{money(h.price)}" if h.price is not None else "At cost"),
-            dict(label="XIRR", value=percent(h.xirr * 100) if h.xirr is not None else NONE, subtext="A year, with dividends",
+            dict(label="XIRR", value=a_year(h.xirr * 100) if h.xirr is not None else NONE, subtext="A year, with dividends",
                  color_class=_colour(Decimal(str(h.xirr or 0)))),
         ], key="kpi-holding")
     rows = every = desk.register(at, aid)

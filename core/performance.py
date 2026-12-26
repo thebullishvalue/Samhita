@@ -39,6 +39,7 @@ class Piece:
     price: Decimal | None = None
     cash: Cash = field(default_factory=list)            # put in (minus), taken out and income (plus)
     moves: Cash = field(default_factory=list)           # shares that came or went with no money: a transfer, a merger, a demerger
+    cost_moved: Cash = field(default_factory=list)      # what a demerger or merger took from the cost of this share (plus) or gave it, on the day it was paid
 
 
 @dataclass
@@ -131,16 +132,22 @@ def pieces(desk: Desk, at: Scope, since: date, until: date, opening: list[Holdin
                 piece(t.asset).moves.append((t.date, -move(t.asset, t.date, t.qty, t.amount)))
             elif t.kind == "TRANSFER_OUT":
                 piece(t.asset).moves.append((t.date, move(t.asset, t.date, t.qty - (short[t.id].qty if t.id in short else ZERO), t.amount)))
-        for day, old, new, cost in book.carried:
-            if day >= since:
-                came = sum((t.qty for t in txns if t.date == day and t.asset == new and t.kind.endswith("_IN") and t.link in (None, old)), ZERO)
-                value = move(new, day, came, cost)
-                piece(old).moves.append((day, value))
-                piece(new).moves.append((day, -value))
+        gone: dict[tuple[date, int, int], Decimal] = defaultdict(lambda: ZERO)
+        for day, old, new, cost, bought in book.carried:
+            if worth is None:           # from the beginning: as if the new share had been bought with the old
+                piece(old).cost_moved.append((bought, cost))
+                piece(new).cost_moved.append((bought, -cost))
+            elif day >= since:
+                gone[day, old, new] += cost
+        for (day, old, new), cost in gone.items():
+            came = sum((t.qty for t in txns if t.date == day and t.asset == new and t.kind.endswith("_IN") and t.link in (None, old)), ZERO)
+            value = move(new, day, came, cost)
+            piece(old).moves.append((day, value))
+            piece(new).moves.append((day, -value))
         for m in book.matches:
             if m.sold >= since:
                 piece(m.asset).realised += m.gain
-    return [p for p in out.values() if p.opening or p.closing or p.cash or p.moves]
+    return [p for p in out.values() if p.opening or p.closing or p.cash or p.moves or p.cost_moved]
 
 
 def together(some: Iterable[Piece], since: date, until: date) -> Line:
@@ -152,13 +159,17 @@ def together(some: Iterable[Piece], since: date, until: date) -> Line:
         for day, v in p.moves:
             moved[day] += v
     moves = [(d, v) for d, v in moved.items() if abs(v) >= Decimal("0.005")]
+    shifted: dict[date, Decimal] = defaultdict(lambda: ZERO)
+    for p in some:
+        for day, v in p.cost_moved:
+            shifted[day] += v
     opening, income = sum((p.opening for p in some), ZERO), sum((p.income for p in some), ZERO)
     cash = sorted([x for p in some for x in p.cash] + moves, key=lambda x: x[0])
-    inflow = -sum((v for _, v in cash if v < 0), ZERO)
+    inflow = -sum((v for _, v in cash if v < 0), ZERO) - sum(shifted.values(), ZERO)
     outflow = sum((v for _, v in cash if v > 0), ZERO) - income
     return Line(min((p.first for p in some), default=until), start, until, opening, inflow, outflow, income, sum((p.closing for p in some), ZERO),
                 sum((p.realised for p in some), ZERO), sum((p.cost for p in some), ZERO),
-                [*([(start, -opening)] if opening else []), *cash])
+                sorted([*([(start, -opening)] if opening else []), *cash, *((d, v) for d, v in shifted.items() if v)], key=lambda x: x[0]))
 
 
 # ── beside an index ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -322,6 +333,7 @@ def review(desk: Desk, at: Scope, since: date, until: date, told: Told) -> Repor
 
 
 _ABOUT = "The index is given the same money on the same days, and has no dividends in it."
+_WITHIN = " What a merger, demerger or transfer moved from one line to another is put in and taken out there, and not in the total."
 
 
 def snapshot(desk: Desk, at: Scope, since: date, until: date, told: Told) -> Report:
@@ -339,7 +351,8 @@ def snapshot(desk: Desk, at: Scope, since: date, until: date, told: Told) -> Rep
         rows.append(row("Total", some))
     return Report("Advanced performance snapshot", [told.by, "Opening value", "Put in", "Taken out", "Income", "Closing value", "Gain", "Gain %", "Return %", "Return type",
                                                     index, "Part of the whole %"], rows, [0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 2, 2],
-                  signed={"Gain", "Gain %", "Return %", index}, dated="period", note=_ABOUT)
+                  signed={"Gain", "Gain %", "Return %", index}, dated="period", note=_ABOUT + (_WITHIN if rows and any(
+                      abs(sum((r[c] for r in rows[:-1]), ZERO) - rows[-1][c]) > 1 for c in (2, 3)) else ""))
 
 
 def yearly_returns(desk: Desk, at: Scope, until: date, told: Told, every: bool) -> Report:

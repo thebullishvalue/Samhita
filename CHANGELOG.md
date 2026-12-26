@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v3.3.3] - 2026-12-26
+Another pass on all four phases, with a whole family's record and MProfit's own detailed XIRR report beside it.
+### Fixed
+- **Several people, or one person's phone and computer, can use Samhita at the same moment.** Every screen read the record through one
+  connection, and two readings at once spoiled each other: a page stopped with an error, or said that the sign-in had ended. Readings now take
+  turns, and no page waits while another's save is being stored. Reports noted by two people saving together are no longer noted twice, or lost.
+- **XIRR of a share traded many times.** Money that goes in and out often can have several yearly rates, and the wrong one could be given: a
+  profit could read as −90%. The rate given is now on the side of what was truly earned. A loss of a few percent in a day or two, near −100% a
+  year, was shown as blank.
+- **XIRR of a demerged share** counts from the day the old share was bought, when its cost was paid, not from the demerger, and the old
+  share's *put in* no longer includes what went to the new one. Both are as MProfit has them.
+### Changed
+- A yearly rate above 10,000% is written >10,000%, since a few days' gain says no more than that.
+- Performance says how much money came from sales with no purchase in the period, which its gain leaves out.
+- A report whose lines add up to more than its total, because a demerger or transfer moved shares between them, says so.
+- Shares held in one portfolio stand in line with those held in several.
+
 ## [v3.3.2] - 2026-12-26
 What came of entering a whole family's four accounts from MProfit's exports.
 ### Changed

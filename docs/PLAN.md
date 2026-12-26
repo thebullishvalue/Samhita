@@ -126,7 +126,7 @@ dividends equal those MProfit had added.
 | Question | Settled |
 |---|---|
 | Where a period opens | At the closing prices of the day before it, from the exchange's file of that day, with the quantities held then |
-| Shares that moved without money | A transfer, merger or demerger is taken out of one line and put into another: at that day's price within a period, at cost for *All to date*. Inside the chosen portfolios the two cancel |
+| Shares that moved without money | A transfer, merger or demerger is taken out of one line and put into another: at that day's price within a period, for *All to date* a demerged or merged share is bought at its part of the cost, on the day the old one was, as in MProfit; a transfer is at cost. Inside the chosen portfolios the two cancel |
 | Under a year | The plain return, as MProfit starts. A yearly rate is a choice. Each figure says which it is |
 | Beside an index | The same rupees, on the same days, in the index. A blend is bought in its parts each time and never evened out after |
 | Dividends of an index | Not in it: the exchange's total-return service no longer answers. Every screen says so |

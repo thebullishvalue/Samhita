@@ -127,22 +127,56 @@ def _open(data: bytes | None) -> sqlite3.Connection:
     return con
 
 
+class _Answer:
+    """The rows of a query, all read already. It is gone through once, as a cursor is."""
+
+    def __init__(self, rows: list[sqlite3.Row]):
+        self._left = iter(rows)
+
+    def __iter__(self):
+        return self._left
+
+    def fetchone(self) -> sqlite3.Row | None:
+        return next(self._left, None)
+
+    def fetchall(self) -> list[sqlite3.Row]:
+        return list(self._left)
+
+
+class Reader:
+    """The open record, for reading by many screens at once. SQLite gives two threads that ask one connection the same thing the same
+    statement, and each spoils the other's answer; so a question is asked and its whole answer read before the next one's turn."""
+
+    def __init__(self, con: sqlite3.Connection):
+        self._con, self._turn = con, threading.Lock()
+
+    def execute(self, sql: str, args: tuple | list = ()) -> _Answer:
+        with self._turn:
+            return _Answer(self._con.execute(sql, args).fetchall())
+
+    def serialize(self) -> bytes:
+        with self._turn:
+            return self._con.serialize()
+
+
 class Record:
     """The record in memory and its link to the store. One for the whole server."""
 
     def __init__(self, store: GitHubStore | FileStore, migrate: Callable[[sqlite3.Connection], None]):
         self.store = store
         self._migrate = migrate
-        self._saving = threading.RLock()
+        self.saving = threading.RLock()
         self._data: bytes | None = None
-        self._con: sqlite3.Connection | None = None
+        self._con: Reader | None = None
         self.version = 0                # changes with every save; what was worked out from the record is kept by it
         self.memo: dict = {}
         self.waiting: list[tuple] = []          # small notes that go in with the next save
 
     def open(self) -> None:
         """Load the stored record. On failure nothing is opened, so an empty record can never replace the real one."""
-        with self._saving:
+        if self._con is not None:       # no page waits for another's save
+            return
+        with self.saving:
             if self._con is None:
                 self.store.check()
                 self._publish(self.store.fetch())
@@ -151,12 +185,12 @@ class Record:
         con = _open(data)
         self._migrate(con)              # on the copy in memory; stored with the next save
         con.execute("PRAGMA query_only=ON")
-        self._data, self._con = data, con
+        self._data, self._con = data, Reader(con)
         self.version += 1
         self.memo = {}
 
     @property
-    def con(self) -> sqlite3.Connection:
+    def con(self) -> Reader:
         """For reading only."""
         if self._con is None:
             raise StoreError("The record is not open.")
@@ -164,7 +198,7 @@ class Record:
 
     def save(self, change: Callable[[sqlite3.Connection], T], message: str) -> T:
         """Apply ``change`` and store the result. If this raises, nothing was saved."""
-        with self._saving:
+        with self.saving:
             for _ in range(4):
                 con = _open(self._data)
                 self._migrate(con)

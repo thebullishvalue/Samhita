@@ -10,10 +10,11 @@ import streamlit as st
 
 from core import indices
 from core import performance as pf
+from core.engine import ZERO
 from core.ledger import Desk, Scope
 from ui.components import panel, render_chart_panel, render_empty_state, render_kpi_strip, render_notice_rail, render_table_panel, render_top_bar
 from ui.ledger_table import ledger_table
-from views.common import (NONE, go, measure, money, percent, period, preset, rupees, scope_family, scope_name, signed, teller, today, tone, unpriced, unread)
+from views.common import (NONE, a_year, go, measure, money, percent, period, preset, rupees, scope_family, scope_name, signed, teller, today, tone, unpriced, unread)
 
 _MOST = 5
 _COLUMNS = [dict(k="name", label="Name"), dict(k="opening", label="Opening value", num=True), dict(k="inflow", label="Put in", num=True),
@@ -28,7 +29,7 @@ def _colour(v: float | Decimal | None) -> str:
 def _cells(name: str, x: pf.Line, yearly: bool) -> dict:
     rate, how = x.rate(yearly)
     cells = {"name": name, "opening": money(x.opening), "inflow": money(x.inflow), "outflow": money(x.outflow), "income": money(x.income),
-             "gain": [signed(x.gain), percent(x.percent)], "rate": [percent(rate), how if rate is not None else ""], "closing": money(x.closing)}
+             "gain": [signed(x.gain), percent(x.percent)], "rate": [a_year(rate) if how == "XIRR" else percent(rate), how if rate is not None else ""], "closing": money(x.closing)}
     sort = {k: float(getattr(x, k)) for k in ("opening", "inflow", "outflow", "income", "gain", "closing")} | {"rate": rate if rate is not None else -1e9}
     return {"cells": cells, "sort": sort, "tone": {"gain": tone(x.gain), "rate": tone(rate or 0)}}
 
@@ -79,8 +80,9 @@ def render(desk: Desk, at: Scope, quotes: dict, as_of: str) -> None:
     if blank := unpriced(told, days):
         notes.append({"kind": "info", "title": "No price", "body": f"{len(blank)} stand{'s' if len(blank) == 1 else ''} at cost on one of these days: the NSE has no price for "
                       f"{'it' if len(blank) == 1 else 'them'} then, or no symbol is set."})
-    if desk.unmatched(at):
-        notes.append({"kind": "warning", "title": "Sales with no purchase", "body": f"Some shares were sold with no purchase {'of theirs in this strategy' if at[0] == 'strategy' else 'recorded'}. What they brought is left out here."})
+    if lost := [s for s in desk.unmatched(at) if since <= s["date"] <= until]:
+        notes.append({"kind": "warning", "title": "Sales with no purchase", "body": f"Some shares were sold with no purchase {'of theirs in this strategy' if at[0] == 'strategy' else 'recorded'}. "
+                      f"What they brought, ₹{money(sum((s['proceeds'] for s in lost), ZERO), 0)}, is left out here: counted without its cost, it would read as pure profit."})
     render_notice_rail(notes)
     start = f"{since - timedelta(days=1):%d %b %Y}"
     render_kpi_strip([
@@ -90,7 +92,7 @@ def render(desk: Desk, at: Scope, quotes: dict, as_of: str) -> None:
         dict(label="Income", value=f"₹{money(x.income, 0)}", subtext="Dividends, before tax"),
         dict(label="Closing value", value=f"₹{money(x.closing, 0)}", subtext=as_of if until >= today() else f"Close of {until:%d %b %Y}"),
         dict(label="Total gain", value=rupees(x.gain), subtext=f"{percent(x.percent)} of the money put in", color_class=_colour(x.gain)),
-        dict(label="Return", value=percent(rate), subtext="A year (XIRR)" if how == "XIRR" else "Over the period, not a year", color_class=_colour(rate)),
+        dict(label="Return", value=a_year(rate), subtext="A year (XIRR)" if how == "XIRR" else "Over the period, not a year", color_class=_colour(rate)),
         dict(label="Realised gain", value=rupees(x.realised), subtext="On what was sold", color_class=_colour(x.realised)),
     ], max_cols=4, key="kpi-performance")
     _beside(desk, x, since, until, chosen, yearly)
@@ -114,7 +116,7 @@ def _beside(desk: Desk, x: pf.Line, since: date, until: date, chosen: list[str],
         theirs = other.xirr if how == "XIRR" else other.percent
         bars.append((names[k], theirs))
         ahead = x.closing - other.closing
-        rows.append([names[k], NONE if own is None else percent(own[0]) + (" a year" if own[1] else ""), percent(theirs), f"₹{money(other.closing, 0)}",
+        rows.append([names[k], NONE if own is None else percent(own[0]) + (" a year" if own[1] else ""), a_year(theirs) if how == "XIRR" else percent(theirs), f"₹{money(other.closing, 0)}",
                      rupees(ahead), "Ahead" if ahead > 0 else "Behind" if ahead < 0 else "Level"])
     if rows:
         _chart(bars, how, since, until)

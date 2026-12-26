@@ -89,6 +89,8 @@ function lead(td, r, group) {
     o.type = 'button'; o.setAttribute('aria-expanded', on); o.setAttribute('aria-label', (on ? 'Close ' : 'Open ') + a);
     o.onclick = () => { const s = group ? shut : open; s.has(r.id) ? s.delete(r.id) : s.add(r.id); draw(); };
     f.append(o);
+  } else if (A.groups.some(g => g.rows.some(x => (x.kids || []).length))) {       // in line with the names that open
+    const gap = el('span'); gap.style.cssText = 'flex:none;width:24px'; f.append(gap);
   }
   const box = el('div');
   if (group || r.plain) box.append(el('span', 'pick', a)); else {

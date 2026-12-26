@@ -19,7 +19,7 @@ from core.reports import excel, indian, pdf
 from core import performance as pf
 from core.statements import EARNED, GROUPS, KINDS_OF, PRICED, TAXED, Report, build
 from ui.components import render_empty_state, render_notice_rail, render_table_panel, render_top_bar
-from views.common import (NONE, attempt, count, period, preset, quotes_on, scope_family, scope_name, signed, tax_choice, teller, today, unpriced, unread, when)
+from views.common import (NONE, a_year, attempt, count, percent, period, preset, quotes_on, scope_family, scope_name, signed, tax_choice, teller, today, unpriced, unread, when)
 from views.portfolio import Quotes
 
 _SOON = 300                             # lines a PDF is made of at once; a longer one is made when asked for
@@ -35,7 +35,7 @@ def _show(r: Report) -> pd.DataFrame:
         if isinstance(v, date):
             return f"{v:%d %b %Y}"
         if r.head[i] in r.signed:
-            return signed(v) + ("%" if r.head[i].endswith("%") else "")
+            return signed(v) if not r.head[i].endswith("%") else percent(v) if "Gain" in r.head[i] or "gain" in r.head[i] else a_year(v)
         return indian(v, r.places[i]) if r.places[i] else count(v) if not isinstance(v, int) else f"{v:,}"
     return pd.DataFrame([[cell(v, i) for i, v in enumerate(row)] for row in (r.rows if len(r.rows) <= _FEW else r.rows[:_FEW])], columns=r.head)
 

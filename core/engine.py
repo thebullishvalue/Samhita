@@ -15,6 +15,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
+from math import exp, expm1
 
 ZERO = Decimal(0)
 
@@ -90,7 +91,7 @@ class Book:
     lots: dict[int, list[Lot]] = field(default_factory=dict)
     matches: list[Match] = field(default_factory=list)
     shorts: list[Short] = field(default_factory=list)
-    carried: list[tuple[date, int, int, Decimal]] = field(default_factory=list)     # day, from, to, cost: no money moved
+    carried: list[tuple[date, int, int, Decimal, date]] = field(default_factory=list)       # day, from, to, cost, first bought: no money moved
 
     def held(self, asset: int) -> tuple[Decimal, Decimal]:
         """Quantity and cost of what is still held."""
@@ -171,7 +172,7 @@ def _corporate(book: Book, t: Txn, day: list[Txn]) -> None:
             into.extend(Lot(x.acquired, qty, given * x.cost / total if total else ZERO, new.id, False,
                             *((new.asset, qty) if t.date <= FAIR_DAY else (x.root, x.base * (1 - keep)))) for x, qty in zip(lots, _portions(lots, new.qty)))
             into.sort(key=lambda x: x.acquired)
-            book.carried.append((t.date, t.asset, new.asset, given))
+            book.carried += [(t.date, t.asset, new.asset, given * x.cost / total if total else ZERO, x.acquired) for x in lots]
         for x in lots:
             x.cost *= keep
             if t.date > FAIR_DAY and new is not None:
@@ -182,7 +183,7 @@ def _corporate(book: Book, t: Txn, day: list[Txn]) -> None:
             into = book.lots.setdefault(new.asset, [])
             into.extend(Lot(x.acquired, qty, x.cost, new.id, x.bonus, *((new.asset, qty) if t.date <= FAIR_DAY else (x.root, x.base))) for x, qty in zip(lots, _portions(lots, new.qty)))
             into.sort(key=lambda x: x.acquired)
-            book.carried.append((t.date, t.asset, new.asset, total))
+            book.carried += [(t.date, t.asset, new.asset, x.cost, x.acquired) for x in lots]
         lots.clear()
     elif t.kind == "TRANSFER_IN":
         lots.append(Lot(t.acquired or t.date, t.qty, t.amount, t.id, False, t.asset, t.qty if t.ratio is None else t.ratio))
@@ -262,41 +263,46 @@ def flows(txns: Iterable[Txn], book: Book, asset: int | None = None, upto: date 
             out.append((t.date, t.amount))
     out += [(s.sold, -s.proceeds) for s in book.shorts if asset is None or s.asset == asset]
     if asset is not None:
-        for d, old, new, cost in book.carried:
+        for _, old, new, cost, bought in book.carried:      # a demerged share's cost was paid when the old one was bought
             if asset in (old, new):
-                out.append((d, cost if asset == old else -cost))
+                out.append((bought, cost if asset == old else -cost))
     return out
 
 
 def xirr(cash: Iterable[tuple[date, Decimal | float]]) -> float | None:
-    """The yearly rate at which every flow nets to nothing, or None when there is no such single answer."""
-    rows = [(d, float(a)) for d, a in cash if a]
-    if not rows or min(a for _, a in rows) >= 0 or max(a for _, a in rows) <= 0:
-        return None
-    start = min(d for d, _ in rows)
-    if max(d for d, _ in rows) == start:
-        return None
-    pts = [((d - start).days / 365.0, a) for d, a in rows]
+    """The yearly rate at which every flow nets to nothing, or None when there is none.
 
-    def npv(rate: float) -> float:
-        return sum(a / (1 + rate) ** t for t, a in pts)
+    Money that goes in and out many times can have several such rates. The one given is the nearest to nothing on the side of what was
+    truly earned, so that a profit never reads as a loss."""
+    days: dict[date, float] = defaultdict(float)
+    for d, a in cash:
+        days[d] += float(a)
+    if not days or min(days.values()) >= 0 or max(days.values()) <= 0:
+        return None
+    start = min(days)
+    end = (max(days) - start).days / 365.0
+    pts = [((d - start).days / 365.0, a) for d, a in days.items() if a]
 
-    lo, hi = -0.9999, 1.0
-    f_lo = npv(lo)
-    while npv(hi) * f_lo > 0:
-        hi *= 4
-        if hi > 1e6:
+    def net(x: float) -> float:         # x: the logarithm of 1 + rate. Below nothing it is told at the end, so that it stays a number
+        return sum(a * exp(-x * (t - (end if x < 0 else 0))) for t, a in pts)
+    earned = net(0.0)
+    if abs(earned) < 0.005:
+        return 0.0
+    near, step, side = 0.0, 0.001, 1 if earned > 0 else -1
+    while True:                         # outward from nothing until the sign turns
+        far = near + side * step
+        if not -30 < far < 15:
             return None
-    for _ in range(200):
-        mid = (lo + hi) / 2
-        f = npv(mid)
-        if abs(hi - lo) < 1e-10 or f == 0:
+        if net(far) * earned <= 0:
             break
-        if f * f_lo > 0:
-            lo, f_lo = mid, f
+        near, step = far, step * 1.15
+    for _ in range(50):
+        mid = (near + far) / 2
+        if net(mid) * earned > 0:
+            near = mid
         else:
-            hi = mid
-    return (lo + hi) / 2
+            far = mid
+    return expm1((near + far) / 2)
 
 
 def share_out(total: Decimal, weights: list[Decimal]) -> list[Decimal]:

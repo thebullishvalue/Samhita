@@ -82,6 +82,11 @@ def percent(v: float | Decimal | None) -> str:
     return NONE if v is None else f"{signed(v)}%"
 
 
+def a_year(v: float | None) -> str:
+    """A yearly rate, given as a percentage. A few days' gain can make one of many digits, which say nothing."""
+    return ">10,000%" if v is not None and v > 10000 else percent(v)
+
+
 def apart(options: Iterable, label: Callable[[Any], str], more: Callable[[Any], str] | None = None) -> Callable[[Any], str]:
     """Labels for a box to choose from, no two alike. The box knows a choice by its label, so of two that read the same it would always give the last:
     those are told apart by ``more``, and if that is the same too, by number."""
@@ -263,10 +268,10 @@ def closes(days: list[date]) -> dict:
         for d, got in zip(wanted, pool.map(read, wanted)):
             if got:
                 kept[d] = got
-    asked = set(days)
-    for d in [d for d in kept if d not in asked][:max(0, len(kept) - 300)]:
+    asked, out = set(days), {d: got[:2] for d in days if (got := kept.get(d))}
+    for d in [d for d in list(kept) if d not in asked][:max(0, len(kept) - 300)]:       # another screen may be filling it too
         kept.pop(d, None)
-    return {d: kept[d][:2] for d in days if d in kept}
+    return out
 
 
 @st.cache_data(show_spinner=False, max_entries=1, ttl=86400)
