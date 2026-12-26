@@ -166,6 +166,18 @@ def _mine(desk: Desk) -> None:
         tools.sign_out_everywhere(desk)
 
 
+#: A form that opens puts the cursor in its first field. Where that is a date, its calendar would open by itself and cover the form;
+#: so a date takes the cursor only from the reader's own hand: a press on it, or the Tab key.
+_CALM = """(function(){var at=null,tab=0;
+document.addEventListener('pointerdown',function(e){at=e.target},true);
+document.addEventListener('keydown',function(e){if(e.key==='Tab')tab=Date.now()},true);
+window.addEventListener('focusin',function(e){var x=e.target,box=x.closest&&x.closest('[role="dialog"]');
+if(!box||x.tagName!=='INPUT'||!/^Select a date/.test(x.getAttribute('aria-label')||''))return;
+var field=x.closest('[data-testid="stDateInput"]');
+if(Date.now()-tab<400||at&&field&&field.contains(at))return;
+e.stopImmediatePropagation();if(!box.hasAttribute('tabindex'))box.setAttribute('tabindex','-1');box.style.outline='none';box.focus();},true);})();"""
+
+
 def rail(desk: Desk, now: str) -> None:
     """The seven places. On a phone the rail is folded away behind the menu button, and folds again once a place is chosen."""
     update = may_update(desk)
@@ -183,7 +195,11 @@ def rail(desk: Desk, now: str) -> None:
             with _slot(), st.popover(desk.email.partition("@")[0], icon=":material/person:", width="stretch"):
                 _mine(desk)
     components_html(f"""<script>/* sidebar-popover-guard {st.session_state.get("_menu", 0)} */(function(){{try{{
-        var d = window.parent.document, bar = d.querySelector('[data-testid="stSidebar"]');
+        var d = window.parent.document;
+        if (!d.getElementById('samhita-calm')) {{ var s = d.createElement('script'); s.id = 'samhita-calm'; s.textContent = {json.dumps(_CALM)}; d.head.appendChild(s); }}
+        d.querySelectorAll('[data-testid="stExpandSidebarButton"],[data-testid="stSidebarCollapseButton"] button').forEach(function(x){{
+            x.setAttribute('aria-label', x.closest('[data-testid="stSidebar"]') ? 'Close the menu' : 'Menu')}});
+        var bar = d.querySelector('[data-testid="stSidebar"]');
         if (window.parent.innerWidth <= {_FOLDS} && bar && bar.getAttribute('aria-expanded') === 'true')
             bar.querySelector('[data-testid="stSidebarCollapseButton"] button').click();
     }}catch(e){{}}}})();</script>""", height=0)
@@ -207,7 +223,7 @@ def _whose(desk: Desk, at: Scope, quotes: dict) -> None:
     families = desk.families()
     for f in families:
         fid = f["id"]
-        listed = [("", [(("family", fid), f["name"], "")]),
+        listed = [("", [(("family", fid), scope_name(desk, ("family", fid)), "")]),
                   ("Portfolios", [(("portfolio", p["id"]), p["name"], "locked" if p["locked"] else "set aside" if p["aside"] else "") for p in desk.portfolios(fid)]),
                   ("Groups", [(("group", g["id"]), g["name"], "") for g in desk.groups(fid)]),
                   ("People", [(("entity", e["id"]), e["name"], "") for e in desk.entities(fid)]),

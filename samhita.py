@@ -1523,6 +1523,7 @@ def _ledger(progress_slot) -> None:
     frame.rail_number(stands.waits)
     frame.header(desk, scope, place, pairs, as_of, _refresh)
     portfolio.dialog(desk, scope)       # asked for in the header: it need not wait for the page
+    ledger.undo(desk)
     with st.container(key=f"page-{place}"):
         if place == "settings":
             tools.render(desk)

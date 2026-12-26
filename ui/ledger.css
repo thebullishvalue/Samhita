@@ -165,3 +165,16 @@ iframe[srcdoc*="sidebar-popover-guard"] { visibility: hidden; }
     .st-key-sections > * { flex: 1 1 45% !important; }
 }
 [data-testid="stSpinner"], [data-testid="stSpinner"] * { background: transparent !important; }
+
+/* What was just done, and the way back */
+.st-key-undo { background: color-mix(in srgb, var(--accent) 7%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 6px; padding: 6px 8px 6px 14px; }
+.st-key-undo .undo { font-size: 13px; font-weight: 500; }
+.st-key-undo [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
+.st-key-undo [data-testid="stMarkdownContainer"] p { margin: 0 !important; line-height: 1.4; }
+[class*="st-key-footband-"] [data-testid="stVerticalBlock"]:has(> [data-testid="stLayoutWrapper"], > [data-testid="stElementContainer"]) { align-items: flex-end; }
+/* The accent at its own strength is a shade too faint for words on its tint in Slate. */
+:is([class*="st-key-rail-"], [class*="st-key-whose-"])[class*="-on"] [data-testid^="stBaseButton-tertiary"] p { color: color-mix(in srgb, var(--accent) 86%, var(--ink)) !important; }
+@media (max-width: 480px) {
+    [class*="st-key-panelrow-"] [data-testid="stButtonGroup"] button { padding: 0 1px !important; min-width: 0 !important; }
+    [class*="st-key-panelrow-"] [data-testid="stButtonGroup"] button p { font-size: 11px !important; letter-spacing: 0 !important; overflow: visible !important; text-overflow: clip !important; }
+}

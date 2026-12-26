@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from collections import Counter
 from datetime import date, timedelta
 from decimal import Decimal
 from html import escape
@@ -81,7 +83,7 @@ def _old(desk: Desk, at: Scope) -> set[int]:
 def table(desk: Desk, held: list[Holding], gone: list[Holding], at: Scope, by: str = "", key: str = "holdings") -> tuple[str, str] | None:
     """``gone``: what is sold out, under a heading of its own."""
     names = {p: desk.portfolio(p)["name"] for p in desk.members(at)}
-    can_write = any(desk.can(p, "write") for p in desk.members(at))
+    can_write = bool({p["id"] for p in writable(desk)} & set(desk.members(at)))      # a locked portfolio takes nothing new
     total = _sum("Net worth", held)
     old = _old(desk, at)
     groups = []
@@ -263,7 +265,7 @@ def register_table(desk: Desk, rows: list[dict], key: str, *, named: bool, place
             "can": [*(["write"] if desk.can(r["portfolio_id"], "write") and not desk.portfolio(r["portfolio_id"])["locked"] else []),
                     *(["strategy"] if r["kind"] in CHOSEN and r["portfolio_id"] in over else [])], "plain": True,
             "nomenu": not desk.can(r["portfolio_id"], "write") and r["portfolio_id"] not in over})
-    return ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": out}], key=key, search="Search transactions",
+    return ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": out}], key=key, search="" if named else "Search transactions",
                         menu=[dict(id="edit", label="Edit", when="write"), dict(id="delete", label="Delete", when="write"),
                               dict(id="strategy", label="Add to a strategy or goal", when="strategy")],
                         empty="No transactions.")
@@ -396,29 +398,52 @@ def _history(desk: Desk, at: Scope, aid: int, every: list[dict]) -> None:
         _ask(kind=chosen[0], txn=int(chosen[1]))
 
 
+#: The most lines the register draws at once.
+_SEEN = 1500
+
+
 def render_transactions(desk: Desk, at: Scope) -> None:
     rows = desk.register(at)
     begun = min((date.fromisoformat(r["date"]) for r in rows), default=None)
     title("Transactions", f"{len(rows):,} for {escape(scope_name(desk, at))}, since {begun:%d %b %Y}." if begun else f"Nothing is recorded for {escape(scope_name(desk, at))} yet.")
-    left, middle, right = st.columns([2, 2, 2])
+    names = {r["asset_id"]: r["asset"] for r in rows}
+    one, left, middle, right = st.columns([2.4, 2, 1.3, 1.3])
+    shares = one.multiselect("Share", sorted(names, key=lambda a: names[a].casefold()), format_func=names.get, placeholder="Every share", key=f"reg_share_{at}")
     kinds = left.multiselect("Kind", [k for k in KINDS if any(r["kind"] == k for r in rows)], format_func=KINDS.get, placeholder="Every kind")
     first = min((date.fromisoformat(r["date"]) for r in rows), default=today())
     since = middle.date_input("From", value=max(first, today() - timedelta(days=365)), min_value=date(1950, 1, 1), max_value=today(),
                               key=f"reg_from_{at}", format="DD/MM/YYYY")
     until = right.date_input("To", value=today(), min_value=date(1950, 1, 1), max_value=today(), key=f"reg_to_{at}", format="DD/MM/YYYY")
-    if at[0] != "strategy" and (desk.is_admin or writable(desk)):
-        with st.container(key="ledger-toolbar", horizontal=True, gap="small"):
-            if st.button("Delete many"):
-                _ask(kind="many")
-            if any(r["levies"] for r in rows) and st.button("Transfer charges"):
-                _ask(kind="charges")
-    shown = [r for r in rows if since.isoformat() <= r["date"] <= until.isoformat() and (not kinds or r["kind"] in kinds)]
-    with panel("ledger-register", "Transactions", context=f"{since:%d %b %Y} TO {until:%d %b %Y}".upper(), meta=f"{len(shown):,} of {len(rows):,}"):
-        chosen = register_table(desk, shown[:1500], "register", named=True, placed=len(desk.members(at)) > 1, balance=False)
-    if len(shown) > 1500:
-        st.caption("The latest 1,500 are shown. Choose a shorter period to see earlier ones.")
+    shown = [r for r in rows if since.isoformat() <= r["date"] <= until.isoformat() and (not kinds or r["kind"] in kinds) and (not shares or r["asset_id"] in shares)]
+    may = {p["id"] for p in writable(desk)}
+    seen = shown[:_SEEN]
+    mine = [r for r in seen if r["portfolio_id"] in may] if at[0] != "strategy" else []
+    with panel("ledger-register", "Transactions", context=f"{since:%d %b %Y} TO {until:%d %b %Y}".upper(), meta=f"{len(shown):,} of {len(rows):,}",
+               actions=(lambda: _on_these(desk, mine, len(mine) == len(seen))) if mine else None):
+        chosen = register_table(desk, seen, "register", named=True, placed=len(desk.members(at)) > 1, balance=False)
+    if len(shown) > _SEEN:
+        st.caption(f"The latest {_SEEN:,} are shown. Choose a shorter period to see earlier ones.")
     if chosen and chosen[0] in ("edit", "delete", "strategy"):
         _ask(kind=chosen[0], txn=int(chosen[1]))
+
+
+def _on_these(desk: Desk, rows: list[dict], every: bool) -> None:
+    """What is done at once to the lines on the page: to all, or to those one may change. Never to one that is not in sight."""
+    from views.frame import _shut, _slot
+    n = len(rows)
+    noted = [r for r in rows if r["levies"]]
+    left_out = [r["id"] for r in noted if dec(r["charges"]) != desk.levied(json.loads(r["levies"]))]
+    counted = [r["id"] for r in noted if dec(r["charges"])]
+
+    def go_(**what) -> None:
+        _ask(**what)
+        _shut()
+    with st.container(horizontal=True, horizontal_alignment="right"), _slot(), st.popover(("The one shown" if n == 1 else f"All {n:,} shown") if every else f"The {n:,} you may change"):
+        if left_out:
+            st.button(f"Count the charges of {len(left_out):,} in cost", key="these_in", type="tertiary", width="stretch", on_click=go_, kwargs={"kind": "charges", "txns": left_out, "on": True})
+        if counted:
+            st.button(f"Take the charges of {len(counted):,} out of cost", key="these_out", type="tertiary", width="stretch", on_click=go_, kwargs={"kind": "charges", "txns": counted, "on": False})
+        st.button(f"Delete {'these ' if n > 1 else 'this '}{f'{n:,}' if n > 1 else 'one'}", key="these_gone", type="tertiary", width="stretch", on_click=go_, kwargs={"kind": "many", "txns": [r["id"] for r in rows]})
 
 
 # ── the forms ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -451,9 +476,9 @@ def dialog(desk: Desk, at: Scope) -> None:
     elif kind == "share":
         _share_form(desk, what["asset"])
     elif kind == "many":
-        _many_form(desk, at)
+        _many_form(desk, at, what["txns"])
     elif kind == "charges":
-        _charges_form(desk, at)
+        _charges_form(desk, what["txns"], what["on"])
     elif kind == "edit":
         _edit_form(desk, at, what["txn"])
     elif kind == "strategy":
@@ -540,7 +565,7 @@ def _note_form(desk: Desk, at: Scope, asset: int | None) -> None:
                   "gst": z.text_input("GST", key=_k("note_gst")), "turnover": x.text_input("Transaction charges", key=_k("note_turn")),
                   "charges": y.text_input("Other charges", key=_k("note_charges"))}
         spread = st.checkbox("Transfer the charges to the shares", value=True, key=_k("note_spread"), help="Shared among the lines by value: added to "
-                             "purchases, taken from sales. It can be undone later from All transactions.")
+                             "purchases, taken from sales. It can be undone later from Transactions.")
         count_stt = st.checkbox("Count STT in the cost too", key=_k("note_stt_in"), help="Tax law does not allow it as a cost, so it is left out "
                                 "unless you choose otherwise.")
     try:
@@ -573,7 +598,7 @@ def _note_form(desk: Desk, at: Scope, asset: int | None) -> None:
                 st.rerun(scope="fragment")
         done = attempt(lambda: desk.add_note(pid, day, lines, broker=broker, contract=contract, settlement=settlement,
                                              count_stt=count_stt, spread=spread, **levies),
-                       "Contract note saved", rerun=False)
+                       "Contract note saved", rerun=False, undo=desk)
         if done:
             _clear("note_", "_note_warn")
             st.rerun()
@@ -590,7 +615,7 @@ _BY_HAND = ["IPO", "RIGHTS", "OPENING", "BONUS", "SPLIT", "DIVIDEND", "DISTRIBUT
             "INSTALMENT", "CAPITAL_RETURN", "WRITE_OFF"]
 
 
-@st.dialog("Other transaction")
+@st.dialog("Add a transaction")
 def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | None = None) -> None:
     pid = _place(desk, at, _k("oth_pid"))
     kind = st.selectbox("Kind", _BY_HAND, index=_BY_HAND.index(kind) if kind in _BY_HAND else 0, format_func=KINDS.get, key=_k("oth_kind"))
@@ -638,7 +663,7 @@ def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | 
                 given["ratio"] = new / old if old else 0
             desk.add(pid, kind, name, day, note=note, **given)
             return True
-        if attempt(work, f"{KINDS[kind]} saved", rerun=False):
+        if attempt(work, f"{KINDS[kind]} saved", rerun=False, undo=desk):
             _clear("oth_")
             st.rerun()
 
@@ -663,7 +688,7 @@ def _missing_form(desk: Desk, pid: int, name: str, qty: Decimal, by: date) -> No
                 raise EntryError("Enter the price paid.")
             desk.add(pid, kind, name, day, qty=n, price=price)
             return True
-        attempt(work, "Purchase saved")
+        attempt(work, "Purchase saved", undo=desk)
 
 
 @st.dialog("Set price")
@@ -783,13 +808,15 @@ def _edit_form(desk: Desk, at: Scope, tid: int) -> None:
     if st.button("Save", type="primary", width="stretch"):
         def work():
             now = amount
+            if r["kind"] in _PRICED and not (price.strip() and amount.strip()):
+                raise EntryError("Enter the price and the amount. If it cost nothing, enter 0.")
             if amount == r["amount"] and (qty, price) != (r["qty"], r["price"]) and r["kind"] in _PRICED and dec(r["price"]):
                 # The amount follows the quantity and price, keeping the charges it had.
                 extra = dec(r["amount"]) - dec(r["qty"]) * dec(r["price"])
                 now = dec(qty) * dec(price) + extra
             desk.edit(tid, day=day, qty=qty, price=price, amount=now, note=note, ratio=ratio, tds=tds)
             return True
-        attempt(work, "Transaction saved")
+        attempt(work, "Transaction saved", undo=desk)
 
 
 @st.dialog("Delete transaction")
@@ -802,38 +829,31 @@ def _delete_form(desk: Desk, at: Scope, tid: int) -> None:
     if r["pair"]:
         st.write("Its other half goes with it.")
     if st.button("Delete", type="primary", width="stretch"):
-        attempt(lambda: desk.delete([tid]), "Transaction deleted")
+        attempt(lambda: desk.delete([tid]), "Transaction deleted", undo=desk)
 
 
-@st.dialog("Delete many transactions")
-def _many_form(desk: Desk, at: Scope) -> None:
-    pid = _place(desk, at, _k("many_pid"))
-    a, b = st.columns(2)
-    since = a.date_input("From", value=year_start(today()), min_value=date(1950, 1, 1), max_value=today(), key=_k("many_from"), format="DD/MM/YYYY")
-    until = b.date_input("To", value=today(), min_value=date(1950, 1, 1), max_value=today(), key=_k("many_to"), format="DD/MM/YYYY")
-    if pid is None:
+@st.dialog("Delete these transactions")
+def _many_form(desk: Desk, at: Scope, tids: list[int]) -> None:
+    there = set(tids)
+    rows = [r for r in desk.register(at) if r["id"] in there]
+    if not rows:
+        st.write("Those transactions are no longer there.")
         return
-    rows = [r for r in desk.register(("portfolio", pid)) if since.isoformat() <= r["date"] <= until.isoformat()]
-    kinds = st.multiselect("Kind", [k for k in KINDS if any(r["kind"] == k for r in rows)], format_func=KINDS.get, placeholder="Every kind", key=_k("many_kind"))
-    rows = [r for r in rows if not kinds or r["kind"] in kinds]
-    st.markdown(f"**{len(rows):,} transactions** from {since:%d %b %Y} to {until:%d %b %Y} would go.")
-    sure = st.checkbox("Delete them all", key=_k("many_sure"))
-    if st.button("Delete", type="primary", width="stretch", disabled=not (rows and sure)):
-        if attempt(lambda: desk.delete([r["id"] for r in rows]), "Transactions deleted", rerun=False):
-            _clear("many_")
-            st.rerun()
+    days, places, n = [r["date"] for r in rows], sorted({r["portfolio"] for r in rows}), len(rows)
+    kinds = Counter(KINDS[r["kind"]] for r in rows)
+    st.markdown(f"**{n:,} transaction{'' if n == 1 else 's'}** from {date.fromisoformat(min(days)):%d %b %Y} to {date.fromisoformat(max(days)):%d %b %Y}, in {_md(', '.join(places))}: "
+                f"{', '.join(f'{k} {v:,}' for k, v in kinds.most_common())}.")
+    st.caption("These are the lines the page shows." + (" The other half of a transfer, merger or demerger goes with its first." if any(r["pair"] for r in rows) else ""))
+    if st.button(f"Delete {n:,}", type="primary", width="stretch"):
+        attempt(lambda: desk.delete(tids), f"{n:,} transaction{'' if n == 1 else 's'} deleted", undo=desk)
 
 
-@st.dialog("Transfer charges")
-def _charges_form(desk: Desk, at: Scope) -> None:
-    st.caption("The charges on contract notes, counted in what each share cost or brought. Taking them out again restores the amounts as they were.")
-    pid = _place(desk, at, _k("lev_pid"))
-    a, b = st.columns(2)
-    since = a.date_input("From", value=year_start(today()), min_value=date(1950, 1, 1), max_value=today(), key=_k("lev_from"), format="DD/MM/YYYY")
-    until = b.date_input("To", value=today(), min_value=date(1950, 1, 1), max_value=today(), key=_k("lev_to"), format="DD/MM/YYYY")
-    on = st.segmented_control("Charges", ["Count them in cost", "Take them out"], default="Count them in cost", key=_k("lev_on")) != "Take them out"
-    if st.button("Save", type="primary", width="stretch", disabled=pid is None):
-        attempt(lambda: f"{desk.spread_charges(pid, since, until, on)}", "Charges transferred" if on else "Charges taken out")
+@st.dialog("Charges on contract notes")
+def _charges_form(desk: Desk, tids: list[int], on: bool) -> None:
+    n = f"{len(tids):,} line{'' if len(tids) == 1 else 's'}"
+    st.write(f"The charges of {n} would be counted in what each share cost or brought." if on else f"The amounts of {n} would go back to what they were before charges.")
+    if st.button("Count them in" if on else "Take them out", type="primary", width="stretch"):
+        attempt(lambda: desk.spread_charges(tids, on), "Charges counted in cost" if on else "Charges taken out of cost", undo=desk)
 
 
 __all__ = ["render", "render_transactions", "listed", "symbol_box", "isin_of", "REFUSALS", "join", "JOIN_NOTE"]

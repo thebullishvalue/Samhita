@@ -215,9 +215,10 @@ def test_charges_are_kept_and_can_be_moved_in_and_out_of_cost(desk, pid):
     assert note(desk, pid, spread=False) == 1005
     amount = lambda: D(desk.register(("portfolio", pid))[0]["amount"])                                                # noqa: E731
     year = date(2025, 4, 1), date(2026, 3, 31)
-    assert desk.spread_charges(pid, *year, True) == 1 and amount() == 1007        # STT is no cost by tax law
-    assert desk.spread_charges(pid, *year, True) == 0
-    desk.spread_charges(pid, *year, False)
+    ids = [r["id"] for r in desk.register(("portfolio", pid))]
+    assert desk.spread_charges(ids, True) == 1 and amount() == 1007        # STT is no cost by tax law
+    assert desk.spread_charges(ids, True) == 0
+    desk.spread_charges(ids, False)
     assert amount() == 1005
     r = statements.notes(desk, ("portfolio", pid), *year, True)
     assert r.rows[-1][4:] == [5, 1, D("0.5"), D("0.9"), D("0.6"), 0, 8]

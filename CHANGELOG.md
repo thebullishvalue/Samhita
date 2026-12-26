@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.5.1] - 2026-12-26
+### Added
+- **Undo**: whatever is entered, edited or deleted says so at the top of the page, with *Undo* beside it until the page is left. It puts everything back as it was, both halves of a transfer or merger
+  and the strategies included, and refuses when something in it has been changed since.
+- *Transactions* can be narrowed to one or more shares. What is done to many lines at once (deleting them, counting contract charges in cost) now acts on exactly the lines the page shows, and says how many. The choice of share takes the place of the search box there.
+### Changed
+- *Other transaction* is called *Add a transaction*.
+- Someone who may see only some of a family's portfolios reads *Part of* its name, not the whole family's worth.
+- A locked portfolio no longer offers to add to it in *Holdings*.
+### Fixed
+- A price left blank was saved as ₹0. It is asked for; what cost nothing is entered as 0.
+- A form that begins with a date opened with its calendar over the other fields. The calendar opens when it is pressed or reached with the Tab key.
+- On a phone the last of a chart's periods was cut off. The menu button has a name for screen readers, and the chosen place is easier to read in Slate.
+
 ## [v4.5.0] - 2026-12-26
 ### Added
 - **Update is four sections, each saying where it stands**: *Trades*, *Corporate actions*, *Check with broker*, *To settle*. The number beside *Update* is what waits to be approved and settled.

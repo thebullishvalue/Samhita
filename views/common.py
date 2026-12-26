@@ -113,19 +113,40 @@ def rate(part: Decimal, whole: Decimal) -> Decimal | None:
 
 
 # ── saving ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-def attempt(work: Callable[[], Any], done: str = "", *, rerun: bool = True) -> Any:
-    """Save, and say in plain words whether it was saved. The page is drawn again only when it was."""
+def attempt(work: Callable[[], Any], done: str = "", *, rerun: bool = True, undo: Desk | None = None) -> Any:
+    """Save, and say in plain words whether it was saved. The page is drawn again only when it was. ``undo``: the desk whose step can be taken back."""
     try:
         with st.spinner("Saving"):
             out = work()
     except REFUSALS as e:
         st.error(str(e))
         return None
-    if done:
+    st.session_state.pop("_undo", None)
+    if undo is not None and getattr(undo, "step", None):
+        st.session_state["_undo"] = (undo.step, done, _stand())
+    elif done:
         st.session_state["_said"] = done
     if rerun:
         st.rerun()
     return out if out is not None else True
+
+
+def _stand() -> tuple:
+    return st.session_state.get("_place"), st.session_state.get("holding")
+
+
+def undo(desk: Desk) -> None:
+    """What was just done, with the way back, for as long as one stays on the page."""
+    step, done, where = st.session_state.get("_undo") or (None, "", None)
+    if step is None:
+        return
+    if where != _stand():
+        st.session_state.pop("_undo")
+        return
+    with st.container(key="undo", horizontal=True, vertical_alignment="center", gap="small"):
+        st.markdown(f'<span class="undo">{escape(done)}</span>', unsafe_allow_html=True)
+        if st.button("Undo", key="undo_step"):
+            attempt(lambda: desk.take_back(step, done), "Undone")
 
 
 def say() -> None:
@@ -171,7 +192,8 @@ def scope_name(desk: Desk, at: Scope) -> str:
         return desk.strategy(key)["name"]
     family = scope_family(desk, at)
     if kind == "family":
-        return next(f["name"] for f in desk.families() if f["id"] == key)
+        name = next(f["name"] for f in desk.families() if f["id"] == key)
+        return name if desk.can_family(key, "read") else f"Part of {name}"      # someone who may see one account is not told that it is all
     return next(x["name"] for x in (desk.groups(family) if kind == "group" else desk.entities(family)) if x["id"] == key)
 
 

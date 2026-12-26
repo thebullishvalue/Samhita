@@ -636,7 +636,7 @@ class Desk(Marks):
             raise EntryError("Charges are entered without a minus sign.")
         split = {k: engine.share_out(v, [r["gross"] for r in rows]) for k, v in given.items() if v}
         levies = [{k: text(v[i]) for k, v in split.items()} | ({"stt_in": 1} if count_stt else {}) if split else None for i in range(len(rows))]
-        parts = [self._levied(x) if spread else ZERO for x in levies]
+        parts = [self.levied(x) if spread else ZERO for x in levies]
 
         def change(con):
             self._need(con, pid, "write")
@@ -649,30 +649,29 @@ class Desk(Marks):
                              settlement=settlement.strip(), levies=levy)
             self._log(con, "Contract note added", f"{day:%d %b %Y}, {len(rows)} lines", pid)
             return len(rows)
-        return self._save(f"{len(rows)} transactions added", change)
+        return self._save(f"{len(rows)} transactions added", self._step(change))
 
     @staticmethod
-    def _levied(levies: dict | None) -> Decimal:
+    def levied(levies: dict | None) -> Decimal:
         """The part of a line's charges that counts in its cost."""
         return sum((Decimal(v) for k, v in (levies or {}).items() if k != "stt_in" and (k != "stt" or levies.get("stt_in"))), ZERO)
 
-    def spread_charges(self, pid: int, since: date, until: date, on: bool) -> int:
-        """Count the charges of contract notes in what each line cost or brought, or take them out again. Returns the lines changed."""
+    def spread_charges(self, tids: Iterable[int], on: bool) -> int:
+        """Count the charges of these contract notes' lines in what each cost or brought, or take them out again. Returns the lines changed."""
         def change(con):
-            self._need(con, pid, "write")
             n = 0
-            for r in con.execute("SELECT * FROM txn WHERE portfolio_id=? AND levies IS NOT NULL AND date BETWEEN ? AND ?",
-                                 (pid, since.isoformat(), until.isoformat())).fetchall():
-                part = self._levied(json.loads(r["levies"])) if on else ZERO
+            for r in [r for tid in tids for r in con.execute("SELECT * FROM txn WHERE id=? AND levies IS NOT NULL", (tid,))]:
+                self._need(con, r["portfolio_id"], "write")
+                part = self.levied(json.loads(r["levies"])) if on else ZERO
                 more = part - Decimal(r["charges"])
                 if not more:
                     continue
                 amount = Decimal(r["amount"]) + (more if r["kind"] == "BUY" else -more)
                 con.execute("UPDATE txn SET charges=?, amount=? WHERE id=?", (text(part), text(max(ZERO, amount)), r["id"]))
                 n += 1
-            self._log(con, "Charges counted in cost" if on else "Charges taken out of cost", f"{n} lines", pid)
+            self._log(con, "Charges counted in cost" if on else "Charges taken out of cost", f"{n} lines")
             return n
-        return self._save("charges", change)
+        return self._save("charges", self._step(change))
 
     def add(self, pid: int, kind: str, asset: str, day: date, *, qty: Any = 0, amount: Any = 0, price: Any = None,
             ratio: Any = None, note: str = "", other: str = "", other_qty: Any = 0, kept: Any = None, to: int | None = None,
@@ -680,6 +679,8 @@ class Desk(Marks):
         """Any single transaction. ``other`` is the new share of a merger or demerger; ``kept`` the percentage of cost the
         old share keeps; ``to`` the portfolio that shares move to."""
         qty, amount, ratio = dec(qty), dec(amount), dec(ratio) if ratio is not None else None
+        if isinstance(price, str) and not price.strip() and not amount and qty > 0:
+            raise EntryError("Enter the price for each. If they cost nothing, enter 0.")
         if price is not None and not amount:
             amount = qty * dec(price)
         self._check(kind, day, qty, amount, ratio)
@@ -722,7 +723,7 @@ class Desk(Marks):
                     raise EntryError("Record the transfer in the portfolio the shares leave.")
                 self._insert(con, pid, aid, day, kind, qty=qty, price=each, amount=amount, ratio=ratio, note=note, tds=tds)
             self._log(con, f"{KINDS[kind]} added", f"{asset}, {day:%d %b %Y}", pid)
-        self._save("transaction added", change)
+        self._save("transaction added", self._step(change))
 
     @staticmethod
     def _taken(kind: str, amount: Decimal, tds: Any) -> Decimal:
@@ -947,7 +948,7 @@ class Desk(Marks):
                     con.execute("UPDATE assignment SET qty='' WHERE strategy_id=? AND txn_id=?", (a["strategy_id"], tid))
             self._log(con, "Transaction changed", "", old["portfolio_id"], before=old,
                       after=con.execute("SELECT * FROM txn WHERE id=?", (tid,)).fetchone())
-        self._save("transaction changed", change)
+        self._save("transaction changed", self._step(change))
 
     def delete(self, tids: Iterable[int]) -> int:
         """Delete transactions; the other half of a merger, demerger or transfer goes with its first."""
@@ -965,7 +966,55 @@ class Desk(Marks):
                     self._log(con, "Transaction deleted", "", r["portfolio_id"], before=r)
                     n += 1
             return n
-        return self._save("transactions deleted", change)
+        return self._save("transactions deleted", self._step(change))
+
+    # ── one step back ────────────────────────────────────────────────────────────────────────────────────────────
+    _BESIDE = ("assignment", "trade")       # what hangs on a transaction, and goes with it
+
+    def _step(self, change: Callable[[sqlite3.Connection], Any]) -> Callable[[sqlite3.Connection], Any]:
+        """The same change, with what it altered kept in ``self.step`` so that ``take_back`` can put it as it was."""
+        def both(con):
+            def stand():
+                return {r["id"]: dict(r) for r in con.execute("SELECT * FROM txn")}
+            was = stand()
+            beside = {t: [dict(r) for r in con.execute(f"SELECT * FROM {t}")] for t in self._BESIDE}
+            out = change(con)
+            now = stand()
+            gone = {k for k, r in was.items() if now.get(k) != r}
+            self.step = {"was": [was[k] for k in gone], "now": [r for k, r in now.items() if was.get(k) != r],
+                         "beside": {t: [r for r in rows if r["txn_id"] in gone] for t, rows in beside.items()}}
+            return out
+        return both
+
+    def take_back(self, step: dict, what: str) -> int:
+        """Undo one step: refused when anything in it has been changed since, by anyone."""
+        def change(con):
+            was, now = {r["id"]: r for r in step["was"]}, {r["id"]: r for r in step["now"]}
+            for k in {*was, *now}:
+                there = con.execute("SELECT * FROM txn WHERE id=?", (k,)).fetchone()
+                if (dict(there) if there else None) != now.get(k):
+                    raise EntryError("It has been changed since, so it cannot be undone from here.")
+            for r in was.values():
+                for table, key in (("import", r["import_id"]), ("task", r["task_id"])):
+                    if key and (row := con.execute(f"SELECT undone_at FROM {table} WHERE id=?", (key,)).fetchone()) and row[0]:
+                        raise EntryError("What it came with has been undone since, so it cannot be brought back from here.")
+            for r in [*was.values(), *now.values()]:
+                self._need(con, r["portfolio_id"], "write")
+                self._unlook(con, r["portfolio_id"], date.fromisoformat(r["date"]))
+            for k in now:
+                con.execute("DELETE FROM txn WHERE id=?", (k,))
+            for r in was.values():
+                con.execute(f"INSERT INTO txn ({','.join(r)}) VALUES ({','.join('?' * len(r))})", tuple(r.values()))
+            for table, rows in step["beside"].items():
+                for r in rows:
+                    if table != "assignment" or con.execute("SELECT 1 FROM strategy WHERE id=?", (r["strategy_id"],)).fetchone():
+                        con.execute(f"INSERT OR REPLACE INTO {table} ({','.join(r)}) VALUES ({','.join('?' * len(r))})", tuple(r.values()))
+            for aid in {r["asset_id"] for r in now.values()} - {r["asset_id"] for r in was.values()}:     # a name that came with the step, and has nothing else
+                con.execute("""DELETE FROM asset WHERE id=? AND symbol='' AND NOT EXISTS (SELECT 1 FROM txn WHERE asset_id=asset.id OR link=asset.id)
+                               AND NOT EXISTS (SELECT 1 FROM price WHERE asset_id=asset.id) AND NOT EXISTS (SELECT 1 FROM alias WHERE asset_id=asset.id)""", (aid,))
+            self._log(con, "Undone", what)
+            return len({*was, *now})
+        return self._save("undone", change)
 
     # ── import ───────────────────────────────────────────────────────────────────────────────────────────────────
     @staticmethod

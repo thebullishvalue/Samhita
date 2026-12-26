@@ -271,7 +271,7 @@ Nothing is lost. Every page, tab and button of 3.3.3, and its place.
 | · All transactions | The rail |
 | · a holding: figures, register, Set price | The share: header, Transactions; the price only where the market gives none |
 | **Transactions** · table, kind, period | Transactions |
-| · Delete many · Transfer charges | Transactions › ⋯ |
+| · Delete many · Transfer charges | Transactions, under the table: what is done to all the lines shown |
 | **Import** · files, preview, columns, names, symbols | *Update* › Trades |
 | · Imports, Undo it | *Update* › Trades, in the row |
 | · Join two names | *Update* › To settle |
