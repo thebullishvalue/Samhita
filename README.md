@@ -125,6 +125,7 @@ Summary Report.xlsx the portfolio's holdings (the app's input)
 | [Guide](docs/GUIDE.md) | Architecture and data flow, using each mode, the input file, configuration, dependencies, requirements |
 | [Vision](docs/VISION.md) | The questions the app answers, the principles behind it, what it leaves out |
 | [Product](docs/PRODUCT.md) | What Samhita is becoming, function by function |
+| [Experience](docs/EXPERIENCE.md) | Where everything will stand and how one thing leads to the next: the design, not yet built |
 | [Plan](docs/PLAN.md) | How release 3.0 was built |
 | [Changelog](CHANGELOG.md) | Every release, newest first |
 
