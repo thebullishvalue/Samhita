@@ -89,3 +89,27 @@ is kept.
 
 `core/market.py` reads the exchange's daily files, `core/importers/broker.py` the brokers', `core/statements.py` makes the
 reports and `views/reconcile.py` sets a statement beside the record.
+
+---
+
+# Samhita 3.2 · Corporate actions, income and tax
+
+Stocks and ETFs only. Due dates belong to bonds and wait for them.
+
+| Question | Settled |
+|---|---|
+| Where the actions come from | The NSE's daily bulletin, `PR…zip`, which lists every ex-date. Kept for years at one address, and free. Only the small list inside is read, so eight years take under a minute |
+| Who gets one | Whoever held the share at the close of the day before the ex-date. Actions build on each other: a bonus found first counts for the dividend after it |
+| Is it in the record already? | An entry of its kind from three days before the ex-date to seventy-five after, since some records use the day of payment. An entry on another action's own ex-date belongs to that one. A different amount is shown and never changed |
+| Fractions of a bonus share | Dropped. The company pays them in cash, which is entered as it comes |
+| Rights, buybacks, demergers, mergers | Listed, not applied. The first two depend on the owner's choice, and the bulletin gives no terms for the others |
+| Shares since renamed | The exchange's list of symbol changes leads from the old symbol to the present one |
+| Tax on dividends | 10% once a company pays over ₹5,000 in the year, ₹10,000 from April 2025; 7.5% from 14 May 2020 to March 2021. The payment that crosses the limit bears the tax of those before it |
+| Which rule for a sale | That of the day of sale: `core/tax.py` holds each change with its date. Sections are those of the 1961 Act until March 2026 and of the 2025 Act since |
+| 31 January 2018 | The day's highest price from the exchange's file, followed through later splits, mergers and demergers. A price typed by hand for that day comes first |
+| Bonus stripping | On, as in MProfit, with a switch. Bought within three months before, sold within nine after, some bonus shares still held: the loss is set aside and joins their cost |
+| Gold, silver, debt and overseas funds | Told by the fund's name, changed by hand, reported apart from equity |
+| Portfolios kept for trading | Business income: out of the gains reports, with a report of stock in trade |
+
+**Checked.** MProfit's four worked examples are tests, with its figures. On the private record every line of MProfit's gains report agrees, intraday, short and long, and so does income. The exchange's
+dividends equal those MProfit had added.

@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from core import access, engine
+from core import access, corporate, engine, tax
 from core.access import AccessError
 from core.engine import ZERO, Txn
 from core.store import Record
@@ -25,14 +25,14 @@ from core.store import Record
 #: What each kind of transaction is called on screen. The order is that of the form.
 KINDS = {
     "BUY": "Buy", "SELL": "Sell", "IPO": "IPO allotment", "RIGHTS": "Rights", "OPENING": "Opening balance",
-    "BONUS": "Bonus", "SPLIT": "Split", "DIVIDEND": "Dividend", "REINVEST": "Dividend reinvested",
+    "BONUS": "Bonus", "SPLIT": "Split", "DIVIDEND": "Dividend", "DISTRIBUTION": "Distribution", "REINVEST": "Dividend reinvested",
     "BUYBACK": "Buyback", "INSTALMENT": "Instalment paid", "CAPITAL_RETURN": "Return of capital",
     "DEMERGER": "Demerger", "DEMERGER_IN": "Demerger (new share)", "MERGER": "Merger", "MERGER_IN": "Merger (new share)",
     "TRANSFER_IN": "Transferred in", "TRANSFER_OUT": "Transferred out", "WRITE_OFF": "Written off",
 }
 _NEEDS_QTY = {"BUY", "SELL", "IPO", "RIGHTS", "OPENING", "BONUS", "REINVEST", "BUYBACK", "WRITE_OFF", "TRANSFER_IN",
               "TRANSFER_OUT", "DEMERGER_IN", "MERGER_IN"}
-_NEEDS_AMOUNT = {"DIVIDEND", "INSTALMENT", "CAPITAL_RETURN"}
+_NEEDS_AMOUNT = {"DIVIDEND", "DISTRIBUTION", "INSTALMENT", "CAPITAL_RETURN"}
 #: Changing one side of these alone would lose or invent shares, so they are deleted whole and entered again.
 _PAIRED = {"DEMERGER", "DEMERGER_IN", "MERGER", "MERGER_IN", "TRANSFER_IN", "TRANSFER_OUT"}
 _RENAMED = "renamed here"              # the source of a share's own earlier names, among the aliases
@@ -157,7 +157,7 @@ class Holding:
 def _txn(r: sqlite3.Row) -> Txn:
     return Txn(r["id"], date.fromisoformat(r["date"]), r["kind"], r["asset_id"], Decimal(r["qty"]), Decimal(r["price"]),
                Decimal(r["amount"]), date.fromisoformat(r["acquired"]) if r["acquired"] else None, r["link"],
-               Decimal(r["ratio"]) if r["ratio"] else None)
+               Decimal(r["ratio"]) if r["ratio"] else None, Decimal(r["tds"]))
 
 
 class Desk:
@@ -574,13 +574,14 @@ class Desk:
     def _insert(self, con, pid: int, aid: int, day: date, kind: str, *, qty=ZERO, price=ZERO, brokerage=ZERO, charges=ZERO,
                 amount=ZERO, acquired: date | None = None, link: int | None = None, ratio: Decimal | None = None,
                 broker: int | None = None, contract: str = "", note: str = "", pair: int | None = None, fp: str | None = None,
-                import_id: int | None = None, exchange: str = "", settlement: str = "", levies: dict | None = None) -> int:
+                import_id: int | None = None, exchange: str = "", settlement: str = "", levies: dict | None = None,
+                tds: Decimal = ZERO, task: int | None = None) -> int:
         return con.execute(
             """INSERT INTO txn (portfolio_id,asset_id,date,kind,qty,price,brokerage,charges,amount,acquired,link,ratio,broker_id,
-               contract,note,pair,fp,import_id,exchange,settlement,levies) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               contract,note,pair,fp,import_id,exchange,settlement,levies,tds,task_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (pid, aid, day.isoformat(), kind, text(qty), text(price), text(brokerage), text(charges), text(amount),
              acquired.isoformat() if acquired else None, link, text(ratio) if ratio is not None else None, broker, contract,
-             note, pair, fp, import_id, exchange, settlement, json.dumps(levies) if levies else None)).lastrowid
+             note, pair, fp, import_id, exchange, settlement, json.dumps(levies) if levies else None, text(tds), task)).lastrowid
 
     def add_note(self, pid: int, day: date, lines: list[dict], *, broker: str | None = None, contract: str = "", settlement: str = "",
                  charges: Any = 0, stt: Any = 0, count_stt: bool = False, stamp: Any = 0, gst: Any = 0, turnover: Any = 0,
@@ -649,13 +650,15 @@ class Desk:
         return self._save("charges", change)
 
     def add(self, pid: int, kind: str, asset: str, day: date, *, qty: Any = 0, amount: Any = 0, price: Any = None,
-            ratio: Any = None, note: str = "", other: str = "", other_qty: Any = 0, kept: Any = None, to: int | None = None) -> None:
+            ratio: Any = None, note: str = "", other: str = "", other_qty: Any = 0, kept: Any = None, to: int | None = None,
+            tds: Any = 0) -> None:
         """Any single transaction. ``other`` is the new share of a merger or demerger; ``kept`` the percentage of cost the
         old share keeps; ``to`` the portfolio that shares move to."""
         qty, amount, ratio = dec(qty), dec(amount), dec(ratio) if ratio is not None else None
         if price is not None and not amount:
             amount = qty * dec(price)
         self._check(kind, day, qty, amount, ratio)
+        tds = self._taken(kind, amount, tds)
         each = dec(price) if price is not None else (amount / qty if qty else ZERO)
 
         def change(con):
@@ -675,9 +678,7 @@ class Desk:
                 keep = dec(kept) / 100 if kind == "DEMERGER" else None
                 if keep is not None and not 0 < keep <= 1:
                     raise EntryError("The part of the cost that stays is between 0 and 100 percent.")
-                first = self._insert(con, pid, aid, day, kind, qty=have if kind == "MERGER" else ZERO, ratio=keep, link=new, note=note)
-                con.execute("UPDATE txn SET pair=id WHERE id=?", (first,))
-                self._insert(con, pid, new, day, f"{kind}_IN", qty=more, link=aid, note=note, pair=first)
+                self._two(con, pid, aid, new, day, kind, have, more, keep, note)
             elif kind == "TRANSFER_OUT":
                 if qty > have:
                     raise EntryError(f"Only {text(have)} were held on that day.")
@@ -690,13 +691,114 @@ class Desk:
                     con.execute("UPDATE txn SET pair=id WHERE id=?", (first,))
                     for p in pieces:
                         self._insert(con, to, aid, day, "TRANSFER_IN", qty=p.qty, price=p.cost / p.qty, amount=p.cost,
-                                     acquired=p.acquired, note=note, pair=first)
+                                     acquired=p.acquired, note=note, pair=first, ratio=(p.base if p.root == aid else ZERO))
             else:
                 if kind == "TRANSFER_IN":
                     raise EntryError("Record the transfer in the portfolio the shares leave.")
-                self._insert(con, pid, aid, day, kind, qty=qty, price=each, amount=amount, ratio=ratio, note=note)
+                self._insert(con, pid, aid, day, kind, qty=qty, price=each, amount=amount, ratio=ratio, note=note, tds=tds)
             self._log(con, f"{KINDS[kind]} added", f"{asset}, {day:%d %b %Y}", pid)
         self._save("transaction added", change)
+
+    @staticmethod
+    def _taken(kind: str, amount: Decimal, tds: Any) -> Decimal:
+        tds = dec(tds)
+        if tds and kind not in engine.INCOME or not 0 <= tds <= amount and tds:
+            raise EntryError("The tax deducted is a part of the amount received.")
+        return tds
+
+    def _two(self, con, pid: int, aid: int, new: int, day: date, kind: str, have: Decimal, more: Decimal, keep: Decimal | None, note: str,
+             task: int | None = None) -> None:
+        """Both rows of a demerger or merger."""
+        first = self._insert(con, pid, aid, day, kind, qty=have if kind == "MERGER" else ZERO, ratio=keep, link=new, note=note, task=task)
+        con.execute("UPDATE txn SET pair=id WHERE id=?", (first,))
+        self._insert(con, pid, new, day, f"{kind}_IN", qty=more, link=aid, note=note, pair=first, task=task)
+
+    # ── corporate actions ────────────────────────────────────────────────────────────────────────────────────────
+    def _due(self, con, pid: int, found: list, symbols: dict[int, str], skip: Callable[[tuple], bool]) -> list[corporate.Due]:
+        p = con.execute("SELECT * FROM portfolio WHERE id=?", (pid,)).fetchone()
+        rule = corporate.Deduction(dec(p["tds_rate"]) if p["tds_rate"] else None, dec(p["tds_floor"]) if p["tds_floor"] else None) if p["tds"] else None
+        return corporate.due([_txn(r) for r in self._rows(con, pid)], found, symbols, rule, pid, skip)
+
+    def due(self, pids: Iterable[int], found: list, symbols: dict[int, str], out: Iterable[tuple] = ()) -> list[corporate.Due]:
+        """What these corporate actions mean for the portfolios that held the shares. ``symbols``: asset → the symbol its actions come under.
+        ``out``: the keys of those to be left out, which then do not count for the ones after them."""
+        left, out = set(out), []
+        for pid in pids:
+            self.portfolio(pid)
+            out += self._due(self.record.con, pid, found, symbols, left.__contains__)
+        return sorted(out, key=lambda d: (d.day, d.asset, d.portfolio))
+
+    def apply_actions(self, chosen: list[corporate.Due], found: list, symbols: dict[int, str], what: str) -> int:
+        """Record the chosen ones, as one task that can be undone. Each is worked out again on the record as it stands now."""
+        want = {d.key for d in chosen}
+
+        def change(con):
+            tid = con.execute("INSERT INTO task (what,added,at,user_id) VALUES (?,0,?,?)", (what[:200], _stamp(), self.user_id)).lastrowid
+            n = 0
+            for pid in sorted({d.portfolio for d in chosen}):
+                self._need(con, pid, "write")
+                for d in self._due(con, pid, found, symbols, lambda key: key not in want):
+                    if d.state != "new" or d.key not in want:
+                        continue
+                    if d.kind in ("DEMERGER", "MERGER"):
+                        new = self._asset(con, d.other)
+                        if new == d.asset:
+                            raise EntryError("The new share must be a different one.")
+                        self._two(con, pid, d.asset, new, d.day, d.kind, d.held, d.qty, d.ratio, d.note, tid)
+                    else:
+                        self._insert(con, pid, d.asset, d.day, d.kind, qty=d.qty, amount=d.amount, ratio=d.ratio, tds=d.tds, note=d.note, task=tid)
+                    n += 1
+            if not n:
+                raise NothingNew("All of these are already here.")
+            con.execute("UPDATE task SET added=? WHERE id=?", (n, tid))
+            self._log(con, "Corporate actions added", f"{n} · {what}"[:200])
+            return tid
+        return self._save("corporate actions", change)
+
+    def tasks(self) -> list[dict]:
+        """What was added together, latest first: only those that touched this user's portfolios."""
+        mine = ",".join(map(str, self.rights())) or "0"
+        return [dict(r) for r in self.record.con.execute(
+            f"""SELECT k.*, u.email FROM task k LEFT JOIN user u ON u.id=k.user_id WHERE undone_at IS NULL
+                AND EXISTS (SELECT 1 FROM txn WHERE task_id=k.id AND portfolio_id IN ({mine})) ORDER BY k.id DESC""")]
+
+    def undo_task(self, tid: int) -> int:
+        def change(con):
+            row = con.execute("SELECT * FROM task WHERE id=?", (tid,)).fetchone()
+            if row is None or row["undone_at"]:
+                raise EntryError("That was already undone.")
+            for r in con.execute("SELECT DISTINCT portfolio_id FROM txn WHERE task_id=?", (tid,)).fetchall():
+                self._need(con, r[0], "write")
+            n = con.execute("DELETE FROM txn WHERE task_id=?", (tid,)).rowcount
+            con.execute("UPDATE task SET undone_at=? WHERE id=?", (_stamp(), tid))
+            self._log(con, "Corporate actions undone", f"{row['what']}: {n} removed")
+            return n
+        return self._save("corporate actions undone", change)
+
+    def set_tds(self, pid: int, on: bool, rate: Any = "", floor: Any = "") -> None:
+        """Whether tax is worked out on this portfolio's dividends; the law's own rate and limit unless others are given."""
+        rate, floor = (text(dec(x)) if str(x).strip() else "" for x in (rate, floor))
+        if rate and not 0 < dec(rate) <= 40 or floor and dec(floor) < 0:
+            raise EntryError("The rate is a percentage up to 40, and the limit an amount.")
+
+        def change(con):
+            self._need(con, pid, "write")
+            old = con.execute("SELECT tds,tds_rate,tds_floor FROM portfolio WHERE id=?", (pid,)).fetchone()
+            con.execute("UPDATE portfolio SET tds=?, tds_rate=?, tds_floor=? WHERE id=?", (int(on), rate, floor, pid))
+            self._log(con, "Tax on dividends set", "", pid, before=old)
+        self._save("tax on dividends", change)
+
+    def set_tax(self, aid: int, cls: str) -> None:
+        """How a share is taxed, when its name does not tell it rightly. Empty: by its name again."""
+        if cls and cls not in tax.CLASSES:
+            raise EntryError("Choose how it is taxed.")
+
+        def change(con):
+            self._need_asset(con, aid)
+            old = con.execute("SELECT * FROM asset WHERE id=?", (aid,)).fetchone()
+            con.execute("UPDATE asset SET tax=? WHERE id=?", (cls, aid))
+            self._log(con, "Tax class set", f"{old['name']}: {tax.CLASSES.get(cls, 'by its name')}", before=old)
+        self._save("tax class", change)
 
     def short_after(self, pid: int, lines: list[tuple[str, Decimal]], day: date) -> list[str]:
         """Which of these sales are for more shares than were held on the day: said before saving, not refused."""
@@ -710,7 +812,8 @@ class Desk:
             want[key] += qty
         return [shown[k] for k, q in want.items() if q > (held.held(ids[k])[0] if k in ids else ZERO)]
 
-    def edit(self, tid: int, *, day: date, qty: Any, price: Any, amount: Any, note: str = "", ratio: Any = None) -> None:
+    def edit(self, tid: int, *, day: date, qty: Any, price: Any, amount: Any, note: str = "", ratio: Any = None,
+             tds: Any = None) -> None:
         def change(con):
             old = con.execute("SELECT * FROM txn WHERE id=?", (tid,)).fetchone()
             if old is None:
@@ -720,8 +823,9 @@ class Desk:
                 raise EntryError("This one moves shares between two places. Delete it and enter it again.")
             new_ratio = dec(ratio) if ratio is not None else (Decimal(old["ratio"]) if old["ratio"] else None)
             self._check(old["kind"], day, dec(qty), dec(amount), new_ratio)
-            con.execute("UPDATE txn SET date=?,qty=?,price=?,amount=?,note=?,ratio=? WHERE id=?",
-                        (day.isoformat(), text(dec(qty)), text(dec(price)), text(dec(amount)), note.strip(),
+            taken = self._taken(old["kind"], dec(amount), old["tds"] if tds is None else tds)
+            con.execute("UPDATE txn SET date=?,qty=?,price=?,amount=?,note=?,tds=?,ratio=? WHERE id=?",
+                        (day.isoformat(), text(dec(qty)), text(dec(price)), text(dec(amount)), note.strip(), text(taken),
                          text(new_ratio) if new_ratio is not None else None, tid))
             self._log(con, "Transaction changed", "", old["portfolio_id"], before=old,
                       after=con.execute("SELECT * FROM txn WHERE id=?", (tid,)).fetchone())
@@ -1046,7 +1150,7 @@ class Desk:
         for pid in self.members(scope):
             book, txns = self.book(pid, upto), self.txns(pid)
             cash += engine.flows(txns, book, None, upto)
-            income += sum((t.amount for t in txns if t.kind == "DIVIDEND" and (upto is None or t.date <= upto)), ZERO)
+            income += sum((t.amount for t in txns if t.kind in engine.INCOME and (upto is None or t.date <= upto)), ZERO)
             realised += sum((m.gain for m in book.matches), ZERO)
         end = upto or today()
         return {"in": -sum((a for _, a in cash if a < 0), ZERO), "gain": value + sum((a for _, a in cash), ZERO),

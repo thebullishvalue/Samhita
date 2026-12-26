@@ -770,7 +770,7 @@ files in the second phase.
 | Charges can be un-transferred; Edit and Delete leave a trail | The user sees MProfit's behaviour; nothing is lost beneath |
 | Sales with no purchase are listed above the gains total | MProfit leaves them out silently |
 
-**3.0 and 3.1 are built.** Next is 3.2, corporate actions, income and tax. `samhita-data` exists and is private. Names of people and accounts are entered in the app, never in the code.
+**3.0, 3.1 and 3.2 are built**, for stocks and ETFs. Next is 3.3. `samhita-data` exists and is private. Names of people and accounts are entered in the app, never in the code.
 
 ---
 
@@ -790,5 +790,5 @@ files in the second phase.
 [bonus stripping](https://cleartax.in/s/bonus-stripping), [its section](https://www.incometaxindia.gov.in/w/section-94-58) · [section 196](https://www.incometaxindia.gov.in/w/section-196-78) and [198](https://www.incometaxindia.gov.in/w/section-198-78) of the 2025 Act · [equity rates](https://www.businesstoday.in/personal-finance/tax/story/capital-gain-tax-after-budget-2025-latest-ltcg-stcg-rates-on-various-assets-post-budget-2025-463274-2025-02-03) ·
 [buybacks from April 2026](https://taxguru.in/income-tax/buyback-taxation-shifted-dividend-capital-gains-1st-april-2026.html). **Others:** [what funds hold, AMFI](https://www.amfiindia.com/online-center/portfolio-disclosure) · [files on Streamlit Cloud](https://docs.streamlit.io/develop/concepts/connections/connecting-to-data).
 
-**To confirm with a chartered accountant before 3.2:** gold bonds redeemed early after April 2026 (sources disagree) · bonus stripping for shares under the 2025 Act · holding period of bonus and demerged shares · overseas funds · buybacks between October 2024 and March 2026. MProfit's own help page on bonds still shows the
+**To confirm with a chartered accountant, before a return is filed from these reports:** gold bonds redeemed early after April 2026 (sources disagree) · bonus stripping for shares under the 2025 Act · holding period of bonus and demerged shares · overseas funds · buybacks between October 2024 and March 2026. MProfit's own help page on bonds still shows the
 rates from before July 2024, so its reports, not that page, are the test.

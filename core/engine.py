@@ -22,7 +22,9 @@ ZERO = Decimal(0)
 PURCHASES = {"BUY", "IPO", "RIGHTS", "OPENING", "REINVEST"}
 #: Takes shares away for money.
 SALES = {"SELL", "BUYBACK", "WRITE_OFF"}
-INCOME = {"DIVIDEND"}
+INCOME = {"DIVIDEND", "DISTRIBUTION"}
+#: Shares bought before this day's end may take its highest price as their cost.
+FAIR_DAY = date(2018, 1, 31)
 #: Only these two meet each other on one day; an allotment or an opening balance is never an intraday trade.
 _DAY_TRADES = {"BUY": "SELL"}
 
@@ -38,7 +40,8 @@ class Txn:
     amount: Decimal = ZERO              # what the transaction cost or brought, charges included
     acquired: date | None = None        # for shares moved in: when they were first bought
     link: int | None = None             # the other share in a merger or demerger
-    ratio: Decimal | None = None        # split: new shares for each old one. Demerger: share of cost kept, 0 to 1
+    ratio: Decimal | None = None        # split: new shares for each old one. Demerger: share of cost kept, 0 to 1. Moved in: see Lot.base
+    tds: Decimal = ZERO                 # tax taken from an income before it was paid
 
 
 @dataclass(slots=True)
@@ -48,6 +51,8 @@ class Lot:
     cost: Decimal                       # of all of qty, not of one
     txn: int
     bonus: bool = False
+    root: int = 0                       # the share this was on 31 January 2018, or when bought if later
+    base: Decimal = ZERO                # and how many of it: splits, mergers and demergers since do not change what that day's price covers
 
 
 @dataclass(slots=True)
@@ -62,6 +67,8 @@ class Match:
     sale_id: int
     buy_id: int
     intraday: bool
+    root: int = 0
+    base: Decimal = ZERO
 
     @property
     def gain(self) -> Decimal:
@@ -107,7 +114,9 @@ def _take(lots: list[Lot], want: Decimal) -> tuple[list[Lot], Decimal]:
             used += 1
         else:
             part = lot.cost * want / lot.qty
-            out.append(Lot(lot.acquired, want, part, lot.txn, lot.bonus))
+            base = lot.base * want / lot.qty
+            out.append(Lot(lot.acquired, want, part, lot.txn, lot.bonus, lot.root, base))
+            lot.base -= base
             lot.qty -= want
             lot.cost -= part
             want = ZERO
@@ -140,10 +149,12 @@ def _corporate(book: Book, t: Txn, day: list[Txn]) -> None:
     total = sum((x.cost for x in lots), ZERO)
     count = sum((x.qty for x in lots), ZERO)
     if t.kind == "BONUS":
-        lots.append(Lot(t.date, t.qty, ZERO, t.id, True))
+        lots.append(Lot(t.date, t.qty, ZERO, t.id, True, t.asset, t.qty))
     elif t.kind == "SPLIT" and t.ratio and count:
         for x, qty in zip(lots, _portions(lots, count * t.ratio)):
             x.qty = qty
+            if t.date <= FAIR_DAY:
+                x.base = qty
     elif t.kind == "INSTALMENT" and count:
         for x in lots:
             x.cost += t.amount * x.qty / count
@@ -157,21 +168,24 @@ def _corporate(book: Book, t: Txn, day: list[Txn]) -> None:
         if new is not None:
             given = new.amount if t.ratio is None else total * (1 - keep)
             into = book.lots.setdefault(new.asset, [])
-            into.extend(Lot(x.acquired, qty, given * x.cost / total if total else ZERO, new.id) for x, qty in zip(lots, _portions(lots, new.qty)))
+            into.extend(Lot(x.acquired, qty, given * x.cost / total if total else ZERO, new.id, False,
+                            *((new.asset, qty) if t.date <= FAIR_DAY else (x.root, x.base * (1 - keep)))) for x, qty in zip(lots, _portions(lots, new.qty)))
             into.sort(key=lambda x: x.acquired)
             book.carried.append((t.date, t.asset, new.asset, given))
         for x in lots:
             x.cost *= keep
+            if t.date > FAIR_DAY and new is not None:
+                x.base *= keep
     elif t.kind == "MERGER":
         new = _other_side(t, day)
         if new is not None and count:
             into = book.lots.setdefault(new.asset, [])
-            into.extend(Lot(x.acquired, qty, x.cost, new.id) for x, qty in zip(lots, _portions(lots, new.qty)))
+            into.extend(Lot(x.acquired, qty, x.cost, new.id, x.bonus, *((new.asset, qty) if t.date <= FAIR_DAY else (x.root, x.base))) for x, qty in zip(lots, _portions(lots, new.qty)))
             into.sort(key=lambda x: x.acquired)
             book.carried.append((t.date, t.asset, new.asset, total))
         lots.clear()
     elif t.kind == "TRANSFER_IN":
-        lots.append(Lot(t.acquired or t.date, t.qty, t.amount, t.id))
+        lots.append(Lot(t.acquired or t.date, t.qty, t.amount, t.id, False, t.asset, t.qty if t.ratio is None else t.ratio))
         lots.sort(key=lambda x: x.acquired)
     elif t.kind == "TRANSFER_OUT":
         _, short = _take(lots, t.qty)
@@ -199,7 +213,7 @@ def run(txns: Iterable[Txn], upto: date | None = None, intraday: bool = True) ->
                 if t.kind in SALES:
                     sales.append(t)
                 elif t.qty > 0:
-                    buys.append(Lot(t.date, t.qty, t.amount, t.id))
+                    buys.append(Lot(t.date, t.qty, t.amount, t.id, False, t.asset, t.qty))
             elif t.kind not in INCOME and t.kind not in _FOLLOWS:
                 _corporate(book, t, day)
         kinds = {t.id: t.kind for t in day}
@@ -213,7 +227,7 @@ def run(txns: Iterable[Txn], upto: date | None = None, intraday: bool = True) ->
                 pieces, left[sale.id] = _take(source, left[sale.id])
                 book.matches.extend(
                     Match(sale.date, asset, p.acquired, p.qty, sale.amount * p.qty / sale.qty, p.cost, sale.id, p.txn,
-                          same_day) for p in pieces)
+                          same_day, p.root, p.base) for p in pieces)
 
             if intraday:
                 day_buys = [b for b in buys if kinds[b.txn] in _DAY_TRADES]

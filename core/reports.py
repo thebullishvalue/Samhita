@@ -26,7 +26,8 @@ def indian(value, places: int = 2) -> str:
     return f"{minus}{whole}{dot}{part}"
 
 
-def excel(title: str, about: list[str], firm: dict[str, str], table: Table, formats: list[str], total: bool = True) -> bytes:
+def excel(title: str, about: list[str], firm: dict[str, str], table: Table, formats: list[str], total: bool = True,
+          strong: frozenset[int] | set[int] = frozenset()) -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
@@ -58,7 +59,7 @@ def excel(title: str, about: list[str], firm: dict[str, str], table: Table, form
             c = ws.cell(r, i, v if v is None or isinstance(v, (str, date)) else float(v))
             if isinstance(v, str):
                 c.data_type = "s"               # a name that begins like a formula stays a name
-            c.number_format, c.font = "DD/MM/YYYY" if isinstance(v, date) else formats[i - 1], Font(bold=last, size=10)
+            c.number_format, formats[i - 1], Font(bold=last or r - n - 1 in strong, size=10)
             if last:
                 c.border = Border(top=rule)
     ws.column_dimensions["A"].width = 46
@@ -71,9 +72,10 @@ def excel(title: str, about: list[str], firm: dict[str, str], table: Table, form
     return out.getvalue()
 
 
-def pdf(title: str, about: list[str], firm: dict[str, str], table: Table, places: list[int], total: bool = True) -> bytes:
+def pdf(title: str, about: list[str], firm: dict[str, str], table: Table, places: list[int], total: bool = True,
+        strong: frozenset[int] | set[int] = frozenset()) -> bytes:
     from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.pagesizes import A3, A4, landscape
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, TableStyle
@@ -86,6 +88,7 @@ def pdf(title: str, about: list[str], firm: dict[str, str], table: Table, places
     story += [Spacer(1, 4 * mm), Paragraph(escape(title), ParagraphStyle("t", bold, fontSize=14, leading=18))]
     story += [Paragraph(escape(a), ParagraphStyle("a", base, textColor=dim)) for a in about] + [Spacer(1, 4 * mm)]
     head, rows = table
+    sheet = landscape(A3 if len(head) > 11 else A4)         # so that a long row of figures is not broken
 
     def show(v, i, last):
         if isinstance(v, date):
@@ -96,9 +99,9 @@ def pdf(title: str, about: list[str], firm: dict[str, str], table: Table, places
         return Paragraph(f"<b>{text}</b>" if last else text, right)
 
     data = [[Paragraph(f"<b>{escape(h)}</b>", right if i else base) for i, h in enumerate(head)]]
-    data += [[show(v, i, total and n == len(rows)) for i, v in enumerate(row)] for n, row in enumerate(rows, 1)]
-    width = landscape(A4)[0] - 24 * mm
-    first = width * 0.28
+    data += [[show(v, i, total and n == len(rows) or n - 1 in strong) for i, v in enumerate(row)] for n, row in enumerate(rows, 1)]
+    width = sheet[0] - 24 * mm
+    first = width * (0.2 if len(head) > 11 else 0.28)
     grid = Grid(data, colWidths=[first, *[(width - first) / (len(head) - 1)] * (len(head) - 1)], repeatRows=1)
     grid.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EEF1F5")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                               ("LINEBELOW", (0, 0), (-1, -2), 0.25, colors.HexColor("#DDE2E9")), ("LINEABOVE", (0, -1), (-1, -1), 0.8, dim),
@@ -109,9 +112,9 @@ def pdf(title: str, about: list[str], firm: dict[str, str], table: Table, places
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(dim)
         canvas.drawString(12 * mm, 8 * mm, f"Samhita · {today():%d %b %Y}")
-        canvas.drawRightString(landscape(A4)[0] - 12 * mm, 8 * mm, f"Page {doc.page}")
+        canvas.drawRightString(sheet[0] - 12 * mm, 8 * mm, f"Page {doc.page}")
 
     out = io.BytesIO()
-    SimpleDocTemplate(out, pagesize=landscape(A4), leftMargin=12 * mm, rightMargin=12 * mm, topMargin=12 * mm, bottomMargin=14 * mm,
+    SimpleDocTemplate(out, pagesize=sheet, leftMargin=12 * mm, rightMargin=12 * mm, topMargin=12 * mm, bottomMargin=14 * mm,
                       title=title, author="Samhita").build(story, onFirstPage=foot, onLaterPages=foot)
     return out.getvalue()

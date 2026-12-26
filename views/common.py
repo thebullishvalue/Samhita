@@ -184,11 +184,13 @@ def period(desk: Desk, at: Scope, key: str, left, right, start: str = "This fina
     now, first = today(), year_start(today())
     choices = {"This financial year": (first, now), "Last financial year": (date(first.year - 1, 4, 1), first - timedelta(days=1)),
                "All to date": (date(1950, 1, 1), now), "Own dates": None}
+    begun = min((t.date for p in desk.members(at) for t in desk.txns(p)), default=now)
+    choices |= {f"{y}-{(y + 1) % 100:02d}": (date(y, 4, 1), date(y + 1, 3, 31)) for y in range(first.year - 2, year_start(begun).year - 1, -1)}
     pick = st.selectbox("Period", list(choices), index=list(choices).index(start), key=f"{key}_period")
     if choices[pick]:
         since, until = choices[pick]
         if pick == "All to date":
-            since = min((t.date for p in desk.members(at) for t in desk.txns(p)), default=now)
+            since = begun
         return since, until
     # Neither box limits the other: a limit that moves would throw away what was chosen in it.
     days = [place.date_input(label, value=start_on, min_value=date(1950, 1, 1), max_value=now, key=f"{key}_{label.lower()}", format="DD/MM/YYYY")
@@ -200,6 +202,49 @@ def period(desk: Desk, at: Scope, key: str, left, right, start: str = "This fina
 def exchange_day(d: date):
     from core import market
     return market.last_session(d)
+
+
+@st.cache_data(show_spinner=False, max_entries=1, ttl=86400)
+def symbol_changes() -> list[tuple[date, str, str]]:
+    from core import actions
+    out = actions.renamed()
+    if not out:
+        symbol_changes.clear()
+    return out
+
+
+def symbols_of(desk: Desk) -> dict[int, str]:
+    """Each share's symbol as it is today; for one that was never given any, what its name certainly means on the exchange's list."""
+    from core import actions, listing
+    from views.portfolio import listed
+    assets, df = desk.assets(), listed()
+    meant = listing.match([a["name"] for a in assets.values() if not a["symbol"]], df)
+    out = {k: s for k, a in assets.items() if (s := a["symbol"] or meant.get(a["name"], ("", ""))[0])}
+    now, first = set(df["SYMBOL"]) if len(df) else set(), {}
+    for p in desk.portfolios():
+        for t in desk.txns(p["id"]):
+            first[t.asset] = min(first.get(t.asset, t.date), t.date)
+    name = actions.now_called(symbol_changes())
+    return {k: s if s in now or k not in first else name(s, first[k]) for k, s in out.items()}
+
+
+def tax_choice(desk: Desk, at: Scope, equity: bool, stripping: bool):
+    """How each share is taxed, and its price on 31 January 2018 when one held here is old enough to need it."""
+    from core import actions, tax
+    from core.engine import FAIR_DAY
+    from core.statements import Choice
+    from views.portfolio import listed
+    assets, df = desk.assets(), listed()
+    index = dict(zip(df["SYMBOL"], df["INDEX"])) if len(df) else {}
+    kinds = {k: tax.class_of(a["name"], a["isin"], index.get(a["symbol"], ""), a["tax"]) for k, a in assets.items()}
+    fair: dict[int, Decimal] = {}
+    if any((t.acquired or t.date) <= FAIR_DAY for p in desk.members(at) for t in desk.txns(p)):
+        with st.spinner("Reading the prices of 31 January 2018"):
+            _, day = exchange_day(FAIR_DAY)
+        symbols = symbols_of(desk)
+        by_hand = {k: p for k in assets for d, p in desk.prices(k) if d == FAIR_DAY}
+        fair = tax.fair_prices([{**a, "symbol": symbols.get(k, "")} for k, a in assets.items()], day, actions.now_called(symbol_changes()), by_hand)
+    return Choice(lambda a: kinds.get(a, "EQUITY"), fair.get, equity, stripping), kinds
 
 
 def quotes_on(desk: Desk, at: Scope, d: date) -> tuple[dict[str, tuple[float, float]], date | None]:

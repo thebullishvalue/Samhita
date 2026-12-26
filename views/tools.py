@@ -76,9 +76,20 @@ def _portfolio_form(desk: Desk, family: int, rows: list[dict] | None) -> None:
                           "without setting same-day trades apart.")
     aside = st.checkbox("Leave out of the family's total", bool(p.get("aside")), key=k + "aside", help="For a list that repeats what other "
                         "portfolios already hold.")
+    tds = st.checkbox("Work out tax deducted on dividends", bool(p.get("tds")), key=k + "tds", help="For dividends that Corporate actions adds. The law's own "
+                      "rate and yearly limit are used unless others are given.")
+    rate = floor = ""
+    if tds:
+        a, b = st.columns(2)
+        rate = a.text_input("Percentage", p.get("tds_rate", ""), key=k + "rate", placeholder="By law: 10")
+        floor = b.text_input("When a company pays more than", p.get("tds_floor", ""), key=k + "floor", placeholder="By law: 10,000 a year")
     if st.button("Save", type="primary", width="stretch"):
-        attempt(lambda: desk.save_portfolio(to, name, pid=p.get("id"), full_name=full, entity=entity, broker=broker, trading=trading, aside=aside),
-                "Portfolio saved")
+        def work():
+            pid = desk.save_portfolio(to, name, pid=p.get("id"), full_name=full, entity=entity, broker=broker, trading=trading, aside=aside)
+            if (tds, rate, floor) != (bool(p.get("tds")), p.get("tds_rate", ""), p.get("tds_floor", "")):
+                desk.set_tds(pid, tds, rate if tds else "", floor if tds else "")
+            return True
+        attempt(work, "Portfolio saved")
     if p:
         if st.button("Unlock" if p["locked"] else "Lock", key=k + "lock", help="A locked portfolio cannot be changed until it is unlocked."):
             attempt(lambda: desk.lock_portfolio(p["id"], not p["locked"]), "Unlocked" if p["locked"] else "Locked")

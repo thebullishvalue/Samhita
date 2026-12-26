@@ -31,7 +31,7 @@ from plotly.subplots import make_subplots
 from streamlit.components.v1 import html as components_html
 
 from views import common as ledger
-from views import gate, importing, portfolio, rail, reports, tools
+from views import actions, gate, importing, portfolio, rail, reports, tools
 from ui.theme import (
     _zero_unsigned,
     COMPANY,
@@ -1426,7 +1426,7 @@ def main() -> None:
         if desk is None:
             # Every address is still a page, so a link opened before signing in leads where it should afterwards.
             st.navigation([st.Page(lambda: None, title=p.title(), url_path=p, default=p == "portfolio") for p in (
-                "portfolio", "transactions", "import", "reports", "dashboard", "analytics", "position", "tools")], position="hidden")
+                "portfolio", "transactions", "import", "actions", "reports", "dashboard", "analytics", "position", "tools")], position="hidden")
             with st.sidebar:
                 _render_appearance_control()
             _render_footer()
@@ -1444,11 +1444,14 @@ def main() -> None:
         "transactions": st.Page(lambda: portfolio.render_transactions(desk, scope), title="Transactions",
                                 icon=":material/receipt_long:", url_path="transactions"),
         "import": st.Page(lambda: importing.render(desk), title="Import", icon=":material/upload_file:", url_path="import"),
+        "actions": st.Page(lambda: actions.render(desk, scope), title="Corporate actions", icon=":material/call_split:", url_path="actions"),
         "reports": st.Page(lambda: reports.render(desk, scope, _pairs(), _as_of()), title="Reports", icon=":material/description:",
                            url_path="reports"),
     }
     if desk is not None and not desk.is_admin and not ledger.writable(desk, "import"):
         own.pop("import")
+    if desk is not None and not ledger.writable(desk):
+        own.pop("actions")
     tools_page = [] if desk is None else [st.Page(lambda: tools.render(desk), title="Tools", icon=":material/settings:", url_path="tools")]
     home = "dashboard" if desk is None else "portfolio"
     page = st.navigation([

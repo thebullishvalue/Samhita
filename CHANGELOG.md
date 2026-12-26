@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v3.2.0] - 2026-12-26
+Corporate actions, income and tax.
+### Added
+- **Corporate actions** as a page: dividends, bonuses, splits and trusts' distributions from the exchange's own lists, for
+  what each portfolio held the day before. What is in the record already is left alone. Each run is one task, to be undone
+  whole. Rights, buybacks, demergers and mergers are listed for a person.
+- **By hand, for everyone at once**: a bonus, split, dividend, demerger or merger entered once, applied to every portfolio
+  that held the share.
+- **Tax deducted on dividends**, by the law's rate and yearly limit or your own, in portfolios that ask for it.
+- **Capital gains**: summary by advance-tax period, ITR format, Schedule 112A, unrealised, each by the law of the day of
+  sale. The price of 31 January 2018 and bonus stripping are applied. ClearTax and Winman formats.
+- **Income**, summary and detailed; historical valuation; profit and loss; stock in trade.
+- Gold, silver, debt and overseas funds are taxed by their own rules and reported apart. *Name and symbol* can say which.
+- Reports are chosen by kind, and for every past financial year.
+### Changed
+- The record moves to its third form when first opened. Earlier versions stay in the store.
+
 ## [v3.1.2] - 2026-12-26
 A fourth reading of 3.0 and 3.1: the arithmetic against an independent calculation, rights, saving, and names.
 ### Added

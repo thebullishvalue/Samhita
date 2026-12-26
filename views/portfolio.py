@@ -9,6 +9,7 @@ from html import escape
 
 import streamlit as st
 
+from core import tax
 from core.engine import ZERO
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
 from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail, render_top_bar
@@ -26,7 +27,7 @@ _COLUMNS = [
 _MENU = [
     dict(id="open", label="View transactions"), dict(id="trade", label="Buy or sell", when="write"),
     dict(label="Other transactions", when="write"), dict(id="add:BONUS", label="Bonus received", when="write"),
-    dict(id="add:SPLIT", label="Split", when="write"), dict(id="add:DIVIDEND", label="Dividend", when="write"),
+    dict(id="add:SPLIT", label="Split", when="write"), dict(id="add:DIVIDEND", label="Dividend", when="write"), dict(id="actions", label="Corporate actions", when="write"),
     dict(id="add:DEMERGER", label="Demerger", when="write"), dict(id="add:MERGER", label="Merger", when="write"),
     dict(id="add:TRANSFER_OUT", label="Transfer to another portfolio", when="write"), dict(id="add:", label="Any other", when="write"),
     dict(label="Share", when="write"), dict(id="price", label="Set price", when="write"), dict(id="share", label="Name and symbol", when="write"),
@@ -168,6 +169,8 @@ def _toolbar(desk: Desk, at: Scope) -> None:
                 _ask(kind="add:")
         if (imports or desk.is_admin) and st.button("Import"):
             go("import")
+        if write and st.button("Corporate actions"):
+            go("actions", _ca_asset=None)
         if st.button("All transactions"):
             go("transactions")
         if write and desk.unmatched(at) and st.button("Enter missing purchases"):
@@ -186,6 +189,8 @@ def _act(desk: Desk, at: Scope, act: str, row: str) -> None:
     if act == "open":
         st.session_state["holding"] = aid
         st.rerun()
+    if act == "actions":
+        go("actions", _ca_asset=aid, ca_view="From the exchange")
     _ask(kind=act, asset=aid)
 
 
@@ -220,7 +225,7 @@ def register_table(desk: Desk, rows: list[dict], key: str, *, named: bool, place
             extra = abs(amount - qty * price)
         about = [r["asset"]] if named else []
         about += [r["portfolio"]] if placed else []
-        about += [x for x in (r["broker"], r["other"] and f"with {r['other']}", r["note"]) if x]
+        about += [x for x in (dec(r["tds"]) and f"TDS ₹{money(dec(r['tds']))}", r["broker"], r["other"] and f"with {r['other']}", r["note"]) if x]
         out.append({"id": str(r["id"]), "cells": {
             "kind": [KINDS[r["kind"]], " · ".join(about)], "date": f"{date.fromisoformat(r['date']):%d %b %Y}",
             "qty": count(qty) if qty else (f"× {text(dec(r['ratio']))}" if r["kind"] == "SPLIT" else NONE), "price": money(price) if price else NONE,
@@ -426,7 +431,7 @@ def _clear(*starts: str) -> None:
 
 #: Their amount is the quantity at a price, with charges.
 _PRICED = ("BUY", "SELL", "IPO", "RIGHTS", "OPENING", "REINVEST", "BUYBACK")
-_BY_HAND = ["IPO", "RIGHTS", "OPENING", "BONUS", "SPLIT", "DIVIDEND", "REINVEST", "BUYBACK", "DEMERGER", "MERGER", "TRANSFER_OUT",
+_BY_HAND = ["IPO", "RIGHTS", "OPENING", "BONUS", "SPLIT", "DIVIDEND", "DISTRIBUTION", "REINVEST", "BUYBACK", "DEMERGER", "MERGER", "TRANSFER_OUT",
             "INSTALMENT", "CAPITAL_RETURN", "WRITE_OFF"]
 
 
@@ -447,7 +452,10 @@ def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None) -> None:
         a, b = st.columns(2)
         new, old = a.text_input("New shares", "5", key="oth_new"), b.text_input("for every old", "1", key="oth_old")
         given = {"new": new, "old": old}
-    elif kind in ("DIVIDEND", "INSTALMENT", "CAPITAL_RETURN"):
+    elif kind in ("DIVIDEND", "DISTRIBUTION"):
+        a, b = st.columns(2)
+        given = {"amount": a.text_input("Amount in all, before tax", key="oth_amt"), "tds": b.text_input("Tax deducted", key="oth_tds", placeholder="None")}
+    elif kind in ("INSTALMENT", "CAPITAL_RETURN"):
         given = {"amount": st.text_input("Amount in all", key="oth_amt")}
     elif kind == "WRITE_OFF":
         given = {"qty": st.text_input("Quantity", key="oth_qty")}
@@ -558,12 +566,17 @@ def _share_form(desk: Desk, aid: int) -> None:
     name = st.text_input("Name", asset["name"])
     symbol = symbol_box("Symbol", asset["symbol"], f"share_sym_{aid}")
     st.caption("A BSE share is written with .BO after its code.")
+    by_name = tax.CLASSES[tax.class_of(asset["name"], asset["isin"])]
+    kinds = ["", *tax.CLASSES]
+    cls = st.selectbox("Taxed as", kinds, index=kinds.index(asset["tax"]), format_func=lambda k: tax.CLASSES.get(k, f"By its name: {by_name.lower()}"))
     if st.button("Save", type="primary", width="stretch"):
         def work():
             if name.strip() != asset["name"]:
                 desk.rename_asset(aid, name)
             if (symbol or "") != asset["symbol"]:
                 desk.set_symbols({aid: (symbol or "", isin_of((symbol or "").upper()))})
+            if cls != asset["tax"]:
+                desk.set_tax(aid, cls)
             return True
         attempt(work, "Saved")
     with st.expander("It is the same as another share"):
@@ -603,6 +616,7 @@ def _edit_form(desk: Desk, at: Scope, tid: int) -> None:
     qty, price = a.text_input("Quantity", r["qty"]), b.text_input("Price", r["price"])
     amount = c.text_input("Amount, with charges", r["amount"])
     ratio = st.text_input("New shares for each old one", r["ratio"]) if r["kind"] == "SPLIT" else None
+    tds = st.text_input("Tax deducted", r["tds"]) if r["kind"] in ("DIVIDEND", "DISTRIBUTION") else None
     note = st.text_input("Note", r["note"])
     if st.button("Save", type="primary", width="stretch"):
         def work():
@@ -611,7 +625,7 @@ def _edit_form(desk: Desk, at: Scope, tid: int) -> None:
                 # The amount follows the quantity and price, keeping the charges it had.
                 extra = dec(r["amount"]) - dec(r["qty"]) * dec(r["price"])
                 now = dec(qty) * dec(price) + extra
-            desk.edit(tid, day=day, qty=qty, price=price, amount=now, note=note, ratio=ratio)
+            desk.edit(tid, day=day, qty=qty, price=price, amount=now, note=note, ratio=ratio, tds=tds)
             return True
         attempt(work, "Transaction saved")
 

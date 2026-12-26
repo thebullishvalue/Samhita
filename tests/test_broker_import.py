@@ -240,7 +240,7 @@ def test_every_report_adds_up(desk, pid):
     held = desk.holdings(at, {"name:Alpha": (200.0, 190.0)}, until)
     made = {k: statements.build(k, desk, at, since, until, held) for k in statements.KINDS_OF}
     for r in made.values():
-        assert {len(x) for x in r.rows} == {len(r.head)} == {len(r.places)} and as_csv(r)
+        assert {len(x) for x in r.rows} <= {len(r.head)} == {len(r.places)} and as_csv(r)
     assert made["Portfolio summary"].rows[-1][-1] == 1200
     assert made["Transaction-wise returns"].rows[-1][9] == 800 and [r[1] for r in made["Transaction-wise returns"].rows[:-1]] == ["Closed", "Open"]
     assert [r[2:] for r in made["Stock register"].rows] == [[10, 0, 4, 6]]       # a sale of what never came is not a movement

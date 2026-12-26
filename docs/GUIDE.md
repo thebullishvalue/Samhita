@@ -181,6 +181,22 @@ file asks once which column is which.
 - Trades already here from MProfit's export or typed by hand are left out, unless you tick them.
 - **Bring in the earliest year first.** A sale of shares bought before the file begins has no purchase behind it.
 
+### Corporate actions
+
+*Corporate actions* finds the dividends, bonuses, splits and trusts' distributions that the NSE listed, for what each portfolio held the day before. Bring in every transaction first, then *Find*. *Leave out* what you do not want and *Add* the rest. What is already in the record is left alone, so it can be run again at any time. *Undo task* takes the whole run out; *Added before* does so later.
+
+- **Rights and buybacks** are only listed: enter them from Portfolio if you took part.
+- **Demergers and mergers** need the company's ratio and split of cost. *By hand* enters one once, for every portfolio that held the share.
+- **Tax deducted on dividends** is worked out where a portfolio asks for it: *Tools › Portfolios › Change one*.
+
+### Tax reports
+
+*Reports › Capital gains* uses the law of each day of sale. Shares and equity funds stand apart from gold, silver, debt and overseas funds; if one is on the wrong side, change it under *Name and symbol*. A sale with no purchase in the record is named above the report and is not counted.
+
+The ClearTax and Winman files have the columns of those programs' own sheets. Copy the figures across and leave blank columns blank. The return's Schedule 112A has its own template on the portal, which changes by year.
+
+**Have a chartered accountant look before you file.** Still open: bonus stripping under the 2025 Act, how long bonus and demerged shares count as held, overseas funds, and buybacks since October 2024.
+
 ### Checking against the broker
 
 **Tools → Reconcile** takes a holding statement: any sheet with an ISIN, symbol or name and a quantity. Choose the
