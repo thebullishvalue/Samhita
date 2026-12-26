@@ -33,11 +33,15 @@ _DEBT = re.compile(r"liquid|\bg-?\s?sec|gilt|1d rate|overnight|bharat bond|\bsdl
 _OTHER = re.compile(r"\bgold|\bsilver|nasdaq|s\s?&\s?p\s?500|\bnyse|fang|hang ?seng|hong kong|\bchina\b|\bjapan\b|\bus\b|\bglobal\b|\bworld\b|commodit", re.I)
 
 
+def is_company(name: str, isin: str = "", index: str = "") -> bool:
+    return isin.startswith("INE") or not (isin.startswith("INF") or bool(index) or bool(_FUND.search(name)))
+
+
 def class_of(name: str, isin: str = "", index: str = "", chosen: str = "") -> str:
     """How a holding is taxed. A company's share is equity whatever its name; a fund is told by what it holds."""
     if chosen in CLASSES:
         return chosen
-    if isin.startswith("INE") or not (isin.startswith("INF") or index or _FUND.search(name)):
+    if is_company(name, isin, index):
         return "EQUITY"
     said = f"{name} {index}"
     if "commodities etf" in said.lower():       # of companies that deal in them

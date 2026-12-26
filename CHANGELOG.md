@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.2.0] - 2026-12-26
+### Changed
+- **Holdings › Allocation is made anew**, from one question: what is the money made of, and how much rides on any one thing? Each holding is told apart as a
+  single company or a broad market, sector and theme, overseas, gold and silver, or debt fund. One table, by *Kind*, *Holding*, *Portfolio* or *Person*, gives each line's part of the
+  value beside its part of the cost, and opens to the holdings in it.
+- **What stands out** is said in words: a single company that is a tenth or more, and who holds it; funds that follow the same index; how much the
+  largest hold; how many are too small to matter.
+### Removed
+- The Dashboard's charts and measures that 4.1.0 had put under *More measures*: win rate, concentration indices, Lorenz curve, bubbles. What each holding
+  gained is in *List* and under Performance.
+
 ## [v4.1.0] - 2026-12-26
 Overview is built anew. It was the old Dashboard in a new frame, with a second table of holdings in it. No calculation is changed.
 ### Changed

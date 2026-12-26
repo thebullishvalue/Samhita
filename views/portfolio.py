@@ -14,7 +14,7 @@ from core.strategy import CHOSEN
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
 from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, REFUSALS, a_year, apart, attempt, count, go, money, percent, period, rate, rupees, scope_family, scope_name, signed, today, tabs, title, tone, writable, year_start)
+from views.common import (NONE, REFUSALS, a_year, apart, attempt, count, go, money, percent, period, rate, rupees, scope_family, scope_name, signed, tab_now, today, tabs, title, tone, writable, year_start)
 
 Quotes = dict[str, tuple[float, float]]
 
@@ -90,21 +90,25 @@ def notices(held: list[Holding]) -> list[dict]:
              f"{', '.join(escape(n) for n in blank[:4])}{more} stand{'s' if len(blank) == 1 else ''} at cost. Give {'it' if len(blank) == 1 else 'each'} its symbol, or set its price, from its menu."}] if blank else []
 
 
-def render(desk: Desk, at: Scope, quotes: Quotes, retry, price, allocation) -> None:
-    """The list; or, when one is open, that share. ``price`` draws a share's price chart, ``allocation`` the measures under the parts of the whole."""
+def render(desk: Desk, at: Scope, quotes: Quotes, retry, price) -> None:
+    """The list; or, when one is open, that share. ``price`` draws a share's price chart."""
     held = desk.holdings(at, quotes)
     if aid := st.session_state.get("holding"):
         if any(t.asset == aid for p in desk.members(at) for t in desk.txns(p)):
             return _holding(desk, at, aid, held, price)
         st.session_state["holding"] = None          # not one of these portfolios' shares
-    _title(desk, at, held)
+    from views import allocation
+    if held and tab_now("holdings") == "Allocation":
+        allocation.head(desk, at, held)
+    else:
+        _title(desk, at, held)
     if not desk.register(at):
         render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or enter a contract note, from <strong>Add</strong>."
                            if writable(desk) else "Holdings appear here once whoever keeps this portfolio enters them.",
                            eyebrow=scope_name(desk, at))
         return
     if held and tabs("holdings") == "Allocation":
-        return _allocation(desk, at, held, allocation)
+        return allocation.render(desk, at, held)
     render_notice_rail(notices(held))
     if held and not quotes and any(h.symbol for h in held):
         retry("retry-ledger")
@@ -116,37 +120,6 @@ def render(desk: Desk, at: Scope, quotes: Quotes, retry, price, allocation) -> N
         chosen = table(desk, shown, at)
     if chosen:
         _act(desk, at, *chosen)
-
-
-_PARTS = [dict(k="name", label="Asset"), dict(k="value", label="Current value", num=True), dict(k="part", label="Of the whole", num=True, keep=True),
-          dict(k="so_far", label="With those above", num=True)]
-
-
-def _allocation(desk: Desk, at: Scope, held: list[Holding], more) -> None:
-    """Each share's part of the whole, largest first."""
-    order = sorted(held, key=lambda h: -h.value)
-    whole = sum((h.value for h in order), ZERO)
-    parts = [float(rate(h.value, whole) or 0) for h in order]
-    even = 10000 / sum(p * p for p in parts) if any(parts) else 0
-    render_kpi_strip([
-        dict(label="Largest", value=f"{parts[0]:.1f}%", subtext=order[0].name),
-        dict(label="Top five", value=f"{sum(parts[:5]):.1f}%", subtext="Of the whole, together"),
-        dict(label="Top ten", value=f"{sum(parts[:10]):.1f}%", subtext="Of the whole, together"),
-        dict(label="As spread as", value=f"{even:.0f} equal", subtext=f"Holdings of one size; there are {len(held)}"),
-    ], max_cols=4, key="kpi-allocation")
-    more("map")
-    rows, so_far = [], 0.0
-    for h, part in zip(order, parts):
-        so_far += part
-        rows.append({"id": str(h.asset), "cells": {"name": [h.name, h.symbol], "value": money(h.value), "part": f"{part:.2f}%", "so_far": f"{so_far:.1f}%"},
-                     "sort": {"value": float(h.value), "part": part, "so_far": so_far}, "find": f"{h.name} {h.symbol}"})
-    with panel("ledger-parts", "Parts of the whole", context=scope_name(desk, at).upper(), meta="Largest first"):
-        chosen = ledger_table(_PARTS, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="parts", search="Search holdings",
-                              foot={"cells": {"name": "Net worth", "value": money(whole), "part": "100.00%", "so_far": ""}})
-    if chosen:
-        _act(desk, at, *chosen)
-    if st.toggle("More measures", key="more_measures", help="How evenly it is spread, and how each holding stands against its cost"):
-        more("measures")
 
 
 def _sold_out(desk: Desk, at: Scope, held: list[Holding]) -> list[Holding]:

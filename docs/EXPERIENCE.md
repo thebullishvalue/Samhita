@@ -145,7 +145,10 @@ With one portfolio chosen, *Accounts* gives way to its largest holdings. It fits
 ### Holdings — *what is held, and where is it concentrated?*
 
 - **List**: MProfit's six columns, unchanged, with net worth at the foot. *Held · Sold out · All* in one box. A row opens the share.
-- **Allocation**: each share's part of the whole, largest first, and how much the top five hold. From the Dashboard's second and third tabs.
+- **Allocation**: what is the money made of, and how much rides on any one thing? One table with a bar on each line, looked at by *Kind* (single companies; broad market,
+  sector and theme, overseas, gold and silver, and debt funds), *Holding*, *Portfolio* or *Person*; a line opens to its holdings, each beside its part of the cost. Under it,
+  *What stands out*, in words: a single company of a tenth or more and who holds it, funds that follow one index, how much the largest hold, how many hardly count.
+  Nothing of the Dashboard's is carried over.
 
 ### A share — *what did we pay, what is it worth, what did it do?*
 
@@ -269,8 +272,9 @@ Nothing is lost. Every page, tab and button of 3.3.3, and its place.
 | · By share, portfolio, person, kind, adviser | Performance › What brought it |
 | · Make it a report | *Save as report* |
 | **Dashboard** · Today, In short, the index's day | Overview |
-| · Best and worst, risk and return, attribution | Performance › What brought it |
-| · Composition, concentration, distribution | Holdings › Allocation |
+| · Best and worst, attribution | Performance, by share; its own tab in stage 4 |
+| · Composition, concentration | Holdings › Allocation, made anew |
+| · Win rate, distribution, HHI, Gini, Lorenz curve | Go. They describe a list of trades, not a family's money |
 | · Holdings table and export | Holdings › List |
 | · The moving ticker | Goes. *What moved today* says it, and stands still |
 | **Analytics** · all eight sections | Performance › Risk; the less asked for under *More measures* |

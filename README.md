@@ -6,7 +6,7 @@
 
 Portfolio Tracker · Live Prices · Performance · Risk
 
-[![Version](https://img.shields.io/badge/version-4.1.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-4.2.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -19,7 +19,7 @@ SAMHITA (संहिता) is a portfolio ledger and tracker for stocks and ET
 store set up, it keeps every transaction of every family member and works the rest out from them:
 
 - **Overview**: what a family, a group or one portfolio is worth, what today did to it, what needs you, and how each portfolio stands. One screen.
-- **Holdings**: every share with its cost, gain and XIRR; open one for its transactions and its price against what was paid. *Allocation* shows each one's part of the whole.
+- **Holdings**: every share with its cost, gain and XIRR; open one for its transactions and its price against what was paid. *Allocation* says what the money is made of, and what stands out.
 - **Transactions**: every entry, to search, correct or remove; contract notes, bonuses, splits, demergers and more.
 - **Update**: *Trades*, from MProfit's export, brokers' files or a list of holdings, shown before they are saved and undone at will; *Corporate actions*, found for what was held; *Check with broker*, share by share.
 - **Performance**: *Return*, any period's money in and out, income, gain and return, beside the same money in an index; and *Risk*, how rough today's holdings are.
@@ -27,7 +27,7 @@ store set up, it keeps every transaction of every family member and works the re
 - **Settings**: families, portfolios, groups, strategies and goals, people and what each may see, the audit trail and earlier versions.
 
 [Setting it up](docs/GUIDE.md#the-ledger) takes a few minutes. Without a store, Samhita reads
-`Summary Report.xlsx` as it always has, on three pages of its own. With a store, their contents stand where they belong: in Overview, Holdings › *Allocation*, Performance › *Risk* and a share's *Price*:
+`Summary Report.xlsx` as it always has, on three pages of its own. With a store, their contents stand where they belong: in Overview, Holdings, Performance › *Risk* and a share's *Price*:
 
 - **Dashboard**: what the latest session did to the portfolio, holding by holding, then performance,
   concentration and composition.

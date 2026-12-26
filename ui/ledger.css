@@ -125,8 +125,8 @@ html body .stApp .st-key-ledger-back button { border: 0 !important; background: 
 @media print { .st-key-foot, .st-key-head-add, .st-key-refresh { display: none !important; } }
 
 /* Overview: what needs the reader, one line each with its cure. */
-.st-key-needs { border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: 6px; background: var(--surface-1); padding: 10px 14px !important; gap: 6px !important; }
-.st-key-needs [data-testid="stElementContainer"], .st-key-needs [data-testid="stMarkdownContainer"] { margin: 0 !important; }
+:is(.st-key-needs, .st-key-stands-out) { border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: 6px; background: var(--surface-1); padding: 10px 14px !important; gap: 6px !important; }
+:is(.st-key-needs, .st-key-stands-out) :is([data-testid="stElementContainer"], [data-testid="stMarkdownContainer"]) { margin: 0 !important; }
 .needs-head { font: 650 13.5px/1.4 Inter, system-ui, sans-serif; color: var(--ink); }
 .need { font: 400 13.5px/1.5 Inter, system-ui, sans-serif; color: var(--ink-secondary); }
 .need strong { color: var(--ink); font-weight: 600; }
@@ -136,3 +136,5 @@ html body .stApp .st-key-ledger-back button { border: 0 !important; background: 
 .st-key-kpi-overview .metric-card h2 { padding: 2px 0 !important; }
 .st-key-kpi-overview .metric-card .label { margin: 0 !important; }
 .st-key-kpi-overview .metric-card .sub-metric { margin: 2px 0 0 !important; }
+.st-key-stands-out { border-left-color: var(--accent); }
+.st-key-stands-out button { min-height: 28px !important; padding: 2px 12px !important; }
