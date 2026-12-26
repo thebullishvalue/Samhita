@@ -7,13 +7,15 @@ from html import escape
 
 import streamlit as st
 
-from core.ledger import Desk
+from core.access import AccessError
+from core.ledger import Desk, EntryError
+from core.marks import GONE
 from core.store import StoreError
 from ui.components import panel, render_empty_state
 from ui.ledger_table import ledger_table
 from views import gate, marks
 from views.common import attempt, delete_box, go, tabs, title, today, when
-from views.portfolio import _md
+from views.portfolio import _k, _md
 
 
 def render(desk: Desk) -> None:
@@ -41,11 +43,23 @@ def form(desk: Desk, what: dict) -> None:
              "blend": lambda: named(desk.blends(), "blend"), "first": lambda: "Benchmark for everything",
              "user": lambda: next((u["email"] for u in desk.users() if u["id"] == key), "") if key else "New person", "version": lambda: "Bring back an earlier version"}
     if not (name := names[kind]()):
-        return                                      # someone else has just deleted it
+        st.session_state["_said"] = GONE
+        return st.rerun()
     draw = {"portfolio": _portfolio_form, "family": _family_form, "group": _group_form, "user": _user_form, "strategy": marks.strategy_form, "lines": marks.lines_form,
             "adviser": marks.adviser_form, "advised": marks.advised_form, "blend": marks.blend_form}.get(kind)
     wide = "large" if kind in ("user", "lines") else "small"
-    st.dialog(_md(name), width=wide)(lambda: draw(desk, key) if draw else marks.first_form(desk) if kind == "first" else _version_form(desk, what))()
+
+    @st.dialog(_md(name), width=wide)
+    def opened() -> None:
+        try:
+            if not names[kind]():                   # deleted by someone else while the form stood open
+                raise EntryError(GONE)
+            draw(desk, key) if draw else marks.first_form(desk) if kind == "first" else _version_form(desk, what)
+        except (AccessError, EntryError) as e:      # or the right to it was taken away
+            st.info(str(e))
+            if st.button("Close", type="primary"):
+                st.rerun()
+    opened()
 
 
 # ── families, portfolios and groups ──────────────────────────────────────────────────────────────────────────────────
@@ -107,7 +121,7 @@ def _portfolio_table(desk: Desk, families: list[dict], over: set[int]) -> None:
 
 def _portfolio_form(desk: Desk, pid: int | None) -> None:
     p: dict = desk.portfolio(pid) if pid else {}
-    k = f"pf_{pid or 'new'}_"
+    k = _k(f"pf_{pid or 'new'}") + "_"
     if p.get("locked"):
         st.markdown("It is locked, so nothing in it can be changed, here or by an import.")
         if st.button("Unlock", type="primary", width="stretch"):
@@ -185,7 +199,7 @@ def _family_table(desk: Desk, families: list[dict], over: set[int]) -> None:
 
 
 def _family_form(desk: Desk, fid: int | None) -> None:
-    k = f"fm_{fid or 'new'}_"
+    k = _k(f"fm_{fid or 'new'}") + "_"
     now = next((f["name"] for f in desk.families() if f["id"] == fid), "")
     name = st.text_input("Name", now, key=k + "name") if desk.is_admin else now
     mark = marks.benchmark_box(desk, "family", fid, fid, k + "mark") if fid else ""
@@ -224,7 +238,7 @@ def _group_table(desk: Desk, families: list[dict], over: set[int]) -> None:
 
 
 def _group_form(desk: Desk, gid: int | None) -> None:
-    k = f"gr_{gid or 'new'}_"
+    k = _k(f"gr_{gid or 'new'}") + "_"
     may = {f["id"]: f["name"] for f in desk.families() if desk.can_family(f["id"], "write")}
     g = next((g for f in may for g in desk.groups(f) if g["id"] == gid), {})
     family = g.get("family_id") or (st.selectbox("Family", list(may), format_func=may.get, key=k + "family") if len(may) > 1 else next(iter(may)))
@@ -286,7 +300,7 @@ def _users(desk: Desk) -> None:
 
 def _user_form(desk: Desk, uid: int | None) -> None:
     u: dict = next((x for x in desk.users() if x["id"] == uid), {})
-    k = f"us_{uid or 'new'}_"
+    k = _k(f"us_{uid or 'new'}") + "_"
     if not u:
         email = st.text_input("Email", key=k + "email")
     role = "user"
@@ -298,12 +312,12 @@ def _user_form(desk: Desk, uid: int | None) -> None:
         st.caption("Choose what they may do in each. To share a single portfolio, choose on its line alone.")
         have = {("f", a["family_id"]) if a["family_id"] else ("p", a["portfolio_id"]): a for a in u.get("access", [])}
         for f in desk.families():
-            for key, label in [(("f", f["id"]), f"<strong>{escape(f['name'])}</strong>, all of it"), *((("p", p["id"]), escape(p["name"])) for p in desk.portfolios(f["id"]))]:
+            for key, label in [(("f", f["id"]), f"{f['name']}, all of it"), *((("p", p["id"]), p["name"]) for p in desk.portfolios(f["id"]))]:
                 a = have.get(key, {})
                 now = [n for n, on in (("See", bool(a)), ("Change", a.get("can_write")), ("Import", a.get("can_import"))) if on]
                 with st.container(key=f"right-{key[0]}{key[1]}", horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
-                    st.markdown(f'<div class="right">{label}</div>', unsafe_allow_html=True)
-                    got = st.segmented_control(f"{f['name'] if key[0] == 'f' else label}, what they may do", ["See", "Change", "Import"], selection_mode="multi", default=now, key=f"{k}{key[0]}{key[1]}", label_visibility="collapsed")
+                    st.markdown(f'<div class="right{" all" if key[0] == "f" else ""}">{escape(label)}</div>', unsafe_allow_html=True)
+                    got = st.segmented_control(f"{_md(label)}: what they may do", ["See", "Change", "Import"], selection_mode="multi", default=now, key=f"{k}{key[0]}{key[1]}", label_visibility="collapsed")
                 if got:
                     grid.append({"family_id" if key[0] == "f" else "portfolio_id": key[1], "can_read": 1, "can_write": "Change" in got, "can_import": "Import" in got})
     if st.button("Save" if u else "Add, and make a code to pass on", type="primary", width="stretch"):
@@ -319,7 +333,10 @@ def _user_form(desk: Desk, uid: int | None) -> None:
             if code := attempt(lambda: desk.new_code(uid), rerun=False):
                 st.session_state["_code"] = (u["email"], code)
                 st.rerun()
-        if st.button("Stop their access" if u["active"] else "Let them back in"):
+        if desk.never_here(uid):
+            if st.button("Take off the list", help="Their code stops working. They have never been in, so nothing of theirs is lost."):
+                attempt(lambda: desk.remove_user(uid) or True, "Taken off the list")
+        elif st.button("Stop their access" if u["active"] else "Let them back in"):
             attempt(lambda: desk.set_active(uid, not u["active"]) or True, "Stopped" if u["active"] else "Let back in")
     if desk.role == "owner" and u["joined"] and u["active"]:
         with st.expander("Hand over ownership"):

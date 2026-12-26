@@ -16,7 +16,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - *Read* and *Write* are called *See* and *Change*. The people's form has one line for each portfolio.
 - The list of changes is searched, tells a portfolio's, a person's and a share's change from what to what, and names what was deleted. Earlier versions are listed at once, each with *Bring back*.
 - An empty page says the same everywhere, with the button that fills it. *To settle* leads to the locked portfolio it skipped.
+- Someone added by mistake who has never been in can be taken off the list.
 ### Fixed
+- Saving any change to a portfolio that follows the general benchmark gave it that benchmark as its own.
+- A form open on something that someone else deletes meanwhile says so, in place of an error or a "Saved" that saved nothing.
 - A new portfolio could take the number of one that was deleted, and the list of changes then told of the old one under the new name.
 
 ## [v4.6.2] - 2026-12-27

@@ -12,6 +12,7 @@ from core.ledger import Desk
 from ui.components import panel
 from ui.ledger_table import ledger_table
 from views.common import apart, attempt, delete_box, today
+from views.portfolio import _k
 
 _HALF = 400                 # two tables stand side by side; one folds as on a phone only when it is narrower than this
 
@@ -48,7 +49,7 @@ def strategies(desk: Desk, families: list[dict]) -> None:
 
 def strategy_form(desk: Desk, sid: int | None) -> None:
     r = desk.strategy(sid) if sid else {}
-    k = f"sf_{sid or 'new'}_"
+    k = _k(f"sf_{sid or 'new'}") + "_"
     may = {f["id"]: f["name"] for f in desk.families() if desk.can_family(f["id"], "write")}
     family = r.get("family_id") or (st.selectbox("Family", list(may), format_func=may.get, key=k + "family") if len(may) > 1 else next(iter(may)))
     name = st.text_input("Name", r.get("name", ""), key=k + "name", placeholder="Such as Retirement")
@@ -74,7 +75,7 @@ def lines_form(desk: Desk, sid: int) -> None:
     if not places:
         st.info("This family has no portfolio yet.")
         return
-    pid = st.selectbox("Portfolio", list(places), index=0 if len(places) == 1 else None, format_func=places.get, placeholder="Choose", key="sm_pid")
+    pid = st.selectbox("Portfolio", list(places), index=0 if len(places) == 1 else None, format_func=places.get, placeholder="Choose", key=_k("sm_pid"))
     if pid is None:
         return
     every = desk.assignable(pid)
@@ -83,11 +84,11 @@ def lines_form(desk: Desk, sid: int) -> None:
         return
     names = {r["asset_id"]: r["asset"] for r in every}
     order = sorted(names, key=lambda a: names[a].casefold())
-    assets = st.multiselect("Shares", order, format_func=apart(order, names.get), placeholder="Every share", key=f"sm_assets_{pid}")
+    assets = st.multiselect("Shares", order, format_func=apart(order, names.get), placeholder="Every share", key=_k(f"sm_assets_{pid}"))
     a, b = st.columns(2)
     first = min(date.fromisoformat(r["date"]) for r in every)
-    since = a.date_input("From", value=first, min_value=date(1950, 1, 1), max_value=today(), key=f"sm_from_{pid}", format="DD/MM/YYYY")
-    until = b.date_input("To", value=today(), min_value=date(1950, 1, 1), max_value=today(), key=f"sm_to_{pid}", format="DD/MM/YYYY")
+    since = a.date_input("From", value=first, min_value=date(1950, 1, 1), max_value=today(), key=_k(f"sm_from_{pid}"), format="DD/MM/YYYY")
+    until = b.date_input("To", value=today(), min_value=date(1950, 1, 1), max_value=today(), key=_k(f"sm_to_{pid}"), format="DD/MM/YYYY")
     got, there = desk.assignable(pid, assets, since.isoformat(), until.isoformat()), desk.assigned(sid)
     new, old = [r["id"] for r in got if there.get(r["id"]) != ""], [r["id"] for r in got if r["id"] in there]
     st.markdown(f"**{_s(len(got), 'trade')}** in these days, of which {len(old):,} {'belongs' if len(old) == 1 else 'belong'} to it.")
@@ -125,7 +126,7 @@ def advisers(desk: Desk) -> None:
 
 def adviser_form(desk: Desk, aid: int | None) -> None:
     r = next((a for a in desk.advisers() if a["id"] == aid), {})
-    k = f"ad_{aid or 'new'}_"
+    k = _k(f"ad_{aid or 'new'}") + "_"
     name = st.text_input("Name", r.get("name", ""), key=k + "name")
     email = st.text_input("Email", r.get("email", ""), key=k + "email", placeholder="Optional")
     phone = st.text_input("Phone", r.get("phone", ""), key=k + "phone", placeholder="Optional")
@@ -144,11 +145,11 @@ def advised_form(desk: Desk, aid: int) -> None:
     """All that one adviser advised in a portfolio, shown as it stands and changed there."""
     st.caption("A share's own adviser comes before the whole portfolio's.")
     may = [p for p in desk.portfolios() if desk.can(p["id"], "write") and not p["locked"]]
-    p = st.selectbox("Portfolio", may, index=0 if len(may) == 1 else None, format_func=apart(may, lambda x: x["name"], lambda x: x["family"]), placeholder="Choose", key=f"av_{aid}")
+    p = st.selectbox("Portfolio", may, index=0 if len(may) == 1 else None, format_func=apart(may, lambda x: x["name"], lambda x: x["family"]), placeholder="Choose", key=_k(f"av_{aid}"))
     if p is None:
         return
     assets, tags, names = desk.assets(), desk.advised(), {a["id"]: a["name"] for a in desk.advisers()}
-    k = f"av_{aid}_{p['id']}_"
+    k = _k(f"av_{aid}_{p['id']}") + "_"
     before = tags.get((p["id"], None))
     whole = st.checkbox("The whole portfolio", before == aid, key=k + "whole")
     if whole and before not in (None, aid):
@@ -184,7 +185,11 @@ def benchmark_box(desk: Desk, kind: str, place: int, family: int, key: str) -> s
     """Choose one; the empty choice says what it comes to."""
     now, names = desk.benchmarks().get((kind, place), ""), desk.measures()
     options = ["", *names]
-    rest = "Nifty 50, to begin with" if kind == "all" else " · ".join(x for x in wider(desk, kind, place, family) if x)
+    if kind == "all":
+        rest = f"{names[indices.FIRST]}, to begin with"
+    else:       # never the bare name of an index: the box knows a choice by its words, and would take the one for the other
+        what, said = wider(desk, kind, place, family)
+        rest = f"{what}, {said or 'as for everything'}"
     return st.selectbox("Benchmark", options, index=options.index(now) if now in options else 0, format_func=lambda x: names.get(x, rest), key=key,
                         help="What its returns are set beside")
 
@@ -208,14 +213,14 @@ def benchmarks(desk: Desk) -> None:
 
 
 def first_form(desk: Desk) -> None:
-    what = benchmark_box(desk, "all", 0, 0, "bm_all")
+    what = benchmark_box(desk, "all", 0, 0, _k("bm_all"))
     if st.button("Save", type="primary", width="stretch"):
         attempt(lambda: desk.set_benchmark("all", 0, what) or True, "Benchmark set")
 
 
 def blend_form(desk: Desk, bid: int | None) -> None:
     r = next((b for b in desk.blends() if b["id"] == bid), {"parts": {}})
-    k = f"bl_{bid or 'new'}_"
+    k = _k(f"bl_{bid or 'new'}") + "_"
     name = st.text_input("Name", r.get("name", ""), key=k + "name", placeholder="Such as 70% shares, 30% gold")
     chosen = st.multiselect("Indices", list(indices.NAMES), default=list(r["parts"]), format_func=indices.NAMES.get, max_selections=5, key=k + "of", placeholder="Two to five")
     parts = {c: st.number_input(f"{indices.NAMES[c]}, %", 0.0, 100.0, float(r["parts"].get(c, 0)), 5.0, key=f"{k}{c}") for c in chosen}

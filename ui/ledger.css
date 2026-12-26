@@ -219,6 +219,7 @@ html body .stApp .st-key-report-save [data-testid="stPopoverButton"]:is(*, :hove
 [class*="st-key-right-"] { border-bottom: 1px solid var(--line); padding: 4px 0; flex-wrap: nowrap !important; align-items: center !important; }
 [class*="st-key-right-"] > [data-testid="stElementContainer"] { height: auto !important; }
 [class*="st-key-right-p"] .right { padding-left: 16px; }
+.right.all { font-weight: 600 !important; }
 .right { font: 13.5px/1.4 Inter, system-ui, sans-serif; color: var(--ink); overflow-wrap: anywhere; }
 [class*="st-key-right-"] [data-testid="stMarkdownContainer"] { margin: 0 !important; }
 [class*="st-key-right-"] > [data-testid="stElementContainer"]:first-child { flex: 1 1 0 !important; min-width: 0; }

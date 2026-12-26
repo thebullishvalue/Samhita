@@ -14,6 +14,16 @@ class EntryError(Exception):
     """What was entered cannot be saved. The message is for the reader."""
 
 
+GONE = "It is no longer there: someone else has just deleted it."
+
+
+def still_there(found):
+    """What was looked for, or how many lines were changed. Nothing: someone else deleted it, and "Saved" would be untrue."""
+    if not found:
+        raise EntryError(GONE)
+    return found
+
+
 def clean(name: str, what: str) -> str:
     name = " ".join(str(name or "").split())
     if not name:
@@ -168,7 +178,7 @@ class Marks:
                 key = con.execute("INSERT INTO adviser (name,email,phone) VALUES (?,?,?)", (name, email.strip()[:200], phone.strip()[:60])).lastrowid
             else:
                 key = aid
-                con.execute("UPDATE adviser SET name=?,email=?,phone=? WHERE id=?", (name, email.strip()[:200], phone.strip()[:60], aid))
+                still_there(con.execute("UPDATE adviser SET name=?,email=?,phone=? WHERE id=?", (name, email.strip()[:200], phone.strip()[:60], aid)).rowcount)
             self._log(con, "Adviser saved", name)
             return key
         return self._save("adviser saved", change)
@@ -176,9 +186,9 @@ class Marks:
     def delete_adviser(self, aid: int) -> None:
         def change(con):
             self._need_admin(con)
-            old = con.execute("SELECT name FROM adviser WHERE id=?", (aid,)).fetchone()
+            old = still_there(con.execute("SELECT name FROM adviser WHERE id=?", (aid,)).fetchone())
             con.execute("DELETE FROM adviser WHERE id=?", (aid,))
-            self._log(con, "Adviser deleted", old["name"] if old else "")
+            self._log(con, "Adviser deleted", old["name"])
         self._save("adviser deleted", change)
 
     def advised(self) -> dict[tuple[int, int | None], int]:
@@ -247,7 +257,7 @@ class Marks:
                 key = con.execute("INSERT INTO blend (name,parts) VALUES (?,?)", (name, words)).lastrowid
             else:
                 key = bid
-                con.execute("UPDATE blend SET name=?, parts=? WHERE id=?", (name, words, bid))
+                still_there(con.execute("UPDATE blend SET name=?, parts=? WHERE id=?", (name, words, bid)).rowcount)
             self._log(con, "Blend saved", name)
             return key
         return self._save("blend saved", change)
@@ -255,10 +265,10 @@ class Marks:
     def delete_blend(self, bid: int) -> None:
         def change(con):
             self._need_admin(con)
-            old = con.execute("SELECT name FROM blend WHERE id=?", (bid,)).fetchone()
+            old = still_there(con.execute("SELECT name FROM blend WHERE id=?", (bid,)).fetchone())
             con.execute("DELETE FROM blend WHERE id=?", (bid,))
             con.execute("DELETE FROM benchmark WHERE what=?", (f"blend:{bid}",))
-            self._log(con, "Blend deleted", old["name"] if old else "")
+            self._log(con, "Blend deleted", old["name"])
         self._save("blend deleted", change)
 
     def measures(self) -> dict[str, str]:

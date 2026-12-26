@@ -122,3 +122,46 @@ def test_a_group_needs_the_family(rec, owner, two):  # noqa: F811
     m = member(rec, owner, [{"portfolio_id": p, "can_read": 1, "can_write": 1}])
     with pytest.raises(AccessError):
         m.set_groups(p, [g])
+
+
+def test_no_two_choices_of_benchmark_read_the_same(owner, two, monkeypatch):  # noqa: F811
+    """The box tells its choices apart by their words: "Nifty 50" twice, and a portfolio that follows the rest would get one of its own on every save."""
+    family, p, *_ = two
+    said = []
+    monkeypatch.setattr(marks.st, "selectbox", lambda label, options, format_func, **kw: said.append([format_func(o) for o in options]))
+    for kind, place in (("portfolio", p), ("family", family), ("all", 0)):
+        marks.benchmark_box(owner, kind, place, family, "k")
+    owner.set_benchmark("family", family, "^NSEBANK")
+    marks.benchmark_box(owner, "portfolio", p, family, "k")
+    assert all(len(set(words)) == len(words) for words in said) and said[0][0] == "Nifty 50, as for everything" and said[3][0] == "Nifty Bank, from the family"
+
+
+def test_only_someone_who_was_never_in_is_taken_off_the_list(rec, owner, two):  # noqa: F811
+    owner.add_user("typo@example.com", "user", [{"family_id": two[0], "can_read": 1}])
+    m = member(rec, owner, [{"portfolio_id": two[1], "can_read": 1, "can_write": 1}])
+    ids = {u["email"]: u["id"] for u in owner.users()}
+    owner.new_code(m.user_id)                       # their password is gone, but they have been in
+    for uid in (m.user_id, owner.user_id, 999):
+        assert not owner.never_here(uid)
+        with pytest.raises((EntryError, AccessError)):
+            owner.remove_user(uid)
+    assert owner.never_here(ids["typo@example.com"])
+    owner.remove_user(ids["typo@example.com"])
+    assert "typo@example.com" not in {u["email"] for u in owner.users()} and owner.audit()[0]["what"] == "typo@example.com"
+    owner.add_user("typo@example.com", "user", [])  # and may be added again
+    assert not next(u for u in owner.users() if u["email"] == "typo@example.com")["access"]
+
+
+def test_what_someone_else_deleted_is_not_said_to_be_saved(owner, two):  # noqa: F811
+    family = owner.add_family("Third")
+    g, a = owner.save_group(family, "G", []), owner.save_adviser("A")
+    b, s = owner.save_blend("B", {"^NSEI": 50, "^NSEBANK": 50}), owner.save_strategy(family, "S")
+    gone = (lambda: owner.delete_group(family, g), lambda: owner.delete_adviser(a), lambda: owner.delete_blend(b), lambda: owner.delete_strategy(s), lambda: owner.delete_family(family))
+    for delete in gone:
+        delete()
+    lines = len(owner.audit())
+    for change in (*gone, lambda: owner.save_group(family, "G2", [], g), lambda: owner.save_adviser("A2", aid=a), lambda: owner.save_blend("B2", {"^NSEI": 50, "^NSEBANK": 50}, b),
+                   lambda: owner.save_strategy(family, "S2", sid=s), lambda: owner.rename_family(family, "F2")):
+        with pytest.raises((EntryError, AccessError)):
+            change()
+    assert len(owner.audit()) == lines

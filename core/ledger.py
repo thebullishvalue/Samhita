@@ -21,7 +21,7 @@ from typing import Any
 from core import access, corporate, engine, tax
 from core.access import AccessError
 from core.engine import ZERO, Txn
-from core.marks import EntryError, Marks, clean as _clean
+from core.marks import EntryError, Marks, clean as _clean, still_there
 from core.store import Record
 
 #: What each kind of transaction is called on screen. The order is that of the form.
@@ -327,8 +327,9 @@ class Desk(Marks):
         def change(con):
             self._need_admin(con)
             old = con.execute("SELECT * FROM family WHERE id=?", (fid,)).fetchone()
+            still_there(old)
             con.execute("UPDATE family SET name=? WHERE id=?", (name, fid))
-            self._log(con, "Family renamed", name, before={"name": old["name"]} if old else None, after={"name": name})
+            self._log(con, "Family renamed", name, before={"name": old["name"]}, after={"name": name})
         self._save("family renamed", change)
 
     def delete_family(self, fid: int) -> None:
@@ -336,7 +337,7 @@ class Desk(Marks):
             self._need_admin(con)
             if con.execute("SELECT 1 FROM portfolio WHERE family_id=?", (fid,)).fetchone():
                 raise EntryError("Move or delete its portfolios first.")
-            old = con.execute("SELECT * FROM family WHERE id=?", (fid,)).fetchone()
+            old = still_there(con.execute("SELECT * FROM family WHERE id=?", (fid,)).fetchone())
             con.execute("DELETE FROM family WHERE id=?", (fid,))
             self._log(con, "Family deleted", old["name"], before=old)
         self._save("family deleted", change)
@@ -437,7 +438,7 @@ class Desk(Marks):
             if key is None:
                 key = con.execute("INSERT INTO grp (family_id,name) VALUES (?,?)", (family, name)).lastrowid
             else:
-                con.execute("UPDATE grp SET name=? WHERE id=? AND family_id=?", (name, key, family))
+                still_there(con.execute("UPDATE grp SET name=? WHERE id=? AND family_id=?", (name, key, family)).rowcount)
                 con.execute("DELETE FROM grp_member WHERE grp_id=?", (key,))
             con.executemany("INSERT INTO grp_member VALUES (?,?)", [(key, m) for m in set(members) & inside])
             self._log(con, "Group saved", name)
@@ -448,9 +449,9 @@ class Desk(Marks):
         def change(con):
             if not self._family_right(con, family, "write"):
                 raise AccessError("You do not have the right to do that.")
-            old = con.execute("SELECT name FROM grp WHERE id=? AND family_id=?", (gid, family)).fetchone()
+            old = still_there(con.execute("SELECT name FROM grp WHERE id=? AND family_id=?", (gid, family)).fetchone())
             con.execute("DELETE FROM grp WHERE id=? AND family_id=?", (gid, family))
-            self._log(con, "Group deleted", old["name"] if old else "")
+            self._log(con, "Group deleted", old["name"])
         self._save("group deleted", change)
 
     # ── shares ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1468,6 +1469,23 @@ class Desk(Marks):
             self._log(con, "User added", email)
         self._save("user added", change)
         return code
+
+    def never_here(self, uid: int, con: sqlite3.Connection | None = None) -> bool:
+        """Added, and has never been in: nothing in the record is theirs. A new code takes the password away, so its lack alone does not tell."""
+        con = con or self.record.con
+        u = con.execute("SELECT role, password IS NULL out FROM user WHERE id=?", (uid,)).fetchone()
+        return bool(u and u["out"] and u["role"] != "owner"
+                    and not con.execute("SELECT 1 FROM audit WHERE user_id=?", (uid,)).fetchone())
+
+    def remove_user(self, uid: int) -> None:
+        def change(con):
+            u = con.execute("SELECT email, role FROM user WHERE id=?", (uid,)).fetchone()
+            self._need_admin(con, owner=bool(u and u["role"] != "user"))
+            if not u or not self.never_here(uid, con):
+                raise EntryError("They have been in Samhita. Stop their access instead, so that the list of changes keeps their name.")
+            con.execute("DELETE FROM user WHERE id=?", (uid,))
+            self._log(con, "User taken off the list", u["email"])
+        self._save("user taken off the list", change)
 
     @staticmethod
     def _grid(con, uid: int, grid: list[dict]) -> None:
