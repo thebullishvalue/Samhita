@@ -1460,7 +1460,7 @@ def _ledger(progress_slot) -> None:
     now = frame.place_of(page.url_path)
     if (to := st.session_state.pop("_go", None)) in frame.PLACES and to != now:
         st.session_state["_sent"] = True
-        st.switch_page(made[to])
+        frame.turn(made[to])
     place = frame.arrive(desk, page.url_path)
     st.set_page_config(page_title=f"{frame.PLACES[place][0]} · Samhita")      # so that the browser's tabs and history tell the places apart
     scope = ledger.scope(desk)

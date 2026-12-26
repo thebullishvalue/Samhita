@@ -21,6 +21,8 @@ from views.portfolio import _k, _md
 def render(desk: Desk) -> None:
     n, m = len(desk.portfolios()), len(desk.families())
     title("Settings", f"{n} portfolio{'' if n == 1 else 's'} in {m} famil{'y' if m == 1 else 'ies'}. You are signed in as {escape(desk.email)}, {_ROLE[desk.role].lower()}.")
+    if not desk.is_admin:
+        st.session_state["tab_settings"] = "Portfolios"         # the others are not theirs to open, whatever the address asks
     view = tabs("settings") if desk.is_admin else "Portfolios"
     {"Portfolios": _portfolios, "People": _users, "Reports": _firm, "The record": _record}[view](desk)
 
@@ -47,7 +49,7 @@ def form(desk: Desk, what: dict) -> None:
         return st.rerun()
     draw = {"portfolio": _portfolio_form, "family": _family_form, "group": _group_form, "user": _user_form, "strategy": marks.strategy_form, "lines": marks.lines_form,
             "adviser": marks.adviser_form, "advised": marks.advised_form, "blend": marks.blend_form}.get(kind)
-    wide = "large" if kind in ("user", "lines") else "small"
+    wide = "medium" if kind in ("user", "lines") else "small"
 
     @st.dialog(_md(name), width=wide)
     def opened() -> None:

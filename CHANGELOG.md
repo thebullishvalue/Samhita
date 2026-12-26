@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - An empty page says the same everywhere, with the button that fills it. *To settle* leads to the locked portfolio it skipped.
 - Someone added by mistake who has never been in can be taken off the list.
 ### Fixed
+- Back and Forward take one press for each step. Between two pages they needed two, and the choice of a portfolio was no step at all.
 - Saving any change to a portfolio that follows the general benchmark gave it that benchmark as its own.
 - A form open on something that someone else deletes meanwhile says so, in place of an error or a "Saved" that saved nothing.
 - A new portfolio could take the number of one that was deleted, and the list of changes then told of the old one under the new name.

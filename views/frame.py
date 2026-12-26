@@ -16,6 +16,7 @@ from urllib.parse import quote, urlencode
 
 import streamlit as st
 from streamlit.components.v1 import html as components_html
+from streamlit.runtime.scriptrunner import get_script_run_ctx
 
 from core.engine import ZERO
 from core.ledger import Desk, Scope
@@ -161,7 +162,7 @@ def leave(place: str, cookie: str) -> None:
         now |= _days("reg", "Last 1 year")
     keep()
     was, arrived = s.get("_address") or {}, s.pop("_arrived", False)
-    if not arrived and any(was.get(k) != now.get(k) for k in ("share", "tab", "report")):
+    if not arrived and any(was.get(k) != now.get(k) for k in ("at", "share", "tab", "report")):
         st.query_params.from_dict(now)      # a step of the reader's own: Back undoes it
     if was != now:
         s["_before"], s["_left"] = was, time.monotonic()
@@ -176,6 +177,24 @@ def leave(place: str, cookie: str) -> None:
         var to = l.pathname.slice(0, cut) + '{place}';
         if (to !== l.pathname || l.search !== {address}) w.history.replaceState(w.history.state, '', to + {address} + l.hash);
     }}catch(e){{}}}})();</script>""", height=0)
+
+
+def turn(page) -> None:
+    """``st.switch_page``, less the step it adds to the browser's history: it first empties the address of the page being left,
+    so Back would show that page twice. Should Streamlit change within, it is the plain switch."""
+    ctx = get_script_run_ctx()
+    send = getattr(ctx, "enqueue", None)
+    if send is None:
+        st.switch_page(page)
+
+    def rest(msg) -> None:
+        if not msg.HasField("page_info_changed"):
+            send(msg)
+    ctx.enqueue = rest
+    try:
+        st.switch_page(page)
+    finally:
+        del ctx.enqueue
 
 
 # ── the rail ─────────────────────────────────────────────────────────────────────────────────────────────

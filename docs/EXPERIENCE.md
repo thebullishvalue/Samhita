@@ -332,7 +332,7 @@ Nothing beneath changes: no calculation, record or right. Each stage can be rele
 
 **Checked on the Streamlit version in use** (1.51), with a small trial: an address for every place, the main one included; old addresses leading on; a rail in
 parts with a count; the chooser in the header; the folded rail on a phone. One limit was found: when Back crosses from one page to another, the page
-does not hear which share was open, though the address shows it. The app remembers the last view of each place, so Back opens it.
+does not hear which share was open, though the address shows it. The app remembers the last view of each place, so Back opens it. Streamlit also adds an empty step at each change of page; it is held back (`frame.turn`).
 
 **New to the record:** the day of the last check with the broker. Everything else shown is there already.
 
