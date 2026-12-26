@@ -14,7 +14,7 @@ from core.strategy import CHOSEN
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
 from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, REFUSALS, a_year, apart, attempt, count, go, money, percent, period, rate, rupees, scope_family, scope_name, signed, tab_now, today, tabs, title, tone, writable, year_start)
+from views.common import (NONE, REFUSALS, a_year, apart, attempt, count, go, kinds, money, percent, period, rate, rupees, scope_family, scope_name, signed, today, tabs, title, tone, writable, year_start)
 
 Quotes = dict[str, tuple[float, float]]
 
@@ -22,7 +22,7 @@ _COLUMNS = [
     dict(k="name", label="Asset"), dict(k="qty", label="Quantity", sub="Average price", num=True),
     dict(k="cost", label="Invested", num=True), dict(k="price", label="Price", num=True),
     dict(k="today", label="Today", num=True), dict(k="gain", label="Unrealised gain", num=True),
-    dict(k="value", label="Current value", num=True, keep=True, under="gain"),
+    dict(k="value", label="Current value", sub="Of the whole", num=True, keep=True, under="gain"),
 ]
 _MENU = [
     dict(id="open", label="View transactions"), dict(id="trade", label="Buy or sell", when="write"),
@@ -32,10 +32,11 @@ _MENU = [
     dict(id="add:TRANSFER_OUT", label="Transfer to another portfolio", when="write"), dict(id="add:", label="Any other", when="write"),
     dict(label="Share", when="write"), dict(id="price", label="Set price", when="write"), dict(id="share", label="Name and symbol", when="write"),
 ]
-_CLASSES = {"EQ": "Stocks & ETFs"}
+#: How the list may be grouped. MProfit has it by asset class.
+_GROUPED = {"kind": "By kind", "portfolio": "By portfolio", "person": "By person", "": "Not grouped"}
 
 
-def _figures(h: Holding, today_known: bool) -> tuple[dict, dict, dict, dict]:
+def _figures(h: Holding, today_known: bool, whole: Decimal) -> tuple[dict, dict, dict, dict]:
     if h.asset and not h.qty:
         return {**dict.fromkeys(("cost", "price", "today", "gain", "value"), NONE), "qty": "sold out"}, {}, {}, {}
     before = h.value - h.today
@@ -43,7 +44,7 @@ def _figures(h: Holding, today_known: bool) -> tuple[dict, dict, dict, dict]:
         "qty": [count(h.qty), money(h.average)], "cost": money(h.cost),
         "price": [money(h.price), {"hand": "set by hand", "cost": "at cost"}.get(h.source, "")] if h.price is not None else [NONE, "at cost"],
         "today": [signed(h.today), percent(rate(h.today, before))] if today_known else NONE,
-        "gain": [signed(h.gain), percent(rate(h.gain, h.cost))], "value": money(h.value),
+        "gain": [signed(h.gain), percent(rate(h.gain, h.cost))], "value": [money(h.value), f"{float(rate(h.value, whole) or 0):.1f}%"],
     }
     sort = {"qty": float(h.qty), "cost": float(h.cost), "price": float(h.price or 0), "today": float(h.today), "gain": float(h.gain),
             "value": float(h.value)}
@@ -51,35 +52,54 @@ def _figures(h: Holding, today_known: bool) -> tuple[dict, dict, dict, dict]:
     return cells, sort, {"today": tone(h.today), "gain": tone(h.gain)}, tip
 
 
-def table(desk: Desk, held: list[Holding], at: Scope, key: str = "holdings") -> tuple[str, str] | None:
+def _sum(name: str, held: list[Holding]) -> Holding:
+    return Holding(0, name, "", "", ZERO, sum((h.cost for h in held), ZERO), value=sum((h.value for h in held), ZERO), today=sum((h.today for h in held), ZERO))
+
+
+def grouped(desk: Desk, held: list[Holding], by: str) -> list[tuple[str, list[Holding]]]:
+    """(heading, what stands under it), the heading with most in it first. By portfolio or person, a share stands under each that holds it, with its own part."""
+    out: dict[str, list[Holding]] = {}
+    if by in ("portfolio", "person"):
+        for h in held:
+            for part in h.parts:
+                p = desk.portfolio(part.portfolio)
+                out.setdefault(p["name"] if by == "portfolio" else p["entity"] or "No person set", []).append(part)
+    elif by == "kind":
+        kind = kinds(desk)
+        for h in held:
+            out.setdefault(kind[h.asset], []).append(h)
+    elif held:
+        out[""] = held
+    return sorted(out.items(), key=lambda x: -sum(h.value for h in x[1]))
+
+
+def table(desk: Desk, held: list[Holding], gone: list[Holding], at: Scope, by: str = "", key: str = "holdings") -> tuple[str, str] | None:
+    """``gone``: what is sold out, under a heading of its own."""
     names = {p: desk.portfolio(p)["name"] for p in desk.members(at)}
     can_write = any(desk.can(p, "write") for p in desk.members(at))
+    total = _sum("Net worth", held)
     groups = []
-    total = Holding(0, "Net worth", "", "", ZERO, sum((h.cost for h in held), ZERO), value=sum((h.value for h in held), ZERO),
-                    today=sum((h.today for h in held), ZERO))
-    for cls in dict.fromkeys(h.cls for h in held):
+    for name, mine in [*grouped(desk, held, by), *([("Sold out", gone)] if gone else [])]:
         rows = []
-        mine = [h for h in held if h.cls == cls]
         for h in mine:
-            cells, sort, tones, tip = _figures(h, h.prev is not None)
+            cells, sort, tones, tip = _figures(h, h.prev is not None, total.value)
             kids = []
             if len(h.parts) > 1:
                 for part in h.parts:
-                    k_cells, _, k_tones, _ = _figures(part, part.prev is not None)
+                    k_cells, _, k_tones, _ = _figures(part, part.prev is not None, total.value)
                     kids.append({"id": f"{h.asset}-{part.portfolio}", "cells": {**k_cells, "name": names[part.portfolio]}, "tone": k_tones})
             rows.append({"id": str(h.asset), "cells": {**cells, "name": [h.name, h.symbol]}, "sort": sort, "tone": tones, "tip": tip,
                          "find": f"{h.name} {h.symbol}", "kids": kids, "can": ["write"] if can_write else []})
-        part = Holding(0, "", "", cls, ZERO, sum((h.cost for h in mine), ZERO), value=sum((h.value for h in mine), ZERO),
-                       today=sum((h.today for h in mine), ZERO))
-        cells, _, tones, _ = _figures(part, True)
-        groups.append({"id": cls, "cells": {**cells, "name": _CLASSES.get(cls, cls), "qty": "", "price": ""}, "tone": tones,
-                       "label": _CLASSES.get(cls, cls), "rows": rows})
-    if len(groups) == 1:                # one class needs no heading of its own
+        head = {"id": name or "all", "label": name, "rows": rows, "cells": {"name": [name, f"{len(rows)} sold out" if mine is gone else f"{len(rows)} held"]}}
+        if mine is not gone:
+            cells, _, tones, _ = _figures(_sum(name, mine), True, total.value)
+            head |= {"cells": {**cells, **head["cells"], "qty": "", "price": ""}, "tone": tones}
+        groups.append(head)
+    if len(groups) == 1:                # alone, it needs no heading
         groups[0]["label"] = ""
-    cells, _, tones, _ = _figures(total, True)
-    foot = {"cells": {**cells, "name": "Net worth", "qty": "", "price": ""}, "tone": tones}
-    return ledger_table(_COLUMNS, groups, key=key, foot=foot if any(h.qty for h in held) else None, menu=_MENU, search="Search holdings",
-                        empty="Nothing is held here.")
+    cells, _, tones, _ = _figures(total, True, total.value)
+    foot = {"cells": {**cells, "name": "Net worth", "qty": "", "price": "", "value": money(total.value)}, "tone": tones}
+    return ledger_table(_COLUMNS, groups, key=key, foot=foot if held else None, menu=_MENU, search="Search holdings", empty="Nothing is held here.")
 
 
 def notices(held: list[Holding]) -> list[dict]:
@@ -97,27 +117,20 @@ def render(desk: Desk, at: Scope, quotes: Quotes, retry, price) -> None:
         if any(t.asset == aid for p in desk.members(at) for t in desk.txns(p)):
             return _holding(desk, at, aid, held, price)
         st.session_state["holding"] = None          # not one of these portfolios' shares
-    from views import allocation
-    if held and tab_now("holdings") == "Allocation":
-        allocation.head(desk, at, held)
-    else:
-        _title(desk, at, held)
+    _title(desk, at, held)
     if not desk.register(at):
         render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or enter a contract note, from <strong>Add</strong>."
                            if writable(desk) else "Holdings appear here once whoever keeps this portfolio enters them.",
                            eyebrow=scope_name(desk, at))
         return
-    if held and tabs("holdings") == "Allocation":
-        return allocation.render(desk, at, held)
     render_notice_rail(notices(held))
     if held and not quotes and any(h.symbol for h in held):
         retry("retry-ledger")
     gone = _sold_out(desk, at, held)
-    which = _toolbar(desk, at, held, gone)
-    shown = (held if which != "Sold out" else []) + (gone if which != "Held" else [])
+    which, by = _toolbar(desk, at, held, gone)
     with panel("ledger-holdings", which if which != "All" else "Held and sold out", context=scope_name(desk, at).upper(),
                meta=" · ".join(x for x in (f"{len(held)} held" * (which != "Sold out"), f"{len(gone)} sold out" * (which != "Held")) if x)):
-        chosen = table(desk, shown, at)
+        chosen = table(desk, held if which != "Sold out" else [], gone if which != "Held" else [], at, by, f"holdings_{by}")
     if chosen:
         _act(desk, at, *chosen)
 
@@ -138,20 +151,26 @@ def _title(desk: Desk, at: Scope, held: list[Holding]) -> None:
     if not n:
         return title("Holdings", f"{escape(scope_name(desk, at))} holds nothing now.")
     top = max(held, key=lambda h: h.value)
-    title("Holdings", f"{n} share{'' if n == 1 else 's'}, worth ₹{money(value, 0)}." + (
+    title("Holdings", f"{n} holding{'' if n == 1 else 's'}, worth ₹{money(value, 0)}." + (
         f" The largest, {escape(top.name)}, is {float(rate(top.value, value)):.0f}% of it." if n > 1 and value else ""))
 
 
-def _toolbar(desk: Desk, at: Scope, held: list[Holding], gone: list[Holding]) -> str:
-    """Which of them are listed, and the file of what is held."""
+def _toolbar(desk: Desk, at: Scope, held: list[Holding], gone: list[Holding]) -> tuple[str, str]:
+    """Which of them are listed, how they are grouped, and the file of what is held."""
     with st.container(key="ledger-toolbar", horizontal=True, gap="small", vertical_alignment="center"):
         which = st.segmented_control("Show", ("Held", "Sold out", "All"), default="Held", key="held_or_sold", label_visibility="collapsed") or "Held" if gone else "Held"
+        places = [desk.portfolio(p) for p in desk.members(at)]
+        ways = [k for k in _GROUPED if (k != "portfolio" or len(places) > 1) and (k != "person" or len({p["entity"] for p in places}) > 1)]
+        now, by = st.session_state.get("_grouped", "kind"), ""
+        if held and which != "Sold out":
+            by = st.selectbox("Group", ways, index=ways.index(now) if now in ways else 0, format_func=_GROUPED.get, key=f"group_{len(ways)}", label_visibility="collapsed", width=170)
+            st.session_state["_grouped"] = by       # kept while other pages are open
         if at[0] == "strategy" and may_choose(desk, at) and st.button("Choose what belongs to it"):       # a view of other portfolios: nothing is entered in it
             go("settings", "Strategies")
         if held:
             st.download_button("Download", _file(desk, at, held), f"Holdings {today():%Y-%m-%d}.xlsx",
                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="holdings_file", on_click="ignore", help="What is held, as an Excel file")
-    return which
+    return which, by
 
 
 def _file(desk: Desk, at: Scope, held: list[Holding]) -> bytes:

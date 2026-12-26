@@ -43,10 +43,7 @@ tr.foot td { position:sticky; bottom:0; z-index:2; background:var(--head); borde
 #menu span { display:block; padding:9px 10px 3px; font:600 10px Inter,system-ui,sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); }
 .none { padding:28px 12px; text-align:center; color:var(--dim); font:13px Inter,system-ui,sans-serif; }
 .detail { display:none; }
-.strip { height:8px; border-radius:2px; background:var(--faint); overflow:hidden; } .strip i { display:block; height:100%; min-width:2px; border-radius:2px; background:var(--accent); }
 tr.in td.name { padding-left:40px; } body.small tr.in td.name { padding-left:20px; }
-td.bar { width:30%; min-width:140px; padding-top:12px; } tr.row .strip i { opacity:.62; }
-body.small .flex > div { flex:1; min-width:0; } body.small .strip { height:5px; margin:3px 0 4px; }
 body.small .side { display:none; }
 body.small td, body.small th { padding-left:8px; padding-right:8px; }
 body.small td.name { min-width:0; width:100%; } .up small.down, small.down { color:var(--down); } small.up { color:var(--up); }
@@ -74,13 +71,11 @@ function cell(td, c, v, tone, tip) {
   if (tip) td.title = tip;
   return td;
 }
-const strip = r => { const b = el('div', 'strip'), i = el('i'); i.style.width = Math.max(0, Math.min(100, r.bar)) + '%'; b.append(i); return b; };
 function line(r, cls) {
   const tr = el('tr', cls);
   A.columns.forEach((c, i) => {
     const td = el('td', (c.num ? 'num' : i ? '' : 'name') + (c.keep || !i ? '' : ' side'));
-    if (c.bar) { if (r.bar != null) td.append(strip(r)); td.classList.add('bar'); }
-    else if (i) cell(td, c, r.cells[c.k], (r.tone || {})[c.k], (r.tip || {})[c.k]);
+    if (i) cell(td, c, r.cells[c.k], (r.tone || {})[c.k], (r.tip || {})[c.k]);
     if (i && small && c.under && r.cells[c.under]) {       // on a phone the gain stands under the value
       const v = [].concat(r.cells[c.under]), t = (r.tone || {})[c.under];
       v.forEach(x => td.append(el('small', t > 0 ? 'up' : t < 0 ? 'down' : '', x)));
@@ -90,7 +85,7 @@ function line(r, cls) {
   return tr;
 }
 // On a phone a row opens for what its columns have no room for; when they hide nothing, it does not open.
-const hides = r => A.columns.some((c, i) => (i && !c.bar && !c.keep && !A.columns.some(x => x.under === c.k) && !(c.k === 'date' && r.when)) || (r.tip || {})[c.k]);
+const hides = r => A.columns.some((c, i) => (i && !c.keep && !A.columns.some(x => x.under === c.k) && !(c.k === 'date' && r.when)) || (r.tip || {})[c.k]);
 function lead(td, r, group) {
   const f = el('div', 'flex'), v = r.cells[A.columns[0].k], [a, b] = Array.isArray(v) ? v : [v, null];
   if (group || (r.kids && r.kids.length) || (small && hides(r))) {
@@ -108,7 +103,6 @@ function lead(td, r, group) {
   }
   const about = small && r.when ? [r.when, b].filter(Boolean).join(' · ') : b;
   if (about) box.append(el('small', '', about));
-  if (small && r.bar != null) box.append(strip(r));
   f.append(box);
   if (!group && A.menu.length && !r.nomenu) {
     const m = el('button', 'more', '⋮'); m.type = 'button'; m.setAttribute('aria-label', 'Actions for ' + a);
@@ -166,7 +160,7 @@ function draw() {
       if (!open.has(r.id)) return;
       if (small) {
         const d = el('tr', 'detail'), td = el('td'), dl = el('dl'); td.colSpan = A.columns.length;
-        A.columns.forEach((c, i) => { if (i && !c.bar && !c.keep && !A.columns.some(x => x.under === c.k) && !(c.k === 'date' && r.when)) { const v = [].concat(r.cells[c.k] ?? ''); dl.append(el('dt', '', c.label), el('dd', '', v.filter(Boolean).join('  ·  ') || '—')); }
+        A.columns.forEach((c, i) => { if (i && !c.keep && !A.columns.some(x => x.under === c.k) && !(c.k === 'date' && r.when)) { const v = [].concat(r.cells[c.k] ?? ''); dl.append(el('dt', '', c.label), el('dd', '', v.filter(Boolean).join('  ·  ') || '—')); }
           if ((r.tip || {})[c.k]) { dl.append(el('dt', '', 'Return'), el('dd', '', r.tip[c.k])); } });
         td.append(dl); d.append(td); out.push(d);
       }
@@ -193,7 +187,6 @@ function size() {
 }
 addEventListener('message', e => {
   if (e.source !== parent || e.data.type !== 'streamlit:render') return;
-  if (!A) (e.data.args.groups || []).forEach(g => { if (g.closed) shut.add(g.id); });
   A = e.data.args; const t = A.tokens, s = document.documentElement.style;
   Object.entries({ ink: t.ink_primary, dim: t.ink_tertiary, line: t.border, faint: t.border_subtle, accent: t.accent, up: t.emerald, down: t.rose,
     hover: t.accent_hover, ground: t.surface_a, head: t.header_a }).forEach(([k, v]) => s.setProperty('--' + k, v));

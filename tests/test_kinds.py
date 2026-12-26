@@ -1,4 +1,4 @@
-"""What the money is made of. Portfolios and companies are invented; the indices are real."""
+"""What kind each holding is, and the list grouped by it. Portfolios and companies are invented; the indices are real."""
 
 import sys
 from decimal import Decimal as D
@@ -10,9 +10,9 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from core import allocation as al                                           # noqa: E402
+from core import kinds as al                                           # noqa: E402
 from core.ledger import Holding                                             # noqa: E402
-from views import allocation as page                                        # noqa: E402
+from views import portfolio as page                                         # noqa: E402
 
 
 @pytest.mark.parametrize("name, isin, kind", [
@@ -35,11 +35,6 @@ def test_the_exchanges_word_is_taken_when_the_name_does_not_say():
     assert al.follows("House Something ETF") == "House Something ETF"
 
 
-def test_whole_per_cents_add_up():
-    assert al.whole([50.1, 34.4, 9.3, 4.1, 2.1]) == [50, 35, 9, 4, 2]
-    assert sum(al.whole([33.3333, 33.3333, 33.3334])) == 100 and al.whole([]) == []
-
-
 def held(n, name, value, cost, *parts):
     return Holding(n, name, name[:3].upper(), "EQ", D(1), D(cost), value=D(value), portfolio=1,
                    parts=[Holding(n, name, "", "EQ", D(1), D(c), value=D(v), portfolio=p) for p, v, c in parts])
@@ -48,21 +43,16 @@ def held(n, name, value, cost, *parts):
 BOOK = [held(1, "Alpha <Ltd>", 300, 100, (1, 270, 90), (2, 30, 10)), held(2, "House Nifty Auto ETF", 400, 500, (1, 400, 500)),
         held(3, "Other Nifty Auto ETF", 295, 395, (2, 295, 395)), held(4, "Beta", 5, 5, (2, 5, 5))]
 KINDS = {1: al.COMPANY, 2: al.THEME, 3: al.THEME, 4: al.COMPANY}
-DESK = SimpleNamespace(portfolio=lambda p: {"name": {1: "Asha", 2: "Ravi"}[p]})
+DESK = SimpleNamespace(portfolio=lambda p: {1: {"name": "Asha", "entity": "Asha"}, 2: {"name": "Ravi", "entity": None}}[p])
 
 
-def test_parts_are_of_the_whole_and_add_up_to_it():
-    parts = al.gather([(KINDS[h.asset], h) for h in BOOK])
-    assert [(p.name, p.of(D(1000), D(1000))) for p in parts] == [(al.THEME, (69.5, 89.5)), (al.COMPANY, (30.5, 10.5))]
-    assert [x.asset for x in parts[0].inside] == [2, 3]
-    assert al.Part("x").of(D(0), D(0)) == (0.0, 0.0)
+def sums(by):
+    return [(name, [h.asset for h in some], sum(h.value for h in some)) for name, some in page.grouped(DESK, BOOK, by)]
 
 
-def test_what_stands_out_is_said_with_its_figures():
-    out = page.facts(DESK, BOOK, KINDS, {2: "Nifty Auto", 3: "nifty auto"})
-    assert out[0] == ("<strong>Alpha &lt;Ltd&gt;</strong>, a single company, is 30% of the value. It was 10% of the cost. Asha holds 90% of it.", 1)
-    assert out[1][0].endswith("Nifty Auto, 2 funds, 70%.") and len(out) == 2
-
-
-def test_nothing_is_said_when_nothing_stands_out():
-    assert page.facts(DESK, [BOOK[1]], KINDS, {2: "Nifty Auto"}) == []
+def test_the_list_is_grouped_and_every_grouping_adds_up_to_the_same(monkeypatch):
+    monkeypatch.setattr(page, "kinds", lambda desk: KINDS)
+    assert sums("kind") == [(al.THEME, [2, 3], 695), (al.COMPANY, [1, 4], 305)]
+    assert sums("portfolio") == [("Asha", [1, 2], 670), ("Ravi", [1, 3, 4], 330)]
+    assert [x[0] for x in sums("person")] == ["Asha", "No person set"]
+    assert sums("") == [("", [1, 2, 3, 4], 1000)] and page.grouped(DESK, [], "") == []

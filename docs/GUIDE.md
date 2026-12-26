@@ -162,7 +162,7 @@ Seven places stand at the left, or at the foot on a phone:
 | Place | Answers |
 |---|---|
 | **Overview** | What is it all worth, what did today do, and what needs me? Press a portfolio to see it alone, a holding to open it |
-| **Holdings** | What is held? *Held · Sold out · All*; open a share for its transactions and its price. *Allocation*: what the money is made of, by kind, holding, portfolio or person, and what stands out |
+| **Holdings** | What is held? *Held · Sold out · All*; open a share for its transactions and its price. Grouped by kind, portfolio or person, with each one's part of the whole under its value; *Close all* leaves the groups alone |
 | **Performance** | What was earned (*Return*), and how rough is it (*Risk*)? |
 | **Transactions** | What was done, and when? |
 | **Reports** | Something to keep, send or file |

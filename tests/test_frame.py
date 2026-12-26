@@ -73,7 +73,7 @@ def test_an_address_opens_a_share_at_its_tab(browser):
 @pytest.mark.parametrize("asked", [{"at": "family-x"}, {"at": "nobody-1"}, {"share": "7; drop"}, {"tab": "<script>"}, {"at": "-"}])
 def test_an_address_that_means_nothing_does_no_harm(browser, asked):
     visit(browser, "holdings", **asked)
-    assert "scope" not in browser.session_state and browser.session_state["holding"] is None and common.tab_now("holdings") == "List"
+    assert "scope" not in browser.session_state and browser.session_state["holding"] is None and common.tab_now("share") == "Transactions"
 
 
 def test_a_link_opens_the_list_and_back_opens_the_share(browser):

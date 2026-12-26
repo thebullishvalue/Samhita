@@ -142,9 +142,7 @@ def _slot():
 
 def _open(place: str, here: bool) -> None:
     st.session_state["holding"] = None                  # the whole list, also when pressed while a share is open
-    if here:
-        st.session_state.pop(f"tab_{place}", None) if place == "holdings" else None
-    else:
+    if not here:
         st.session_state["_go"] = place
     _shut()
 

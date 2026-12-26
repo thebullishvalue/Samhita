@@ -188,7 +188,7 @@ def writable(desk: Desk, right: str = "write") -> list[dict]:
 
 
 #: The views within a place, and of an open share. The first is what it opens on.
-TABS = {"holdings": ("List", "Allocation"), "share": ("Transactions", "Price"), "performance": ("Return", "Risk"), "update": ("Trades", "Corporate actions", "Check with broker"),
+TABS = {"share": ("Transactions", "Price"), "performance": ("Return", "Risk"), "update": ("Trades", "Corporate actions", "Check with broker"),
         "settings": ("Portfolios", "Strategies", "Advisers", "Benchmarks", "People", "Reports", "The record")}
 
 
@@ -450,17 +450,19 @@ def measure(desk: Desk, what: str):
 
 
 #: How the kinds of asset are named where they are read, not taxed.
-KIND = {"EQUITY": "Shares and equity funds", "OTHER": "Gold, silver and overseas funds", "DEBT": "Debt funds"}
+def kinds(desk: Desk) -> dict[int, str]:
+    """Share → what kind of thing it is, in the same words on every page."""
+    from core.kinds import kind_of
+    from views.portfolio import listed
+    df = listed()
+    index = dict(zip(df["SYMBOL"], df["INDEX"])) if len(df) else {}
+    return {k: kind_of(a["name"], a["isin"], index.get(a["symbol"], ""), a["tax"]) for k, a in desk.assets().items()}
 
 
 def teller(desk: Desk, at: Scope, quotes: dict, days: list[date], what: str = "", **how):
     """What core/performance.py asks for: holdings and prices on these days, the kinds of asset, and the index ``what``."""
-    from core import tax
     from core.performance import Told
-    from views.portfolio import listed
-    assets, df = desk.assets(), listed()
-    index = dict(zip(df["SYMBOL"], df["INDEX"])) if len(df) else {}
-    kinds = {k: KIND[tax.class_of(a["name"], a["isin"], index.get(a["symbol"], ""), a["tax"])] for k, a in assets.items()}
+    assets = desk.assets()
     moved = {t.date for p in desk.members(at) for t in desk.txns(p) if t.kind in ("TRANSFER_IN", "TRANSFER_OUT", "MERGER", "DEMERGER")}
     first, last = min(days, default=today()), max(days, default=today())
     with st.spinner("Reading the prices of those days"):
@@ -477,7 +479,7 @@ def teller(desk: Desk, at: Scope, quotes: dict, days: list[date], what: str = ""
     def worth(asset: int, d: date) -> Decimal | None:
         got = (quotes if d >= today() else past.quotes(d)).get(past.key(assets[asset]))
         return Decimal(str(got[0])) if got and got[0] == got[0] else None
-    return Told(held, worth, kinds.get, measure(desk, what) if what else None, unread=[d for d in days if d < today() and past.on(d) is None], **how)
+    return Told(held, worth, kinds(desk).get, measure(desk, what) if what else None, unread=[d for d in days if d < today() and past.on(d) is None], **how)
 
 
 def unread(days: list[date]) -> list[dict]:

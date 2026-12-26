@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.3.0] - 2026-12-26
+### Changed
+- **Holdings is one page again.** *List* and *Allocation* were two tables of the same holdings. The list is now grouped, as MProfit's is, by kind,
+  portfolio or person, each group with its own cost, day's change, gain and value, and every value has its part of the whole beneath it. *Close all* shows the groups alone.
+- What is sold out stands under a heading of its own.
+- *Kind of asset* under Performance and in its reports uses the same kinds, so that one word means one thing.
+### Removed
+- *What stands out*. Samhita keeps the record; it does not remark on it.
+### Fixed
+- A share opened from *Check with broker* could open at its price in place of its transactions.
+
 ## [v4.2.0] - 2026-12-26
 ### Changed
 - **Holdings › Allocation is made anew**, from one question: what is the money made of, and how much rides on any one thing? Each holding is told apart as a

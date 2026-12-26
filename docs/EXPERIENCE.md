@@ -144,11 +144,13 @@ With one portfolio chosen, *Accounts* gives way to its largest holdings. It fits
 
 ### Holdings — *what is held, and where is it concentrated?*
 
-- **List**: MProfit's six columns, unchanged, with net worth at the foot. *Held · Sold out · All* in one box. A row opens the share.
-- **Allocation**: what is the money made of, and how much rides on any one thing? One table with a bar on each line, looked at by *Kind* (single companies; broad market,
-  sector and theme, overseas, gold and silver, and debt funds), *Holding*, *Portfolio* or *Person*; a line opens to its holdings, each beside its part of the cost. Under it,
-  *What stands out*, in words: a single company of a tenth or more and who holds it, funds that follow one index, how much the largest hold, how many hardly count.
-  Nothing of the Dashboard's is carried over.
+One table, and no tabs. MProfit's six columns, unchanged, with net worth at the foot, and under each value its part of the whole. *Held · Sold out · All* in one box. A row opens the share.
+
+Grouped, as MProfit's own list is, with a subtotal for each: *by kind* (single companies; broad market, sector and theme, overseas, gold and silver, and debt funds),
+*by portfolio*, *by person*, or not at all. *Close all* leaves the groups alone, and that is the allocation.
+
+*Tried and dropped:* a second tab, *Allocation*. It was the same holdings in a second table, so it broke the first rule of 4.1; and remarks on what stands out
+are analysis, which this record does not offer.
 
 ### A share — *what did we pay, what is it worth, what did it do?*
 
@@ -253,7 +255,7 @@ Nothing is lost. Every page, tab and button of 3.3.3, and its place.
 |---|---|
 | **Portfolio** · value, today | Overview |
 | · realised gain, dividends, XIRR | Performance › Return; XIRR and total gain also on Overview |
-| · holdings table and its menu | Holdings › List |
+| · holdings table and its menu | Holdings |
 | · Show sold out | Holdings, in its box |
 | · Buy or sell · Other transaction · Import | Add |
 | · Corporate actions · Enter missing purchases | *Update* |
@@ -273,9 +275,9 @@ Nothing is lost. Every page, tab and button of 3.3.3, and its place.
 | · Make it a report | *Save as report* |
 | **Dashboard** · Today, In short, the index's day | Overview |
 | · Best and worst, attribution | Performance, by share; its own tab in stage 4 |
-| · Composition, concentration | Holdings › Allocation, made anew |
+| · Composition, concentration | Holdings, grouped |
 | · Win rate, distribution, HHI, Gini, Lorenz curve | Go. They describe a list of trades, not a family's money |
-| · Holdings table and export | Holdings › List |
+| · Holdings table and export | Holdings |
 | · The moving ticker | Goes. *What moved today* says it, and stands still |
 | **Analytics** · all eight sections | Performance › Risk; the less asked for under *More measures* |
 | **Position** | The share › Overview |
