@@ -89,7 +89,7 @@ not ten things side by side.
 │ Overview    │ Holdings                                                         │  2  title and answer
 │ Holdings    │ 10 shares, worth ₹40,75,630. The largest is 19% of it.           │
 │ Performance │                                                                  │
-│ Transactions│ List   Allocation                     Search   Held ▾    Export  │  3  tabs and controls
+│ Transactions│ By kind ▾                            Search   Held ▾    Export  │  3  tabs and controls
 │ Reports     │ ────────────────────────────────────────────────────────────────│
 │ ─────────── │                                                                  │  4  one main thing
 │ Update   5  │                                                                  │
