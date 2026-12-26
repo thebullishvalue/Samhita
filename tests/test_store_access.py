@@ -98,6 +98,17 @@ def test_a_change_that_breaks_halfway_leaves_nothing():
     assert names(rec) == []
 
 
+def test_a_store_that_loses_its_file_does_not_empty_the_record():
+    store = Memory()
+    rec = opened(store)
+    rec.save(add("one"), "add")
+    store.files.append(b"another")
+    store.fetch = lambda ref=None: None
+    with pytest.raises(StoreError):
+        rec.save(add("two"), "add")
+    assert names(rec) == ["one"]
+
+
 def test_nothing_opens_when_the_store_is_down():
     store = Memory()
     store.down = True
@@ -118,7 +129,7 @@ def test_an_earlier_version_comes_back_as_a_new_save():
     rec = opened(store)
     rec.save(add("one"), "add")
     rec.save(add("two"), "add")
-    rec.restore("0", "restore", lambda con: None)
+    rec.restore("0", "restore", lambda con: None, lambda con, kept: None)
     assert names(rec) == ["one"] == names(opened(store)) and len(store.files) == 3
     rec.save(add("three"), "add")
     assert names(rec) == ["one", "three"]

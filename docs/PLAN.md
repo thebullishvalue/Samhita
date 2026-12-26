@@ -83,6 +83,7 @@ is kept.
 | Shortened names without an ISIN | The exchange's daily files: a share must have traded at those prices on every day looked at, up to six, and its name must fit. One candidate is certain; otherwise the reader chooses |
 | Lines whose cells have moved | Mended only when the lines of one order agree on side and price; else set aside |
 | A name in full that is new to the record | Taken for a share already here only when the exchange's list gives one share for it, and never when both names are in one file |
+| A name that means nothing certain | Told by the prices paid, against the exchange's daily files; what remains is named on the Import page |
 | Two shares that are one | Joined by a person, never by itself, and refused when their symbols differ or one came from the other |
 | Prices on a past date | The exchange's own close, unadjusted, so that it agrees with the quantity held on that day |
 

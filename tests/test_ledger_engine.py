@@ -109,3 +109,28 @@ def test_ten_years_of_fifty_thousand_rows():
     start = time.perf_counter()
     run(rows)
     assert time.perf_counter() - start < 2
+
+
+@pytest.mark.parametrize("new, old", [(1, 3), (3, 7), (2, 3), (1, 6)])
+def test_a_consolidation_sold_whole_leaves_nothing_behind(new, old):
+    rows = [(f"2024-01-0{n}", "BUY", A, 42, 100) for n in range(1, 8)]
+    b = run(book(*rows, ("2024-02-01", "SPLIT", A, 0, 0, {"ratio": D(new) / D(old)}), ("2024-02-02", "SELL", A, 294 * new // old, 900)))
+    assert not b.shorts and not b.lots and sum(m.cost for m in b.matches) == 700
+
+
+def test_a_merged_share_sold_whole_leaves_nothing_behind():
+    rows = [(f"2024-01-0{n}", "BUY", A, 6 + n, 100) for n in range(1, 8)]
+    b = run(book(*rows, ("2024-02-01", "MERGER", A, 0, 0, {"link": B}), ("2024-02-01", "MERGER_IN", B, 10, 0, {"link": A}), ("2024-02-02", "SELL", B, 10, 900)))
+    assert not b.shorts and not b.lots
+
+
+def test_two_shares_demerged_from_one_on_a_day():
+    c = 3
+    b = run(book(("2024-01-01", "BUY", A, 10, 100), ("2024-02-01", "DEMERGER", A, 0, 0, {"link": B, "ratio": D("0.6")}), ("2024-02-01", "DEMERGER_IN", B, 10, 0, {"link": A}),
+                 ("2024-02-01", "DEMERGER", A, 0, 0, {"link": c, "ratio": D("0.5")}), ("2024-02-01", "DEMERGER_IN", c, 20, 0, {"link": A})))
+    assert b.holdings() == {A: (10, 30), B: (10, 40), c: (20, 30)}
+
+
+def test_a_demerger_from_bonus_shares_that_cost_nothing():
+    b = run(book(("2024-01-01", "BONUS", A, 10, 0), ("2024-02-01", "DEMERGER", A, 0, 0, {"link": B, "ratio": D("0.6")}), ("2024-02-01", "DEMERGER_IN", B, 5, 0, {"link": A})))
+    assert b.held(B) == (5, 0) and b.held(A) == (10, 0)

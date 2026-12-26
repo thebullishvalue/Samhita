@@ -179,26 +179,32 @@ class Record:
                 try:
                     self.store.put(data, self._data, message)
                 except StoreConflict:
-                    self._publish(self.store.fetch())
+                    now = self.store.fetch()
+                    if now is None and self._data is not None:      # never open an empty record in the place of a real one
+                        raise StoreError("The stored record is no longer where it was. Nothing was saved. Check the private repository.") from None
+                    self._publish(now)
                     continue
                 self._publish(data)
                 return result
             raise StoreError("The record is being changed elsewhere. Nothing was saved. Try again.")
 
-    def restore(self, ref: str, message: str, after: Callable[[sqlite3.Connection], None]) -> None:
-        """Bring back an earlier version, as a new save. The one it replaces stays in the history."""
+    def restore(self, ref: str, message: str, keep: Callable[[sqlite3.Connection], T],
+                after: Callable[[sqlite3.Connection, T], None]) -> None:
+        """Bring back an earlier version, as a new save. The one it replaces stays in the history. ``keep`` reads from the present
+        record what ``after`` puts into the earlier one."""
         old = self.store.fetch(ref)
         if not old:
             raise StoreError("That version could not be read.")
 
         def swap(con: sqlite3.Connection) -> None:
+            kept = keep(con)
             con.execute("COMMIT")
             earlier = _open(old)
             earlier.backup(con)
             earlier.close()
             self._migrate(con)
             con.execute("BEGIN")
-            after(con)
+            after(con, kept)
 
         self.save(swap, message)
 

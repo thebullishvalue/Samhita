@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v3.1.2] - 2026-12-26
+A fourth reading of 3.0 and 3.1: the arithmetic against an independent calculation, rights, saving, and names.
+### Added
+- MProfit's names that mean no listed share for certain are told by the prices paid, as brokers' names are. Import
+  names those that remain.
+- Shares written twice are found by name too, also when they were sold long ago and never given a symbol.
+### Fixed
+- Bringing back an earlier version also brought back old passwords, and users stopped since. Users, their rights and
+  the audit trail now stay as they are.
+- Changing a password, or signing out everywhere, left pages already open signed in.
+- If the stored record went missing during a save, the app went on with an empty one. It now keeps the record and says so.
+- After a consolidation or merger in odd ratios, a trace of a share was left when all were sold.
+- Of two shares demerged from one on the same day, only the first came in. From a holding that cost nothing, none did.
+- Deleting a portfolio could leave its transfers tied to an entry made later, to be deleted with it.
+- Absurdly long numbers are refused.
+
 ## [v3.1.1] - 2026-12-26
 A second reading of 3.1 and a third of 3.0 and 3.1 together.
 ### Added

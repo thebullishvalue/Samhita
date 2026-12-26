@@ -57,7 +57,7 @@ def dec(value: Any) -> Decimal:
         out = Decimal(str(value).replace(",", "").replace("₹", "").replace("\u2212", "-").strip() or "0")
     except InvalidOperation:
         raise EntryError(f"{value} is not a number.") from None
-    if not out.is_finite():
+    if not out.is_finite() or out and not -12 <= out.adjusted() <= 15:
         raise EntryError(f"{value} is not a number.")
     return out
 
@@ -376,6 +376,7 @@ class Desk:
             self._need(con, pid, "write")
             old = con.execute("SELECT * FROM portfolio WHERE id=?", (pid,)).fetchone()
             n = con.execute("SELECT count(*) FROM txn WHERE portfolio_id=?", (pid,)).fetchone()[0]
+            con.execute("""UPDATE txn SET pair=NULL WHERE portfolio_id<>? AND pair IN (SELECT pair FROM txn WHERE portfolio_id=?)""", (pid, pid))
             con.execute("DELETE FROM txn WHERE portfolio_id=?", (pid,))
             con.execute("DELETE FROM portfolio WHERE id=?", (pid,))
             self._log(con, "Portfolio deleted", f"{old['name']}, {n} transactions", before=old)
@@ -463,13 +464,17 @@ class Desk:
             self._log(con, "Share renamed", name, before=old)
         self._save("share renamed", change)
 
-    def twins(self) -> list[tuple[dict, dict]]:
-        """Shares written down twice: two names with one symbol or ISIN. The one with more transactions comes first."""
+    def twins(self, listed=None) -> list[tuple[dict, dict]]:
+        """Shares written down twice: two names with one symbol or ISIN. The one with more transactions comes first.
+        With the exchange's list, a share with no symbol is known by its name."""
+        from core import listing
+        blank = [a["name"] for a in self.assets().values() if not a["symbol"]]
+        meant = listing.match(blank, listed) if blank and listed is not None and len(listed) else {}
         n = Counter(r[0] for r in self.record.con.execute("SELECT asset_id FROM txn"))
         first: dict[str, dict] = {}
         out = []
         for a in sorted(self.assets().values(), key=lambda a: -n[a["id"]]):
-            keys = [k for k in (a["symbol"], a["isin"]) if k]
+            keys = [k for k in (meant.get(a["name"]) or (a["symbol"], a["isin"])) if k]
             if b := next((first[k] for k in keys if k in first), None):
                 out.append((b, a))
             else:
@@ -883,10 +888,11 @@ class Desk:
             self._log(con, "File's columns to be matched again")
         self._save("columns forgotten", change)
 
-    def settle(self, rows: list[Row], listed) -> list[Row]:
+    def settle(self, rows: list[Row], listed, full_names: bool = True) -> list[Row]:
         """Rows of a file that names shares in full, under the names they already have here from another kind of file.
 
-        Only where a name is new and certainly means one share that is here. Two names of one file are never made one."""
+        Only where a name is new and certainly means one share that is here. Two names of one file are never made one.
+        ``full_names``: a new share the file calls by its symbol gets its full name."""
         have = {r["name"].casefold() for r in self.record.con.execute("SELECT name FROM asset")}
         old = {r["name"].casefold() for r in self.record.con.execute("SELECT name FROM alias WHERE source=?", (_RENAMED,))}
         inside = {n for r in rows for n in (r.asset, r.link) if n}
@@ -895,7 +901,7 @@ class Desk:
             if r.asset.casefold() not in have | old:
                 first.setdefault(r.asset, r)
         means = {n: got[0] for n, got in self.know("", list(first.values()), listed).items()
-                 if got[0].casefold() in have or n.upper() == first[n].symbol.upper()}      # a sheet of symbols alone gets their names
+                 if got[0].casefold() in have or full_names and n.upper() == first[n].symbol.upper()}
         times, here = Counter(means.values()), {n.casefold() for n in inside}
         means = {n: to for n, to in means.items() if times[to] == 1 and to.casefold() not in here}
         return [replace(r, asset=means.get(r.asset, r.asset), link=means.get(r.link, r.link), called=r.called or r.asset)
@@ -1178,7 +1184,31 @@ class Desk:
 
     def restore(self, ref: str) -> None:
         self._need_admin(self.record.con, owner=True)
-        self.record.restore(ref, "earlier version restored", lambda con: self._log(con, "Earlier version restored", ref[:10]))
+        self.record.restore(ref, "earlier version restored", self._people, self._put_back)
+
+    @staticmethod
+    def _people(con) -> dict[str, list[tuple]]:
+        """Who may enter, and the trail: what an earlier version must not bring back, or a user stopped since would return."""
+        return {"user": [tuple(r) for r in con.execute("SELECT * FROM user")], "audit": [tuple(r) for r in con.execute("SELECT * FROM audit")],
+                "access": [tuple(r) for r in con.execute("SELECT * FROM access")], "places": Desk._places(con)}
+
+    @staticmethod
+    def _places(con) -> dict[tuple[str, int], str]:
+        return {("f", r["id"]): r["name"] for r in con.execute("SELECT * FROM family")} | {
+            ("p", r["id"]): r["name"] for r in con.execute("SELECT * FROM portfolio")}
+
+    def _put_back(self, con, kept: dict) -> None:
+        here = self._places(con)
+        for table in ("access", "user", "audit"):
+            con.execute(f"DELETE FROM {table}")
+        for table in ("user", "audit"):
+            if rows := kept[table]:
+                con.executemany(f"INSERT INTO {table} VALUES ({','.join('?' * len(rows[0]))})", rows)
+        for row in kept["access"]:      # a number may have been another portfolio's then: the name must be the same too
+            place = ("f", row[1]) if row[1] is not None else ("p", row[2])
+            if here.get(place) == kept["places"].get(place) is not None:
+                con.execute("INSERT INTO access VALUES (?,?,?,?,?,?)", row)
+        self._log(con, "Earlier version restored")
 
     def copy(self) -> bytes:
         self._need_admin(self.record.con, owner=True)

@@ -115,37 +115,58 @@ def _take(lots: list[Lot], want: Decimal) -> tuple[list[Lot], Decimal]:
     return out, want
 
 
+_FINEST = Decimal("0.000001")
+
+
+def _portions(lots: list[Lot], total: Decimal) -> list[Decimal]:
+    """``total`` shares divided over the lots by their quantities, adding up to it exactly: thirds must not leave a trace behind."""
+    count, total = sum((x.qty for x in lots), ZERO), total.quantize(_FINEST)
+    out, run_to, given = [], ZERO, ZERO
+    for x in lots:
+        run_to += x.qty
+        upto = total if run_to == count else (total * run_to / count).quantize(_FINEST)
+        out.append(upto - given)
+        given = upto
+    return out if min(out, default=ZERO) > 0 else [total * x.qty / count for x in lots]
+
+
+def _other_side(t: Txn, day: list[Txn]) -> Txn | None:
+    """The new share's row of a demerger or merger. One share can give several on one day."""
+    return next((n for n in day if n.kind == f"{t.kind}_IN" and n.link == t.asset and t.link in (None, n.asset)), None)
+
+
 def _corporate(book: Book, t: Txn, day: list[Txn]) -> None:
     lots = book.lots.setdefault(t.asset, [])
     total = sum((x.cost for x in lots), ZERO)
     count = sum((x.qty for x in lots), ZERO)
     if t.kind == "BONUS":
         lots.append(Lot(t.date, t.qty, ZERO, t.id, True))
-    elif t.kind == "SPLIT" and t.ratio:
-        for x in lots:
-            x.qty *= t.ratio
+    elif t.kind == "SPLIT" and t.ratio and count:
+        for x, qty in zip(lots, _portions(lots, count * t.ratio)):
+            x.qty = qty
     elif t.kind == "INSTALMENT" and count:
         for x in lots:
             x.cost += t.amount * x.qty / count
     elif t.kind == "CAPITAL_RETURN" and count:
         for x in lots:
             x.cost = max(ZERO, x.cost - t.amount * x.qty / count)
-    elif t.kind == "DEMERGER" and total:
+    elif t.kind == "DEMERGER" and count:
         # The old share keeps part of its cost: as a share of it, or as the amount MProfit's export restates it at.
-        keep = t.ratio if t.ratio is not None else t.amount / total
-        new = next((n for n in day if n.kind == "DEMERGER_IN" and n.link == t.asset), None)
-        if new is not None and count:
+        keep = t.ratio if t.ratio is not None else t.amount / total if total else Decimal(1)
+        new = _other_side(t, day)
+        if new is not None:
             given = new.amount if t.ratio is None else total * (1 - keep)
-            book.lots.setdefault(new.asset, []).extend(
-                Lot(x.acquired, new.qty * x.qty / count, given * x.cost / total, new.id) for x in lots)
+            into = book.lots.setdefault(new.asset, [])
+            into.extend(Lot(x.acquired, qty, given * x.cost / total if total else ZERO, new.id) for x, qty in zip(lots, _portions(lots, new.qty)))
+            into.sort(key=lambda x: x.acquired)
             book.carried.append((t.date, t.asset, new.asset, given))
         for x in lots:
             x.cost *= keep
     elif t.kind == "MERGER":
-        new = next((n for n in day if n.kind == "MERGER_IN" and n.link == t.asset), None)
+        new = _other_side(t, day)
         if new is not None and count:
             into = book.lots.setdefault(new.asset, [])
-            into.extend(Lot(x.acquired, new.qty * x.qty / count, x.cost, new.id) for x in lots)
+            into.extend(Lot(x.acquired, qty, x.cost, new.id) for x, qty in zip(lots, _portions(lots, new.qty)))
             into.sort(key=lambda x: x.acquired)
             book.carried.append((t.date, t.asset, new.asset, total))
         lots.clear()

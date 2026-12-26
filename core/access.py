@@ -97,6 +97,12 @@ def _signature(con: sqlite3.Connection, user_id: int, until: int) -> str | None:
     return hmac.new(row["session_key"].encode(), f"{user_id}.{until}".encode(), hashlib.sha256).hexdigest() if row else None
 
 
+def session_mark(con: sqlite3.Connection, user_id: int) -> str | None:
+    """What an open page remembers of a sign-in: it changes with the user's key, so ending every sign-in ends open pages too."""
+    row = con.execute("SELECT session_key FROM user WHERE id=? AND active=1", (user_id,)).fetchone()
+    return hashlib.sha256(row["session_key"].encode()).hexdigest() if row else None
+
+
 def token(con: sqlite3.Connection, user_id: int, days: float = STAY_DAYS) -> str:
     until = int(time.time() + days * 86400)
     return f"{user_id}.{until}.{_signature(con, user_id, until)}"

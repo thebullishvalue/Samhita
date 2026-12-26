@@ -235,7 +235,8 @@ def _history(desk: Desk) -> None:
         return
     with panel("versions", "The record itself", context="PRIVATE STORE"):
         with st.container(key="versions-body"):
-            st.caption("Every save is kept as a version. Bringing one back is itself a save, so nothing is lost by it.")
+            st.caption("Every save is kept as a version. Bringing one back is itself a save, so nothing is lost by it. "
+                       "Users, their passwords and rights, and the audit trail stay as they are now.")
             st.download_button("Download a copy", desk.copy(), f"samhita {today():%Y-%m-%d}.db", "application/vnd.sqlite3", on_click="ignore")
             if st.button("Show earlier versions"):
                 st.session_state["_versions"] = desk.versions()
@@ -256,7 +257,7 @@ def _account(desk: Desk) -> None:
             if new != again:
                 st.error("The two new passwords are not the same.")
             else:
-                attempt(lambda: desk.change_password(old, new), "Password changed")
+                attempt(lambda: (desk.change_password(old, new), gate.stay(desk)), "Password changed")
     with st.container(horizontal=True):
         if st.button("Sign out"):
             gate.sign_out()

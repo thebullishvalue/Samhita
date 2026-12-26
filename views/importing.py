@@ -119,7 +119,14 @@ def _record_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
     """MProfit's export, or a list of holdings; None while its date must be chosen."""
     def settled(on: date | None = None) -> tuple:
         kind, rows, aside = importers.read(name, data, on)
-        return kind, desk.settle(rows, listed()), aside, {}, None
+        have = {a["name"].casefold() for a in desk.assets().values()}
+        new = [r for r in rows if r.asset.casefold() not in have and not r.symbol and not r.isin]
+        ours = kind == "Opening balances"           # its names may be symbols; MProfit's are names already
+        told = {} if ours else _told_by_price(new)
+        rows = [replace(r, symbol=told[r.asset][0], isin=told[r.asset][1]) if r.asset in told else r for r in rows]
+        certain = listing.match(list({r.asset for r in new}), listed())
+        unsure = sorted({r.asset for r in new if r.asset not in certain and r.asset not in told}) if have and not ours else []
+        return kind, desk.settle(rows, listed(), ours), aside, {}, {"unsure": unsure}
     try:
         return settled()
     except REFUSALS as e:
@@ -235,6 +242,27 @@ def _by_price(trades: dict[str, dict[date, tuple]], _listed) -> tuple[dict[str, 
     return got, {s: seen_names.get(s, ("", "")) for v in got.values() for s in v}
 
 
+def _told_by_price(rows: list) -> dict[str, tuple[str, str]]:
+    """Name → (symbol, ISIN) of shares whose names mean nothing certain, by the prices of their trades on those days."""
+    lists = listed()
+    if lists.empty:
+        return {}
+    certain = listing.match(list({r.asset for r in rows}), lists)
+    paid: dict[str, dict[date, tuple]] = {}
+    for r in rows:
+        if r.asset not in certain and r.kind in ("BUY", "SELL") and r.price:
+            low, high = paid.setdefault(r.asset, {}).get(r.date, (r.price, r.price))
+            paid[r.asset][r.date] = (min(low, r.price), max(high, r.price))
+    if not paid:
+        return {}
+    try:
+        can, files = _by_price(paid, lists)
+    except ConnectionError:
+        return {}
+    isins = dict(zip(lists["SYMBOL"], lists["ISIN"]))
+    return {name: (s[0], isins.get(s[0]) or files.get(s[0], ("", ""))[1]) for name, s in can.items() if len(s) == 1}
+
+
 def _shares(desk: Desk, t: broker.Trades, n: int) -> tuple[dict[str, tuple[str, str, str]], dict]:
     """Every name in the file that is known, or that its prices tell for certain, or that the reader has chosen."""
     lists = listed()
@@ -328,7 +356,7 @@ def _one_file(desk: Desk, places: list[dict], fid: int | None, f, n: int) -> dic
                     "new": new, **more} if new else {}
 
 
-def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int, said: dict | None) -> tuple[bool, bool]:
+def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int, said: dict) -> tuple[bool, bool]:
     days = f"{min(r.date for r in rows):%d %b %Y} to {max(r.date for r in rows):%d %b %Y}" if rows else "no rows"
     fills = sum(len(r.marks) for r, _ in plan.fresh)
     st.markdown(f"**{kind}** · {days} · **{len(plan.fresh):,} new**" + (f" from {fills:,} trades" if fills else "") + f", {plan.already:,} already here"
@@ -337,7 +365,11 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
     if fills > len(plan.fresh):
         notes.append({"kind": "info", "title": "Joined by day", "body": "A share's trades on one day become one purchase or one sale at their average price, "
                       "as in MProfit. Every trade's number is kept, so a file that repeats some of them adds only the rest."})
-    if said and said["mended"]:
+    if unsure := said.get("unsure"):
+        notes.append({"kind": "info", "title": "Names to look at", "body": f"{len(unsure)} mean{'s' if len(unsure) == 1 else ''} no listed share for certain: {', '.join(unsure[:12])}"
+                      + ("…" if len(unsure) > 12 else "") + ". If one is here already under another name, open it on the Portfolio page after importing, "
+                      "and join the two under Name and symbol."})
+    if said.get("mended"):
         notes.append({"kind": "warning", "title": "Lines mended", "body": f"{said['mended']} whose cells had moved in the broker's file. Quantity, amount and side "
                       "were read from the other cells; the price is the one after brokerage. Look for “Mended” in their note."})
     if plan.differs:
@@ -346,7 +378,7 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
     if plan.shorts:
         notes.append({"kind": "warning", "title": "Sales with no purchase", "body": f"{len(plan.shorts)} in this record: "
                       + ("shares bought before this file begins, or allotted in an IPO. Import the earlier years too, or enter the purchases; until then "
-                         "they are listed on the Portfolio page." if fills or said else "most often shares allotted in an IPO. They come in, and are listed "
+                         "they are listed on the Portfolio page." if fills or "mended" in said else "most often shares allotted in an IPO. They come in, and are listed "
                          "on the Portfolio page until the purchase is entered.")})
     if plan.odd:
         notes.append({"kind": "warning", "title": "Amounts to check", "body": f"{len(plan.odd)} where the amount is more than 5% away from "
@@ -387,21 +419,26 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
 
 
 # ── symbols ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+def _mine(desk: Desk) -> set[int]:
+    return {p["id"] for p in writable(desk)} | {p["id"] for p in writable(desk, "import")}
+
+
 def _held_blank(desk: Desk) -> list[dict]:
     assets = desk.assets()
-    mine = {p["id"] for p in writable(desk)} | {p["id"] for p in writable(desk, "import")}
-    held = {a for p in mine for a in desk.book(p).lots}
+    held = {a for p in _mine(desk) for a in desk.book(p).lots}
     return [assets[a] for a in sorted(held, key=lambda a: assets[a]["name"]) if not assets[a]["symbol"]]
 
 
 def match_symbols(desk: Desk) -> int:
-    """Give each held share the symbol its name means, where that is certain."""
-    blank = _held_blank(desk)
-    if not blank:
+    """Give each share the symbol its name means, or that the prices paid for it tell, where that is certain. Yahoo is asked of those held alone."""
+    assets = desk.assets()
+    trades = [Row(0, t.date, t.kind, assets[t.asset]["name"], t.qty, t.price) for p in _mine(desk) for t in desk.txns(p) if not assets[t.asset]["symbol"]]
+    if not trades:
         return 0
-    found = listing.match([a["name"] for a in blank], listed())
-    out = {a["id"]: found[a["name"]] for a in blank if a["name"] in found}
-    for a in [a for a in blank if a["id"] not in out][:40]:
+    ids = {assets[t]["name"]: t for t in assets}
+    names = list({r.asset for r in trades})
+    out = {ids[n]: v for n, v in (_told_by_price(trades) | listing.match(names, listed())).items()}
+    for a in [a for a in _held_blank(desk) if a["id"] not in out][:40]:
         if symbol := listing.ask_yahoo(a["name"]):
             out[a["id"]] = (symbol, isin_of(symbol))
     if out:
@@ -427,7 +464,7 @@ def _symbols(desk: Desk) -> None:
 
 
 def _twins(desk: Desk) -> None:
-    pairs = [(a, b) for a, b in desk.twins() if desk.is_admin or all(desk.can(p, "write") for p in desk.rights())]
+    pairs = [(a, b) for a, b in desk.twins(listed()) if desk.is_admin or all(desk.can(p, "write") for p in desk.rights())]
     if not pairs:
         return
     with panel("import-twins", "The same share twice", meta=f"{len(pairs)} found"):
@@ -435,7 +472,7 @@ def _twins(desk: Desk) -> None:
             st.caption("These have one symbol or ISIN and two names. " + JOIN_NOTE)
             for keep, drop in pairs[:10]:
                 with st.container(key=f"twin-{drop['id']}", horizontal=True, vertical_alignment="center"):
-                    st.markdown(f"{_md(drop['name'])} → **{_md(keep['name'])}** · {_md(keep['symbol'] or keep['isin'])}")
+                    st.markdown(f"{_md(drop['name'])} → **{_md(keep['name'])}** · {_md(keep['symbol'] or keep['isin'] or drop['symbol'] or 'by its name')}")
                     if st.button("Join", key=f"join_{drop['id']}"):
                         attempt(lambda: join(desk, drop["id"], keep["id"]), "Shares joined")
 

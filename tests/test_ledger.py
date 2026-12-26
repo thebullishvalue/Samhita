@@ -319,3 +319,52 @@ def test_names_are_matched_only_when_certain():
                          "Kotak Nifty Auto ETF", "Alpha"], listed)
     assert {k: v[0] for k, v in got.items()} == {"Alpha Industries Ltd": "ALPHA", "Beta and Co": "BETA",
                                                  "ICICI Prudential Nifty Auto ETF": "AUTOX", "Motilal Oswal Nifty 50 ETF": "M50"}
+
+
+def test_an_earlier_version_brings_back_the_record_and_not_the_people(rec, owner, two):
+    one, p1, _, p2 = two
+    user = member(rec, owner, [{"portfolio_id": p1, "can_read": 1}, {"portfolio_id": p2, "can_read": 1}])
+    before = str(len(rec.store.files) - 1)
+    owner.set_access(user.user_id, "user", [{"portfolio_id": p1, "can_read": 1}])
+    owner.add(p1, "OPENING", "Alpha", date(2025, 1, 1), qty=1, amount=1)
+    owner.set_active(user.user_id, False)
+    trail = len(owner.audit())
+    owner.restore(before)
+    assert not owner.txns(p1) and len(owner.audit()) == trail + 1
+    with pytest.raises(AccessError):
+        Desk(rec, user.user_id)
+    owner.set_active(user.user_id, True)
+    assert set(Desk(rec, user.user_id).rights()) == {p1}
+
+
+def test_a_right_does_not_pass_to_another_portfolio_of_the_same_number(rec, owner):
+    f = owner.add_family("One")
+    owner.save_portfolio(f, "Private")
+    before = str(len(rec.store.files) - 1)
+    owner.delete_portfolio(owner.portfolios()[0]["id"])
+    user = member(rec, owner, [{"portfolio_id": owner.save_portfolio(f, "Shared"), "can_read": 1}])
+    owner.restore(before)
+    assert [p["name"] for p in owner.portfolios()] == ["Private"] and not Desk(rec, user.user_id).portfolios()
+
+
+def test_a_deleted_portfolios_transfers_are_not_tied_to_later_entries(owner, two):
+    _, p1, _, p2 = two
+    owner.add(p2, "OPENING", "Alpha", date(2025, 1, 1), qty=5, amount=50)
+    owner.add(p2, "TRANSFER_OUT", "Alpha", date(2025, 1, 2), qty=5, to=p1)
+    owner.delete_portfolio(p2)
+    row, = owner.register(("portfolio", p1))
+    assert row["kind"] == "TRANSFER_IN" and row["pair"] is None
+
+
+@pytest.mark.parametrize("value", ["1e999999", "1e-999999", "9" * 40])
+def test_absurd_numbers_are_refused(value):
+    from core.ledger import dec
+    with pytest.raises(EntryError):
+        dec(value)
+
+
+def test_an_open_page_ends_when_the_password_changes(rec, owner):
+    from core import access
+    mark = access.session_mark(rec.con, owner.user_id)
+    owner.change_password("a long password", "another long one")
+    assert access.session_mark(rec.con, owner.user_id) != mark

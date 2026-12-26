@@ -14,7 +14,7 @@ from ui.components import render_empty_state, render_top_bar
 from views.common import REFUSALS, guard, record, setup_code
 
 _COOKIE = "samhita_stay"
-_USER, _KEEP, _LEFT = "_user_id", "_stay_token", "_left"
+_USER, _MARK, _KEEP, _LEFT = "_user_id", "_user_mark", "_stay_token", "_left"
 
 
 def _write_cookie() -> None:
@@ -28,10 +28,15 @@ def _write_cookie() -> None:
 
 
 def _enter(rec: Record, user_id: int, keep: bool) -> None:
-    st.session_state[_USER] = user_id
+    st.session_state[_USER], st.session_state[_MARK] = user_id, access.session_mark(rec.con, user_id)
     st.session_state[_KEEP] = access.token(rec.con, user_id) if keep else ""
     st.session_state.pop(_LEFT, None)
     st.rerun()
+
+
+def stay(desk: Desk) -> None:
+    """After one's own password has changed: this page goes on, every other must sign in again."""
+    st.session_state[_MARK] = access.session_mark(desk.record.con, desk.user_id)
 
 
 def sign_out() -> None:
@@ -56,6 +61,10 @@ def desk() -> Desk | None:
     user_id = st.session_state.get(_USER)
     if user_id is None and not st.session_state.get(_LEFT):
         user_id = access.user_of(rec.con, st.context.cookies.get(_COOKIE))
+        st.session_state[_MARK] = user_id and access.session_mark(rec.con, user_id)
+    if user_id is not None and st.session_state.get(_MARK) != access.session_mark(rec.con, user_id):
+        st.session_state.pop(_USER, None)       # the password was changed, or every sign-in ended, since this page was opened
+        user_id = None
     if user_id is not None:
         try:
             out = Desk(rec, user_id)

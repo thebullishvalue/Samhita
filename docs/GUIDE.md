@@ -208,7 +208,8 @@ family or a single portfolio.
 ### If something goes wrong
 
 **Tools → History** lists every change, and every earlier version of the record. Any version can be downloaded or
-brought back; bringing one back is itself a save, so nothing is lost by it.
+brought back; bringing one back is itself a save, so nothing is lost by it. Users, their passwords and rights, and
+the audit trail stay as they are now.
 
 ## Configuration
 

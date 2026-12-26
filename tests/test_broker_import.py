@@ -387,3 +387,28 @@ def test_the_day_is_indias(monkeypatch):
             return datetime(2025, 5, 5, 20, 0, tzinfo=timezone.utc).astimezone(tz)
     monkeypatch.setattr(ledger, "datetime", Late)
     assert ledger.today() == date(2025, 5, 6)
+
+
+def test_a_name_and_a_symbol_of_one_share_are_found_as_twins(desk, pid):
+    desk.add(pid, "OPENING", "Alpha Industries Ltd", date(2025, 4, 1), qty=5, amount=50)
+    desk.add(pid, "OPENING", "ALPHA Ind", date(2025, 4, 1), qty=5, amount=50)
+    desk.set_symbols({next(k for k, a in desk.assets().items() if a["name"] == "ALPHA Ind"): ("ALPHA", "INE000A01001")})
+    assert not desk.twins() and len(desk.twins(LISTED)) == 1
+
+
+def test_mprofits_names_are_kept_even_when_they_are_symbols(desk):
+    rows = [Row(1, date(2025, 5, 5), "BUY", "ALPHA", D(1), D(1), D(1), symbol="ALPHA", isin="INE000A01001")]
+    assert desk.settle(rows, LISTED, False)[0].asset == "ALPHA" and desk.settle(rows, LISTED)[0].asset == "Alpha Industries"
+
+
+def test_names_that_mean_nothing_are_told_by_the_prices_paid(monkeypatch):
+    from core import market
+    from views import importing
+    day = date(2025, 5, 5)
+    frame = pd.DataFrame([["ALPHA", "Alpha Industries Limited", "INE000A01001", 105.0, 95.0, 100.0, 99.0], ["BETA", "Beta Works Limited", "INE000B01001", 105.0, 95.0, 100.0, 99.0]],
+                         columns=["SYMBOL", "NAME", "ISIN", "HIGH", "LOW", "CLOSE", "PREV"])
+    monkeypatch.setattr(market, "days", lambda wanted: {d: frame for d in wanted})
+    monkeypatch.setattr(importing, "listed", lambda: LISTED)
+    importing._by_price.clear()
+    rows = [Row(n, day, "BUY", name, D(1), D(price), D(price)) for n, (name, price) in enumerate([("Alpha Indl", 100), ("Alpha Inds Rs", 500), ("Zzz", 100)])]
+    assert importing._told_by_price(rows) == {"Alpha Indl": ("ALPHA", "INE000A01001")}
