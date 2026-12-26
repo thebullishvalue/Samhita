@@ -1462,8 +1462,9 @@ def main() -> None:
         *tools_page,
     ], position="sidebar")
     page_name = page.url_path or home
-    if (to := st.session_state.pop("_go", None)) in own and to != page_name:
-        st.switch_page(own[to])
+    places = own | {"tools": p for p in tools_page}
+    if (to := st.session_state.pop("_go", None)) in places and to != page_name:
+        st.switch_page(places[to])
     scope = ledger.scope(desk) if desk else None
 
     # ─── The control rail ──────────────────────────────────────────────────

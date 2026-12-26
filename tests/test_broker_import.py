@@ -148,10 +148,9 @@ def test_lines_whose_cells_moved_are_mended_only_when_they_agree():
 
 def test_an_unknown_file_is_read_once_its_columns_are_matched(desk):
     data = b"My broker\nDeal Date,Security,Deal,Qty,Rate\n03/03/2025,Alpha,Purchase,10,100\n04/03/2025,Alpha,Sale,4,110\n"
-    sheet = importers.trades("x.csv", data)
-    assert not sheet or not sheet[0].kind
-    sheet = broker.open_sheet("x.csv", data)[0]
-    cols = broker.guess(sheet.head) | {"side": 2}
+    sheet, = importers.trades("x.csv", data)
+    cols = broker.sense(sheet)
+    assert not sheet.kind and cols["side"] == 2         # by what stands in the column, not by its heading
     desk.save_template(sheet.sign, "Mine", cols)
     kind, columns = desk.templates()[sheet.sign]
     t = broker.read([sheet], columns, kind)
@@ -251,3 +250,140 @@ def test_every_report_adds_up(desk, pid):
 def test_a_csv_cell_that_looks_like_a_formula_stays_text():
     r = statements.Report("x", ["Asset name", "Quantity"], [["=1+1", D(-5)]], [0, 0], total=False)
     assert b"'=1+1,-5" in as_csv(r)
+
+
+# ── files of other shapes ────────────────────────────────────────────────────────────────────────────────────────────
+def book_of(**sheets):
+    out = io.BytesIO()
+    with pd.ExcelWriter(out) as w:
+        for name, rows in sheets.items():
+            pd.DataFrame(rows).to_excel(w, sheet_name=name, header=False, index=False)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("data", [
+    b"Date;Symbol;Type;Qty;Price\n03/03/2025;ALPHA;Buy;10;100\n", b"Date\tSymbol\tType\tQty\tPrice\n03-Mar-2025 10:15:01\tALPHA\tB\t10\t100\n",
+    b"When,Particulars,P or S,Nos,At\n20250303,ALPHA,P,10,100\n"])
+def test_other_files_open_whatever_parts_or_heads_their_columns(data):
+    sheet, = importers.trades("x.csv", data)
+    cols = broker.sense(sheet)
+    if "qty" not in cols:
+        cols |= {"name": 1, "qty": 3, "price": 4}       # as the reader would say
+    r, = broker.read([sheet], cols).rows
+    assert (r.date, r.kind, r.asset, r.qty, r.price) == (date(2025, 3, 3), "BUY", "ALPHA", 10, 100)
+
+
+def test_a_minus_is_a_sale_when_no_column_says():
+    t = broker.read(importers.trades("x.csv", b"Date,Symbol,Qty,Price\n03/03/2025,ALPHA,10,100\n04/03/2025,ALPHA,-4,100\n"))
+    assert [(r.kind, r.qty) for r in t.rows] == [("BUY", 10), ("SELL", 4)]
+
+
+def test_bonds_and_sheets_that_differ_are_named_not_dropped():
+    head = ["Symbol", "ISIN", "Trade Date", "Trade Type", "Quantity", "Price"]
+    t = broker.read(importers.trades("x.xlsx", book_of(
+        a=[head, ["GOLD-GB", "IN0020000000", "2025-03-03", "buy", 1, 100], ["ALPHA", "INE000A01001", "2025-03-03", "buy", 1, 100]],
+        b=[[*head, "Extra"], ["BETA", "", "2025-03-03", "buy", 1, 100, 1]])))
+    assert [r.asset for r in t.rows] == ["ALPHA"] and len(t.aside) == 2
+
+
+@pytest.mark.parametrize("above, code", [(["Client ID", "AB1234"], "AB1234"), (["Client Code : Z99", ""], "Z99"), (["Client Name", "Somebody 1"], "")])
+def test_the_clients_code_is_read_beside_or_after_its_label(above, code):
+    data = pd.DataFrame([above, ["Date", "Symbol", "Type", "Qty", "Price"], ["03/03/2025", "ALPHA", "Buy", 1, 100]]).to_csv(index=False, header=False).encode()
+    assert broker.read(importers.trades("x.csv", data)).account == code
+
+
+HELD = [["Client ID", "A1"], ["Symbol", "ISIN", "Quantity Available", "Quantity Pledged (Margin)", "Average Price"], ["ALPHA", "INE000A01001", 10, 2, 100]]
+
+
+def test_a_statement_that_repeats_its_shares_in_a_second_sheet_counts_them_once():
+    row, = broker.read_holdings(broker.open_sheet("h.xlsx", book_of(Equity=HELD, Combined=HELD)))
+    assert row.qty == 12
+
+
+def test_a_brokers_holdings_can_begin_a_record(desk):
+    data = book_of(Equity=HELD)
+    assert not importers.trades("h.xlsx", data)
+    kind, rows, _ = importers.read("h.xlsx", data, date(2025, 4, 1))
+    rows = desk.settle(rows, LISTED)
+    assert kind == "Opening balances" and [(r.asset, r.qty, r.amount) for r in rows] == [("Alpha Industries", 12, 1200)]
+
+
+# ── one share, one name ──────────────────────────────────────────────────────────────────────────────────────────────
+def test_mprofits_names_after_a_brokers_file_make_no_second_share(desk, pid):
+    rows, _ = named(desk, trades(tradebook(*MORNING)))
+    desk.import_rows(pid, rows, "a.xlsx", "Zerodha tradebook")
+    given = [Row(1, date(2025, 5, 5), "BUY", "Alpha Industries Ltd", D(40), D(103), D(4120)), Row(2, date(2025, 5, 7), "BUY", "Alpha Industries Ltd", D(1), D(9), D(9))]
+    rows = desk.settle(given, LISTED)
+    plan = desk.plan(pid, rows)
+    assert len(plan.alike) == 1 and len(plan.fresh) == 1 and not plan.new_assets
+    desk.import_rows(pid, rows, "m.csv", "MProfit")
+    assert desk.plan(pid, desk.settle(given, LISTED)).already == 1
+    assert len(desk.assets()) == 1
+
+
+def test_two_names_of_one_file_are_never_made_one(desk, pid):
+    desk.add(pid, "OPENING", "Alpha Industries", date(2025, 5, 5), qty=1, amount=1)
+    rows = [Row(n, date(2025, 5, 6), "BUY", a, D(1), D(1), D(1)) for n, a in enumerate(("Alpha Industries", "Alpha Industries (New)"))]
+    assert [r.asset for r in desk.settle(rows, LISTED)] == ["Alpha Industries", "Alpha Industries (New)"]
+
+
+def test_a_share_written_twice_can_be_joined(desk, pid):
+    one = [Row(1, date(2025, 5, 1), "BUY", "Alfa", D(10), D(100), D(1000))]
+    desk.import_rows(pid, one, "a", "MProfit")
+    desk.add(pid, "OPENING", "Alpha Industries", date(2025, 4, 1), qty=5, amount=50)
+    ids = {a["name"]: k for k, a in desk.assets().items()}
+    desk.set_symbols({k: ("ALPHA", "INE000A01001") for k in ids.values()})
+    (keep, drop), = desk.twins()
+    desk.join_assets(ids["Alfa"], ids["Alpha Industries"])
+    assert desk.book(pid).held(ids["Alpha Industries"])[0] == 15 and not desk.twins()
+    assert desk.plan(pid, one).already == 1             # its own file still knows it
+
+
+def test_two_shares_with_symbols_of_their_own_are_not_joined(desk, pid):
+    for name, symbol in (("Alpha", "ALPHA"), ("Beta", "BETA")):
+        desk.add(pid, "OPENING", name, date(2025, 4, 1), qty=5, amount=50)
+        desk.set_symbols({a: (symbol, "") for a, x in desk.assets().items() if x["name"] == name})
+    with pytest.raises(EntryError):
+        desk.join_assets(*desk.assets())
+
+
+def test_a_demerged_share_is_not_joined_to_its_parent(desk, pid):
+    desk.add(pid, "OPENING", "Alpha", date(2025, 4, 1), qty=5, amount=50)
+    desk.add(pid, "DEMERGER", "Alpha", date(2025, 5, 1), other="Alpha New", other_qty=5, kept=90)
+    a, b = desk.assets()
+    with pytest.raises(EntryError):
+        desk.join_assets(a, b)
+
+
+def test_joining_needs_the_right_over_every_portfolio_that_holds_it(desk, pid):
+    from core.access import AccessError, Guard
+    from core.ledger import join
+    other = desk.save_portfolio(desk.add_family("Two"), "P2")
+    for p in (pid, other):
+        desk.add(p, "OPENING", "Alpha", date(2025, 4, 1), qty=5, amount=50)
+    desk.add(pid, "OPENING", "Alfa", date(2025, 4, 1), qty=5, amount=50)
+    code = desk.add_user("user@example.com", "user", [{"portfolio_id": pid, "can_read": 1, "can_write": 1}])
+    user = Desk(desk.record, join(desk.record, Guard(), "user@example.com", code, "another password"))
+    ids = {a["name"]: k for k, a in desk.assets().items()}
+    with pytest.raises(AccessError):
+        user.join_assets(ids["Alpha"], ids["Alfa"])
+    user.join_assets(ids["Alfa"], ids["Alpha"])
+
+
+def test_an_import_undone_forgets_where_the_client_went(desk, pid):
+    rows, names = named(desk, trades(tradebook(*MORNING)))
+    n = desk.import_rows(pid, rows, "a.xlsx", "Zerodha tradebook", account="AB1234")
+    desk.undo_import(n)
+    assert desk.account("Zerodha tradebook", "AB1234") is None
+
+
+def test_the_day_is_indias(monkeypatch):
+    import core.ledger as ledger
+    from datetime import datetime, timezone
+
+    class Late(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2025, 5, 5, 20, 0, tzinfo=timezone.utc).astimezone(tz)
+    monkeypatch.setattr(ledger, "datetime", Late)
+    assert ledger.today() == date(2025, 5, 6)

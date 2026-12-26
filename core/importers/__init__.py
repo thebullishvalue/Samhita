@@ -9,14 +9,24 @@ from core.ledger import Aside, EntryError, Row
 
 
 def trades(name: str, data: bytes) -> list[broker.Sheet]:
-    """The file's sheets when it is a broker's list of trades, else nothing."""
+    """The file's sheets when it is a broker's list of trades, or one in words of its own; nothing for a record or a list of holdings."""
     if mprofit.is_mine(data):
         return []
     try:
         sheets = broker.open_sheet(name, data)
+        found = [s for s in sheets if s.kind or _trades_in(s)]
+        if found or sheet.is_mine(name, data):
+            return found
+        return sheets or broker.open_sheet(name, data, loose=True)
     except EntryError:
         return []
-    return [s for s in sheets if s.kind or {"side", "trade"} & set(broker.guess(s.head))]
+
+
+def _trades_in(s: broker.Sheet) -> bool:
+    cols = broker.guess(s.head)
+    if {"side", "trade"} & set(cols):
+        return True
+    return "date" in cols and broker.has_minus(s, cols["qty"])     # a minus is a sale
 
 
 def read(name: str, data: bytes, on: date | None = None) -> tuple[str, list[Row], list[Aside]]:

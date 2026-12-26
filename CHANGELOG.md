@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v3.1.1] - 2026-12-26
+A second reading of 3.1 and a third of 3.0 and 3.1 together.
+### Added
+- **Join two names of one share**, from *Name and symbol*, or from Import, which lists shares it finds written twice.
+- **Match its columns again**, for a broker's file whose columns were matched wrongly.
+- After an import: what came in, with the way to it and to Reconcile. Reconcile leads to a share's transactions.
+### Fixed
+- A broker's file brought in before MProfit's export made the same share twice under two names, so trades in both
+  files could be counted twice. The order no longer matters.
+- Files with headings Samhita did not recognise, with semicolons or tabs between cells, or with the time beside the
+  date, were refused.
+- A holding statement that repeats its shares in a second sheet counted them twice.
+- A broker's own list of holdings was refused as opening balances.
+- Bonds came in as shares. They are set aside and named, as are sheets whose columns differ.
+- Of two overlapping files brought in together, the second could stop the import. It adds the rest.
+- Between midnight and 05:30 in India, today's date was refused as in the future.
+- The amount did not follow a corrected quantity or price for IPO, rights, opening, reinvested and buyback entries.
+- A contract note's warning, once shown, let the next note through unchecked.
+- Report dates could reset one another; CSV carried long strings of decimals; a long PDF held up the page.
+- An import undone still sent that client's next file to the same portfolio.
+
 ## [v3.1.0] - 2026-12-26
 Trades come in from the brokers' own files, and what the record holds can be checked against what the broker says.
 ### Added

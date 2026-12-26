@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import io
-from datetime import date, datetime
+from datetime import date
 from xml.sax.saxutils import escape
+
+from core.ledger import today
 
 Table = tuple[list[str], list[list]]                    # headings; rows, the last of them the total
 
@@ -106,7 +108,7 @@ def pdf(title: str, about: list[str], firm: dict[str, str], table: Table, places
     def foot(canvas, doc):
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(dim)
-        canvas.drawString(12 * mm, 8 * mm, f"Samhita · {datetime.now():%d %b %Y}")
+        canvas.drawString(12 * mm, 8 * mm, f"Samhita · {today():%d %b %Y}")
         canvas.drawRightString(landscape(A4)[0] - 12 * mm, 8 * mm, f"Page {doc.page}")
 
     out = io.BytesIO()

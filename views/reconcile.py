@@ -12,7 +12,7 @@ from core.importers import broker
 from core.ledger import Desk, EntryError
 from core.reports import excel
 from ui.components import render_empty_state, render_notice_rail, render_table_panel
-from views.common import count, today
+from views.common import count, go, today
 from views.portfolio import listed
 
 _HEAD = ["Asset name", "ISIN", "Quantity in Samhita", "Quantity in file", "Difference", "State"]
@@ -68,6 +68,8 @@ def render(desk: Desk) -> None:
     view = st.segmented_control("Show", options, default=options[0], key=f"rec_view_{len(off)}", label_visibility="collapsed",
                                 format_func=lambda k: f"{k} {len(states[k])}") or options[0]
 
+    ids = {a["name"]: k for k, a in desk.assets().items()}
+
     def buttons() -> None:
         st.download_button("Excel", excel("Reconciliation", [f"Portfolio: {names[pid]}", f"As on {on:%d %b %Y}", f"Statement: {f.name}"], desk.settings(),
                                           (_HEAD, got), ["@", "@", *["#,##0.######"] * 3, "@"], total=False), f"Reconciliation {names[pid]}.xlsx",
@@ -76,3 +78,9 @@ def render(desk: Desk) -> None:
     render_table_panel(pd.DataFrame([[r[0], r[1] or "—", count(r[2]), count(r[3]), ("+" if r[4] > 0 else "") + count(r[4]) if r[4] >= 0 else
                                       "\u2212" + count(-r[4]), r[5]] for r in states[view]], columns=_HEAD), key="reconcile", title=names[pid],
                        context=f"{on:%d %b %Y}".upper(), meta=f"{len(states[view])} shares", actions=buttons, max_height=560, sign_color_cols={"Difference"})
+    here = [r[0] for r in states[view] if r[0] in ids]
+    if here:
+        with st.container(key="reconcile-go", horizontal=True, vertical_alignment="bottom"):
+            name = st.selectbox("Look at one", here, index=None, placeholder="Choose a share", key="rec_go")
+            if st.button("See its transactions", disabled=name is None):
+                go("portfolio", scope=("portfolio", pid), holding=ids[name])

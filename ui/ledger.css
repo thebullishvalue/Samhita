@@ -22,7 +22,7 @@
 [data-testid="stDialog"] [data-testid="stButtonGroup"] { background: transparent !important; }
 
 /* A panel that holds controls needs an inside. One that holds a table does not: its rows run to the edge. */
-.stApp [class*="st-key-panel-"] :is([class*="st-key-import-body-"], .st-key-import-symbols-body, .st-key-user-code-body, .st-key-versions-body) { padding: 30px 16px 16px !important; }   /* the header overlaps its panel by 16px */
+.stApp [class*="st-key-panel-"] :is([class*="st-key-import-body-"], .st-key-import-symbols-body, .st-key-import-twins-body, .st-key-user-code-body, .st-key-versions-body) { padding: 30px 16px 16px !important; }   /* the header overlaps its panel by 16px */
 .st-key-ledger-toolbar { margin: 2px 0 6px; }
 .st-key-ledger-toolbar button { width: auto !important; }
 

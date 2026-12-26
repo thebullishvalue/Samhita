@@ -5,17 +5,19 @@ from __future__ import annotations
 import csv
 import io
 from datetime import date
+from decimal import Decimal
 
 import pandas as pd
 import streamlit as st
 
-from core.ledger import Desk, Scope
+from core.ledger import Desk, Scope, text
 from core.reports import excel, indian, pdf
 from core.statements import KINDS_OF, Report, build
 from ui.components import render_empty_state, render_notice_rail, render_table_panel, render_top_bar
 from views.common import NONE, count, period, quotes_on, scope_family, scope_name, signed, today
 from views.portfolio import Quotes
 
+_SOON = 300                             # lines a PDF is made of at once; a longer one is made when asked for
 _FEW = 2000                             # lines drawn on screen; a saved file has them all
 
 
@@ -33,12 +35,22 @@ def _show(r: Report) -> pd.DataFrame:
     return pd.DataFrame([[cell(v, i) for i, v in enumerate(row)] for row in (r.rows if len(r.rows) <= _FEW else r.rows[:_FEW])], columns=r.head)
 
 
+def _cell(v, places: int) -> str:
+    if v is None or v == "":
+        return ""
+    if isinstance(v, date):
+        return f"{v:%d/%m/%Y}"
+    if isinstance(v, str):
+        return f"'{v}" if v[0] in "=+-@\t\r" else v
+    return f"{v:.{places}f}" if places else text(v) if isinstance(v, Decimal) else str(v)
+
+
 def as_csv(r: Report) -> bytes:
     out = io.StringIO()
     w = csv.writer(out)
     w.writerow(r.head)
-    for row in r.rows:                  # a cell that begins like a formula is kept as text by the sheet that opens it
-        w.writerow([f"{v:%d/%m/%Y}" if isinstance(v, date) else "" if v is None else f"'{v}" if isinstance(v, str) and v[:1] in "=+-@" else v for v in row])
+    for row in r.rows:                  # text that begins like a formula is kept as text by the sheet that opens it
+        w.writerow([_cell(v, p) for v, p in zip(row, r.places)])
     return out.getvalue().encode("utf-8-sig")
 
 
@@ -83,7 +95,11 @@ def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
         args = (r.rows, r.head, about, firm, r.places, r.total, r.title)
         st.download_button("Excel", made("xlsx", *args), f"{file}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                            on_click="ignore")
-        if len(r.rows) <= _FEW:
+        if _SOON < len(r.rows) <= _FEW and not st.session_state.get(f"pdf_{file}_{when}_{len(r.rows)}"):     # a long one takes some seconds
+            if st.button("Make PDF"):
+                st.session_state[f"pdf_{file}_{when}_{len(r.rows)}"] = True
+                st.rerun()
+        elif len(r.rows) <= _FEW:
             st.download_button("PDF", made("pdf", *args), f"{file}.pdf", "application/pdf", on_click="ignore")
         st.download_button("CSV", as_csv(r), f"{file}.csv", "text/csv", on_click="ignore")
 

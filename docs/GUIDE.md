@@ -173,6 +173,10 @@ file asks once which column is which.
   them adds only the rest.
 - *Shares in this file* shows what each name was taken for. Correct one there if it is wrong. A name that is not
   certain is asked for, and its trades wait until it is chosen.
+- A file whose columns were matched wrongly has **Match its columns again** beside it.
+- MProfit's export and the broker's files may come in either order. If a share still stands under two names, **Join**
+  makes them one: Import lists those it finds, and *Name and symbol* on any holding offers it.
+- Bonds, and sheets whose columns differ from the first, are set aside and named.
 - The client's code is remembered with its portfolio, so the next file goes to the same place.
 - Trades already here from MProfit's export or typed by hand are left out, unless you tick them.
 - **Bring in the earliest year first.** A sale of shares bought before the file begins has no purchase behind it.

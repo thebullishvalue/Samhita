@@ -9,10 +9,10 @@ import streamlit as st
 
 from core import importers, listing
 from core.importers import broker, mprofit
-from core.ledger import KINDS, Aside, Desk, Plan, Row
+from core.ledger import KINDS, Aside, Desk, NothingNew, Plan, Row
 from ui.components import panel, render_data_table, render_empty_state, render_notice_rail, render_table_panel, render_top_bar
-from views.common import REFUSALS, attempt, count, money, scope, scope_family, today, when, writable
-from views.portfolio import isin_of, listed, symbol_box
+from views.common import REFUSALS, attempt, count, go, money, scope, scope_family, today, when, writable
+from views.portfolio import JOIN_NOTE, _md, isin_of, join, listed, symbol_box
 
 
 def render(desk: Desk) -> None:
@@ -21,8 +21,10 @@ def render(desk: Desk) -> None:
     if not places and not desk.is_admin:
         render_empty_state("Importing is not open to you", "Whoever manages Samhita can allow it, for each family.", eyebrow="Import")
         return
+    _after(desk)
     _files(desk, places)
     _symbols(desk)
+    _twins(desk)
     _log(desk)
 
 
@@ -40,7 +42,11 @@ def _files(desk: Desk, places: list[dict]) -> None:
     families = {f["id"]: f["name"] for f in desk.families()}
     now = families.get(scope_family(desk, at)) if at else None
     for f in files:                     # a client's file goes where it went before
-        t = _trades(f.name, f.getvalue()) if _is_trades(f.name, f.getvalue()) else None
+        t = None
+        if _is_trades(f.name, f.getvalue()):
+            kind, sign, *_ = _shape(f.name, f.getvalue())
+            kind, columns = (kind, {}) if kind else desk.templates().get(sign, ("", {}))
+            t = _trades(f.name, f.getvalue(), tuple(columns.items()), kind) if kind else None
         if t and t.account and (pid := desk.account(t.kind, t.account)):
             now = families.get(desk.portfolio(pid)["family_id"], now)
             break
@@ -60,7 +66,7 @@ def _files(desk: Desk, places: list[dict]) -> None:
     if not todo:
         return
     total = sum(r["new"] for r in todo)
-    if st.button(f"Import {total:,} transactions", type="primary", disabled=blocked or not family, width="stretch"):
+    if st.button(f"Import {total:,} transaction{'' if total == 1 else 's'}", type="primary", disabled=blocked or not family, width="stretch"):
         attempt(lambda: _do(desk, family, fid, todo), rerun=False)
         if st.session_state.get("_imported"):
             st.session_state["_said"] = st.session_state.pop("_imported")
@@ -69,7 +75,7 @@ def _files(desk: Desk, places: list[dict]) -> None:
 
 
 def _do(desk: Desk, family: str, fid: int | None, todo: list[dict]) -> None:
-    done = 0
+    done, added, left = 0, 0, 0
     try:
         if fid is None:
             fid = desk.add_family(family)
@@ -77,26 +83,51 @@ def _do(desk: Desk, family: str, fid: int | None, todo: list[dict]) -> None:
             pid = next((p["id"] for p in desk.portfolios(fid) if p["name"].casefold() == r["portfolio"].casefold()), None)
             if pid is None:
                 pid = desk.save_portfolio(fid, r["portfolio"])
-            desk.import_rows(pid, r["rows"], r["file"], r["kind"], r["aside"], r["alike"], r["differs"],
-                             r.get("broker", ""), r.get("account", ""), r.get("names"))
-            done += 1
+            n = 0
+            try:                        # two files brought in together may hold the same trades: the second adds what the first did not
+                iid = desk.import_rows(pid, r["rows"], r["file"], r["kind"], r["aside"], r["alike"], r["differs"],
+                                       r.get("broker", ""), r.get("account", ""), r.get("names"))
+                n = next(x["added"] for x in desk.imports() if x["id"] == iid)
+            except NothingNew:
+                pass
+            done, added, left = done + 1, added + n, left + max(0, r["new"] - n)
     finally:                            # what went in stays in, and is said, whatever stopped the rest
         if done:
             st.session_state["scope"] = ("family", fid)
             st.session_state["_imported"] = f"{done} of {len(todo)} files imported" if done < len(todo) else "Imported"
+            st.session_state["_after"] = (fid, added, left)
             match_symbols(desk)
 
 
-def _record_file(name: str, data: bytes, n: int) -> tuple | None:
+def _after(desk: Desk) -> None:
+    """What the last import did, and where to go from it."""
+    fid, added, left = st.session_state.get("_after") or (None, 0, 0)
+    if fid not in {f["id"] for f in desk.families()}:
+        return
+    render_notice_rail([{"kind": "success", "title": "Imported", "body": f"{added:,} transaction{'' if added == 1 else 's'} came in." + (
+        f" {left:,} left out, because another of these files had already brought the same share and day. Add that file again to see them." if left else "")}])
+    with st.container(key="import-after", horizontal=True, gap="small"):
+        if st.button("View what came in", type="primary"):
+            st.session_state.pop("_after")
+            go("portfolio", scope=("family", fid), holding=None)
+        if st.button("Reconcile with the broker"):
+            st.session_state.pop("_after")
+            go("tools", tool="Reconcile")
+
+
+def _record_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
     """MProfit's export, or a list of holdings; None while its date must be chosen."""
+    def settled(on: date | None = None) -> tuple:
+        kind, rows, aside = importers.read(name, data, on)
+        return kind, desk.settle(rows, listed()), aside, {}, None
     try:
-        return *importers.read(name, data), {}, None
+        return settled()
     except REFUSALS as e:
         if "no dates" not in str(e):
             raise
     on = st.date_input("These were held on", value=None, max_value=today(), min_value=date(1950, 1, 1), key=f"imp_on_{n}",
                        help="The sheet has no dates. Gains and tax will count from this day.", format="DD/MM/YYYY")
-    return (*importers.read(name, data, on), {}, None) if on else None
+    return settled(on) if on else None
 
 
 _UNKNOWN = "Its share is not chosen yet"
@@ -109,10 +140,11 @@ def _is_trades(name: str, data: bytes) -> bool:
 
 
 @st.cache_data(**_KEPT)
-def _shape(name: str, data: bytes) -> tuple[str, str, list[str], list[list[str]]]:
-    """(its known kind, its heading as one text, the heading, a few lines)."""
+def _shape(name: str, data: bytes) -> tuple[str, str, list[str], list[list[str]], dict[str, int], list[int]]:
+    """(its known kind, its heading as one text, the heading, a few lines, which column seems to be which, the columns with a minus)."""
     s = importers.trades(name, data)[0]
-    return s.kind, s.sign, s.head, [["" if c is None or c != c else str(c) for c in cells] for _, cells in s.lines[:4]]
+    return (s.kind, s.sign, s.head, [["" if c is None or c != c else str(c) for c in cells] for _, cells in s.lines[:4]], broker.sense(s),
+            [i for i in range(len(s.head)) if broker.has_minus(s, i)])
 
 
 @st.cache_data(**_KEPT)
@@ -125,17 +157,24 @@ def _trades(name: str, data: bytes, columns: tuple = (), kind: str = "") -> brok
 
 def _broker_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
     """(kind, rows, lines left aside, what to remember, what to say) of a broker's trades; None while something must be chosen."""
-    kind, sign, head, few = _shape(name, data)
+    kind, sign, head, few, guess, minus = _shape(name, data)
     columns: dict[str, int] = {}
     if not kind:
         kept = desk.templates().get(sign)
         if kept is None:
-            _match_columns(desk, sign, head, few, n)
+            _match_columns(desk, sign, head, few, guess, minus, n)
             return None
         kind, columns = kept
+        with st.container(key=f"import-kept-{n}", horizontal=True, vertical_alignment="center"):
+            st.caption(f"Read as “{kind}”. " + " · ".join(f"{broker.LABELS[f]}: {head[i].capitalize()}" for f, i in columns.items() if i < len(head)))
+            if st.button("Match its columns again", key=f"col_again_{n}"):
+                attempt(lambda: desk.forget_template(sign) or True)
     t = _trades(name, data, tuple(columns.items()), kind)
     if t is None:
         st.error("No trades could be read from this file.")
+        return None
+    if listed().empty and set(r.asset for r in t.rows) - set(desk.know(t.kind, t.rows, listed())):
+        st.error("The exchange's list of shares could not be read just now, and this file has shares it is needed for. Try again in a minute.")
         return None
     known, prices = _shares(desk, t, n)
     rows, waiting = [], []
@@ -149,11 +188,10 @@ def _broker_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
     return t.kind, rows, t.aside + waiting, more, {"mended": t.mended}
 
 
-def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]], n: int) -> None:
+def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]], guess: dict[str, int], minus: list[int], n: int) -> None:
     import pandas as pd
     st.markdown("**A file Samhita has not met.** Say which column is which. It is asked once; the next file like this comes in by itself.")
     render_data_table(pd.DataFrame(few, columns=[h or f"column {i + 1}" for i, h in enumerate(head)]).loc[:, lambda d: ~d.columns.duplicated()], max_height=200)
-    guess = broker.guess(head)
     options = [i for i, h in enumerate(head) if h]
     chosen = {}
     for i, f in enumerate(broker.LABELS):
@@ -166,9 +204,15 @@ def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]],
     called = st.text_input("Name for this kind of file", placeholder="The broker, and which statement", key=f"col_name_{n}")
     lacks = [w for w, ok in (("the date", "date" in chosen), ("the share", {"name", "symbol", "isin"} & set(chosen)), ("the quantity", "qty" in chosen),
                              ("a price or the amount", {"price", "net", "amount"} & set(chosen))) if not ok]
-    if "side" not in chosen:
+    if "side" not in chosen and chosen.get("qty") in minus:
         st.caption("Without a column for buy or sell, a quantity with a minus is taken as a sale.")
-    if st.button("Save and read the file", type="primary", key=f"col_save_{n}", disabled=bool(lacks), help=f"Still needed: {', '.join(lacks)}." if lacks else None):
+    elif "side" not in chosen and not st.checkbox("There is no such column: every line in files like this is a purchase", key=f"col_buys_{n}"):
+        lacks.append("which column says buy or sell")
+    st.caption("A list of holdings, not of trades? It needs the columns NAME or SYMBOL, QUANTITY and AVERAGE PRICE. A statement to check against goes "
+               "to Tools → Reconcile.")
+    if lacks:
+        st.markdown(f"Still to choose: {', '.join(lacks)}.")
+    if st.button("Save and read the file", type="primary", key=f"col_save_{n}", disabled=bool(lacks)):
         attempt(lambda: desk.save_template(sign, called, chosen) or True, "Columns matched")
 
 
@@ -253,7 +297,7 @@ def _one_file(desk: Desk, places: list[dict], fid: int | None, f, n: int) -> dic
     with panel(f"import-{n}", f.name if len(f.name) < 60 else f.name[:57] + "…"):
         with st.container(key=f"import-body-{n}"):
             try:
-                got = _broker_file(desk, f.name, data, n) if _is_trades(f.name, data) else _record_file(f.name, data, n)
+                got = _broker_file(desk, f.name, data, n) if _is_trades(f.name, data) else _record_file(desk, f.name, data, n)
                 if got is None:
                     return None
                 kind, rows, aside, more, said = got
@@ -380,6 +424,20 @@ def _symbols(desk: Desk) -> None:
                 attempt(lambda: desk.set_symbols(picked), "Symbols saved")
             if len(blank) > 12:
                 st.caption(f"{len(blank) - 12} more after these.")
+
+
+def _twins(desk: Desk) -> None:
+    pairs = [(a, b) for a, b in desk.twins() if desk.is_admin or all(desk.can(p, "write") for p in desk.rights())]
+    if not pairs:
+        return
+    with panel("import-twins", "The same share twice", meta=f"{len(pairs)} found"):
+        with st.container(key="import-twins-body"):
+            st.caption("These have one symbol or ISIN and two names. " + JOIN_NOTE)
+            for keep, drop in pairs[:10]:
+                with st.container(key=f"twin-{drop['id']}", horizontal=True, vertical_alignment="center"):
+                    st.markdown(f"{_md(drop['name'])} → **{_md(keep['name'])}** · {_md(keep['symbol'] or keep['isin'])}")
+                    if st.button("Join", key=f"join_{drop['id']}"):
+                        attempt(lambda: join(desk, drop["id"], keep["id"]), "Shares joined")
 
 
 def _log(desk: Desk) -> None:

@@ -7,6 +7,7 @@ a day's fills of one share into one transaction, as MProfit does.
 
 from __future__ import annotations
 
+import csv
 import io
 import re
 from collections import defaultdict
@@ -55,6 +56,7 @@ class Sheet:
     above: list[list[str]]
     kind: str = ""                      # which known file it is
     broker: str = ""
+    name: str = ""                      # the sheet's, in a workbook
 
     @property
     def sign(self) -> str:
@@ -86,47 +88,111 @@ def guess(head: list[str]) -> dict[str, int]:
     return out
 
 
-def open_sheet(name: str, data: bytes) -> list[Sheet]:
-    """Every table in the file whose heading could be one of trades or holdings."""
+def sense(s: Sheet) -> dict[str, int]:
+    """Field → its column, by the heading's words, and for the date and the side by what stands beneath."""
+    cols = guess(s.head)
+    seen = [cells for _, cells in s.lines[:200]]
+    for i, h in enumerate(s.head):
+        cells = [c[i] for c in seen if _word(c[i])]
+        if not h or i in cols.values() or len(cells) < max(1, len(seen) / 2):
+            continue
+        if "side" not in cols and all(_word(c) in _BUY | _SELL for c in cells):
+            cols["side"] = i
+        elif "date" not in cols and all(map(_is_day, cells)):
+            cols["date"] = i
+    return cols
+
+
+def has_minus(s: Sheet, column: int) -> bool:
+    return any(str(cells[column]).strip().startswith(("-", "\u2212")) for _, cells in s.lines)
+
+
+def _is_day(cell) -> bool:
+    try:
+        return bool(_day(cell))
+    except EntryError:
+        return False
+
+
+def tables(name: str, data: bytes) -> dict[str, pd.DataFrame]:
+    """The file's sheets, cell by cell. A CSV is one, whatever parts its cells."""
     try:
         if data[:2] == b"PK" or name.lower().endswith(".xlsx"):
-            raw = list(pd.read_excel(io.BytesIO(data), header=None, dtype=object, sheet_name=None).values())
-        else:
-            import csv
-            text = data.decode("utf-8-sig", "replace")
-            rows = list(csv.reader(io.StringIO(text)))
-            raw = [pd.DataFrame(rows, dtype=object)]
+            return pd.read_excel(io.BytesIO(data), header=None, dtype=object, sheet_name=None)
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = data.decode("cp1252", "replace")
+        first = text.splitlines()[:40]
+        part = max(",;\t|", key=lambda c: max((line.count(c) for line in first), default=0))
+        return {"": pd.DataFrame(list(csv.reader(io.StringIO(text), delimiter=part)), dtype=object)}
     except Exception as e:              # noqa: BLE001 — whatever the file is, it is not a sheet
         raise EntryError("The file could not be opened as a sheet.") from e
+
+
+def _is_number(cell) -> bool:
+    try:
+        return bool(_word(cell)) and dec(cell) is not None
+    except EntryError:
+        return False
+
+
+def _heads(df: pd.DataFrame, top: int, loose: bool) -> bool:
+    """Whether a row is the heading: by its words, or, for a file in words of its own, by standing above lines with numbers."""
+    head = [_word(c) for c in df.iloc[top]]
+    named = [h for h in head if h]
+    if not loose:
+        found = guess(head)
+        return "qty" in found and bool({"name", "symbol", "isin"} & set(found)) and len(named) >= 3
+    if len(named) < 4 or len(set(named)) < len(named) or any(_is_number(c) for c in df.iloc[top]) or top + 1 >= len(df):
+        return False
+    below = list(df.iloc[top + 1])
+    return sum(bool(_word(c)) for c in below) >= 4 and sum(map(_is_number, below)) >= 2
+
+
+def open_sheet(name: str, data: bytes, loose: bool = False) -> list[Sheet]:
+    """Every table in the file whose heading could be one of trades or holdings; with ``loose``, whatever its words."""
     out = []
-    for df in raw:
-        for top in range(min(40, len(df))):
-            head = [_word(c) for c in df.iloc[top]]
-            found = guess(head)
-            if "qty" in found and {"name", "symbol", "isin"} & set(found) and len([h for h in head if h]) >= 3:
-                lines = [(n + 1, list(df.iloc[n])) for n in range(top + 1, len(df))]
-                above = [[str(c).strip() for c in df.iloc[n] if _word(c)] for n in range(top)]
-                s = Sheet(head, lines, above)
-                s.kind, s.broker = next(((k, b) for k, (need, b) in _KNOWN.items() if need <= set(head)), ("", ""))
-                out.append(s)
-                break
+    for title, df in tables(name, data).items():
+        top = next((n for n in range(min(40, len(df))) if _heads(df, n, loose)), None)
+        if top is None:
+            continue
+        head = [_word(c) for c in df.iloc[top]]
+        lines = [(n + 1, list(df.iloc[n])) for n in range(top + 1, len(df))]
+        above = [[str(c).strip() for c in df.iloc[n] if _word(c)] for n in range(top)]
+        kind, by = next(((k, b) for k, (need, b) in _KNOWN.items() if need <= set(head)), ("", ""))
+        out.append(Sheet(head, lines, above, kind, by, str(title)))
     return out
 
 
-def _above(s: Sheet, word: str) -> str:
+_CLIENT = re.compile(r"^(?:client|ucc|trading|account)[ _]*(?:id|code|no\.?)?\s*[:\-]?\s*(.*)$", re.I)
+
+
+def _client(s: Sheet) -> str:
+    """The client's code, from what stands above the heading: beside its label, or after it in one cell."""
     for line in s.above:
         for i, c in enumerate(line):
-            if re.sub(r"[\s:]+", " ", c).strip().lower() == word and i + 1 < len(line):
-                return line[i + 1]
+            m = _CLIENT.match(c.strip())
+            if m and re.search(r"client|ucc", c, re.I) and "name" not in c.lower():
+                code = m.group(1).strip() or (line[i + 1].strip() if i + 1 < len(line) else "")
+                if re.fullmatch(r"[A-Za-z0-9/\-]{2,20}", code) and any(ch.isdigit() for ch in code):
+                    return code
     return ""
+
+
+#: Bonds and government paper by their ISIN, or by the exchange's ending of their symbol.
+_BOND = re.compile(r"IN0|INE.{4}(07|08)")
+_BOND_SYMBOL = re.compile(r"-(GB|GS|TB|SG|N[0-9A-Z]|Y[0-9A-Z]|Z[0-9A-Z])$")
 
 
 def _day(v) -> date:
     if isinstance(v, datetime):
         return v.date()
-    v = str(v).strip()
-    for f in ("%Y-%m-%d", "%d %b %Y", "%d-%b-%Y", "%d/%m/%Y", "%d-%m-%Y", "%d %B %Y", "%d-%b-%y", "%d/%m/%y", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S",
-              "%d/%m/%Y %H:%M:%S", "%d-%m-%Y %H:%M:%S"):
+    if isinstance(v, date):
+        return v
+    v = re.sub(r"[T\s]+\d{1,2}:\d{2}.*$", "", " ".join(str(v).split()))              # the time of day is not kept
+    for f in ("%Y-%m-%d", "%d %b %Y", "%d-%b-%Y", "%d/%m/%Y", "%d-%m-%Y", "%d %B %Y", "%d-%b-%y", "%d/%m/%y", "%d-%m-%y", "%d %b %y", "%d/%b/%Y",
+              "%d.%m.%Y", "%Y/%m/%d", "%Y%m%d", "%b %d, %Y"):
         try:
             return datetime.strptime(v, f).date()
         except ValueError:
@@ -137,9 +203,10 @@ def _day(v) -> date:
 def read(sheets: list[Sheet], columns: dict[str, int] | None = None, kind: str = "", broker: str = "") -> Trades:
     """The trades in a file. ``columns`` for a file that is not known: field → column."""
     first = sheets[0]
-    out = Trades(first.kind or kind or "Broker's trades", broker=first.broker or broker, account=_above(first, "client id"))
+    out = Trades(first.kind or kind or "Broker's trades", broker=first.broker or broker, account=_client(first))
     for s in sheets:
         if s.sign != first.sign:
+            out.aside.append(Aside(0, f"The sheet “{s.name}”, {len(s.lines):,} lines", "Its columns differ from the first sheet's. Save it as a file of its own"))
             continue
         cols = columns or guess(s.head)
         shifted: list[tuple[int, list]] = []
@@ -152,6 +219,9 @@ def read(sheets: list[Sheet], columns: dict[str, int] | None = None, kind: str =
             segment = _word(get("segment"))
             if segment and segment not in ("eq", "equity", "cash", "cm", "nse eq", "bse eq", "nse", "bse"):
                 out.aside.append(Aside(n, what, f"{str(get('segment')).upper()}: not held in Samhita yet"))
+                continue
+            if _BOND.match(str(get("isin") or "").strip().upper()) or _BOND_SYMBOL.search(str(get("symbol") or "").strip().upper()):
+                out.aside.append(Aside(n, what, "A bond: not held in Samhita yet"))
                 continue
             side = _word(get("side"))
             if s.kind == "Trade History Cash" and re.fullmatch(r"-?\d+", side):
@@ -218,8 +288,9 @@ def _mend(lines: list[tuple[int, list]], cols: dict[str, int], out: Trades) -> N
 
 def read_holdings(sheets: list[Sheet]) -> list[Row]:
     """A broker's or depository's holding statement: each share and its quantity, pledged shares included."""
-    out: dict[tuple, Row] = {}
+    out: dict[str, Row] = {}
     for s in sheets:
+        seen, out = out, dict(out)      # a workbook may repeat a sheet's shares in another that gathers all: counted once
         cols = guess(s.head)
         have = [i for i, h in enumerate(s.head) if h == "quantity available" or h.startswith("quantity pledged")] or [cols["qty"]]
         for n, cells in s.lines:
@@ -232,6 +303,8 @@ def read_holdings(sheets: list[Sheet]) -> list[Row]:
             if not label or not qty or label.lower() in ("total", "grand total"):
                 continue
             key = (get("isin") or get("symbol") or label).upper()
+            if key in seen:
+                continue
             if key in out:
                 out[key].qty += qty
             else:

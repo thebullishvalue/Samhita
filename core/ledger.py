@@ -13,7 +13,7 @@ import sqlite3
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -41,6 +41,10 @@ Scope = tuple[str, int]
 
 class EntryError(Exception):
     """What was entered cannot be saved. The message is for the reader."""
+
+
+class NothingNew(EntryError):
+    """A file whose every line is already here."""
 
 
 def dec(value: Any) -> Decimal:
@@ -71,6 +75,11 @@ def _clean(name: str, what: str) -> str:
     if len(name) > 120:
         raise EntryError(f"That name for the {what} is too long.")
     return name
+
+
+def today() -> date:
+    """The day in India, wherever the server is: past midnight there it can still be yesterday."""
+    return datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
 
 
 def _stamp() -> str:
@@ -454,6 +463,43 @@ class Desk:
             self._log(con, "Share renamed", name, before=old)
         self._save("share renamed", change)
 
+    def twins(self) -> list[tuple[dict, dict]]:
+        """Shares written down twice: two names with one symbol or ISIN. The one with more transactions comes first."""
+        n = Counter(r[0] for r in self.record.con.execute("SELECT asset_id FROM txn"))
+        first: dict[str, dict] = {}
+        out = []
+        for a in sorted(self.assets().values(), key=lambda a: -n[a["id"]]):
+            keys = [k for k in (a["symbol"], a["isin"]) if k]
+            if b := next((first[k] for k in keys if k in first), None):
+                out.append((b, a))
+            else:
+                first |= dict.fromkeys(keys, a)
+        return out
+
+    def join_assets(self, aid: int, into: int) -> None:
+        """Two names for one share made one, under the second's name. A file that uses the first will find it."""
+        def change(con):
+            old, new = (con.execute("SELECT * FROM asset WHERE id=?", (a,)).fetchone() for a in (aid, into))
+            if old is None or new is None or aid == into:
+                raise EntryError("Choose another share.")
+            for r in con.execute("SELECT DISTINCT portfolio_id FROM txn WHERE asset_id=? OR link=?", (aid, aid)).fetchall():
+                self._need(con, r[0], "write")
+            self._need_asset(con, into)
+            if old["symbol"] and new["symbol"] and old["symbol"] != new["symbol"]:
+                raise EntryError(f"Their symbols differ: {old['symbol']} and {new['symbol']}. If they are one share, correct the wrong symbol first.")
+            if con.execute("SELECT 1 FROM txn WHERE (asset_id=? AND link=?) OR (asset_id=? AND link=?)", (aid, into, into, aid)).fetchone():
+                raise EntryError("One of these came from the other in a demerger or merger, so they are two shares.")
+            con.execute("UPDATE txn SET asset_id=? WHERE asset_id=?", (into, aid))
+            con.execute("UPDATE txn SET link=? WHERE link=?", (into, aid))
+            con.execute("UPDATE alias SET asset_id=? WHERE asset_id=?", (into, aid))
+            con.execute("INSERT OR IGNORE INTO price SELECT ?, date, price FROM price WHERE asset_id=?", (into, aid))
+            if not new["symbol"] and old["symbol"]:
+                con.execute("UPDATE asset SET symbol=?, isin=? WHERE id=?", (old["symbol"], old["isin"], into))
+            con.execute("DELETE FROM asset WHERE id=?", (aid,))
+            con.execute("INSERT INTO alias VALUES (?,?,?) ON CONFLICT DO UPDATE SET asset_id=excluded.asset_id", (_RENAMED, old["name"], into))
+            self._log(con, "Two shares joined", f"{old['name']} into {new['name']}", before=old)
+        self._save("shares joined", change)
+
     def set_price(self, aid: int, day: date, price: Any) -> None:
         price = dec(price)
         if price < 0:
@@ -509,7 +555,7 @@ class Desk:
     def _check(kind: str, day: date, qty: Decimal, amount: Decimal, ratio: Decimal | None) -> None:
         if kind not in KINDS:
             raise EntryError("Choose what kind of transaction it is.")
-        if day > datetime.now().date() or day.year < 1950:
+        if day > today() or day.year < 1950:
             raise EntryError("The date cannot be in the future." if day.year > 1950 else "Check the date.")
         if qty < 0 or amount < 0:
             raise EntryError("Quantities and amounts are entered without a minus sign.")
@@ -704,7 +750,7 @@ class Desk:
         if not now:
             return rows
         name = lambda n: now.get(n.casefold(), n)                                                                    # noqa: E731
-        return [replace(r, asset=name(r.asset), link=name(r.link), called=r.asset) if {r.asset.casefold(), r.link.casefold()} & set(now) else r
+        return [replace(r, asset=name(r.asset), link=name(r.link), called=r.called or r.asset) if {r.asset.casefold(), r.link.casefold()} & set(now) else r
                 for r in rows]
 
     @staticmethod
@@ -829,12 +875,39 @@ class Desk:
             self._log(con, "File's columns matched", name)
         self._save("columns matched", change)
 
+    def forget_template(self, sign: str) -> None:
+        def change(con):
+            if not any("import" in r for r in self._rights(con).values()) and not self.is_admin:
+                raise AccessError("You do not have the right to do that.")
+            con.execute("DELETE FROM template WHERE sign=?", (sign,))
+            self._log(con, "File's columns to be matched again")
+        self._save("columns forgotten", change)
+
+    def settle(self, rows: list[Row], listed) -> list[Row]:
+        """Rows of a file that names shares in full, under the names they already have here from another kind of file.
+
+        Only where a name is new and certainly means one share that is here. Two names of one file are never made one."""
+        have = {r["name"].casefold() for r in self.record.con.execute("SELECT name FROM asset")}
+        old = {r["name"].casefold() for r in self.record.con.execute("SELECT name FROM alias WHERE source=?", (_RENAMED,))}
+        inside = {n for r in rows for n in (r.asset, r.link) if n}
+        first: dict[str, Row] = {}
+        for r in rows:
+            if r.asset.casefold() not in have | old:
+                first.setdefault(r.asset, r)
+        means = {n: got[0] for n, got in self.know("", list(first.values()), listed).items()
+                 if got[0].casefold() in have or n.upper() == first[n].symbol.upper()}      # a sheet of symbols alone gets their names
+        times, here = Counter(means.values()), {n.casefold() for n in inside}
+        means = {n: to for n, to in means.items() if times[to] == 1 and to.casefold() not in here}
+        return [replace(r, asset=means.get(r.asset, r.asset), link=means.get(r.link, r.link), called=r.called or r.asset)
+                if r.asset in means or r.link in means else r for r in rows]
+
     def know(self, source: str, rows: list[Row], listed) -> dict[str, tuple[str, str, str]]:
         """What the names in a broker's file mean: name → (the share's name in the record, symbol, ISIN). Only what is certain.
 
-        By what it was taken for before; by ISIN; by symbol; then, for a share new to the record, by the exchange's list."""
+        By what it was taken for before; by ISIN; by symbol, or the symbol its full name means; then, for a share new to the record, by the
+        exchange's list."""
         from core import listing
-        assets = self.assets()
+        assets = {r["id"]: dict(r) for r in self.record.con.execute("SELECT * FROM asset")}        # all, so that no share is made twice
         said = {r["name"].casefold(): r["asset_id"] for r in self.record.con.execute("SELECT * FROM alias WHERE source=?", (source,))}
         by_isin = {a["isin"]: a for a in assets.values() if a["isin"]}
         by_symbol = {a["symbol"]: a for a in assets.values() if a["symbol"]}
@@ -842,21 +915,22 @@ class Desk:
         blank = [a["name"] for a in assets.values() if not a["symbol"]]
         meant = {symbol: by_name[n.casefold()] for n, (symbol, _) in listing.match(blank, listed).items()} if blank and len(listed) else {}
         symbol_of = dict(zip(listed["ISIN"], listed["SYMBOL"])) if len(listed) else {}
+        full = listing.match(list({r.asset for r in rows if not r.symbol and not r.isin}), listed) if len(listed) else {}
         out = {}
         for r in rows:
             if r.asset in out:
                 continue
-            symbol = symbol_of.get(r.isin) or r.symbol
-            a = (assets.get(said.get(r.asset.casefold(), -1)) or by_isin.get(r.isin) or by_symbol.get(symbol) or by_symbol.get(r.symbol)
+            symbol, isin = (symbol_of.get(r.isin) or r.symbol, r.isin) if r.symbol or r.isin else full.get(r.asset, ("", ""))
+            a = (assets.get(said.get(r.asset.casefold(), -1)) or by_isin.get(isin) or by_symbol.get(symbol) or by_symbol.get(r.symbol)
                  or by_name.get(r.asset.casefold()) or meant.get(symbol))
             if a:
-                out[r.asset] = (a["name"], a["symbol"] or symbol, a["isin"] or r.isin)
-            elif symbol:
-                name = listing.title(symbol, listed) if len(listed) else symbol
+                out[r.asset] = (a["name"], a["symbol"] or symbol, a["isin"] or isin)
+            elif symbol and len(listed):        # without the list a new share's name is not known, and it could be here under it
+                name = listing.title(symbol, listed, r.asset if r.asset.upper() != symbol else "")
                 if name.casefold() in by_name:      # another share by that name: never joined on the name alone
                     name = f"{name} ({symbol})"
-                out[r.asset] = (name, symbol if len(listed) and symbol in set(listed["SYMBOL"]) or not r.exchange.startswith("BSE")
-                                else f"{symbol}.BO", r.isin)
+                out[r.asset] = (name, symbol if symbol in set(listed["SYMBOL"]) or not r.exchange.startswith("BSE")
+                                else f"{symbol}.BO", isin)
         return out
 
     def plan(self, pid: int | None, rows: list[Row]) -> Plan:
@@ -874,7 +948,7 @@ class Desk:
             plan = self._plan(con, pid, rows)
             todo = plan.fresh + (plan.alike if also_alike else []) + ([(r, fp) for r, fp, _ in plan.differs] if also_differs else [])
             if not todo:
-                raise EntryError("Everything in this file is already here.")
+                raise NothingNew("Everything in this file is already here.")
             iid = con.execute("INSERT INTO import (portfolio_id,file,kind,rows,added,aside,at,user_id) VALUES (?,?,?,?,?,?,?,?)",
                               (pid, file[:200], kind, len(rows), len(todo), aside, _stamp(), self.user_id)).lastrowid
             order = {id(r): i for i, r in enumerate(rows)}
@@ -914,6 +988,8 @@ class Desk:
             con.execute("""DELETE FROM asset WHERE import_id=? AND NOT EXISTS (SELECT 1 FROM txn WHERE asset_id=asset.id OR link=asset.id)
                            """, (iid,))
             con.execute("UPDATE import SET undone_at=? WHERE id=?", (_stamp(), iid))
+            con.execute("""DELETE FROM account WHERE portfolio_id=? AND NOT EXISTS (SELECT 1 FROM trade WHERE portfolio_id=account.portfolio_id)
+                           """, (row["portfolio_id"],))     # a file undone because it went to the wrong place is not led there again
             self._log(con, "Import undone", f"{row['file']}: {n} removed", row["portfolio_id"])
             return n
         return self._save("import undone", change)
@@ -953,7 +1029,7 @@ class Desk:
                 total.qty, total.cost = total.qty + qty, total.cost + cost
                 total.value, total.today = total.value + h.value, total.today + h.today
                 total.parts.append(h)
-        end = upto or datetime.now().date()
+        end = upto or today()
         for aid, h in out.items():
             h.xirr = engine.xirr([*cash[aid], (end, h.value)])
         return sorted(out.values(), key=lambda h: h.name.casefold())
@@ -966,7 +1042,7 @@ class Desk:
             cash += engine.flows(txns, book, None, upto)
             income += sum((t.amount for t in txns if t.kind == "DIVIDEND" and (upto is None or t.date <= upto)), ZERO)
             realised += sum((m.gain for m in book.matches), ZERO)
-        end = upto or datetime.now().date()
+        end = upto or today()
         return {"in": -sum((a for _, a in cash if a < 0), ZERO), "gain": value + sum((a for _, a in cash), ZERO),
                 "income": income, "realised": realised, "xirr": engine.xirr([*cash, (end, value)])}
 

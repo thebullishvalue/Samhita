@@ -10,7 +10,7 @@ from typing import Any
 import streamlit as st
 
 from core.access import AccessError, Guard
-from core.ledger import Desk, EntryError, Scope, text
+from core.ledger import Desk, EntryError, Scope, text, today
 from core.reports import indian
 from core.schema import NewerRecord, migrate
 from core.store import FileStore, GitHubStore, Record, StoreError
@@ -19,10 +19,6 @@ IST = timezone(timedelta(hours=5, minutes=30))
 REFUSALS = (AccessError, EntryError, StoreError, NewerRecord)
 #: Shown for figures that are not known.
 NONE = "—"
-
-
-def today() -> date:
-    return datetime.now(IST).date()
 
 
 def _secret(section: str) -> dict:
@@ -194,9 +190,10 @@ def period(desk: Desk, at: Scope, key: str, left, right, start: str = "This fina
         if pick == "All to date":
             since = min((t.date for p in desk.members(at) for t in desk.txns(p)), default=now)
         return since, until
-    since = left.date_input("From", value=first, min_value=date(1950, 1, 1), max_value=now, key=f"{key}_from", format="DD/MM/YYYY")
-    until = right.date_input("To", value=now, min_value=since, max_value=now, key=f"{key}_to", format="DD/MM/YYYY")
-    return since, until
+    # Neither box limits the other: a limit that moves would throw away what was chosen in it.
+    days = [place.date_input(label, value=start_on, min_value=date(1950, 1, 1), max_value=now, key=f"{key}_{label.lower()}", format="DD/MM/YYYY")
+            for place, label, start_on in ((left, "From", first), (right, "To", now))]
+    return min(days), max(days)
 
 
 @st.cache_data(show_spinner=False, max_entries=40, ttl=86400)

@@ -118,7 +118,7 @@ def render(desk: Desk, at: Scope, quotes: Quotes, live: bool, as_of: str, retry)
             dict(label="XIRR", value=percent(r["xirr"] * 100) if r["xirr"] is not None else NONE,
                  subtext="A year, all to date, after charges", color_class=_colour(Decimal(str(r["xirr"] or 0)))),
         ], key="kpi-ledger")
-        gone = [h for h in _sold_out(desk, at, held)] if st.session_state.get("sold_out") else []
+        gone = _sold_out(desk, at, held) if st.session_state.get("sold_out") else []
         with panel("ledger-holdings", "Holdings", context=scope_name(desk, at).upper(), meta=f"{len(held)} held" + (f", {len(gone)} sold out" if gone else "")):
             chosen = table(desk, held + gone, at)
         if chosen:
@@ -309,6 +309,7 @@ def dialog(desk: Desk, at: Scope) -> None:
     kind = what["kind"]
     if kind == "trade":
         st.session_state["note_rows"] = 1
+        st.session_state.pop("_note_warn", None)
         _note_form(desk, at, what.get("asset"))
     elif kind.startswith("add:"):
         _other_form(desk, at, kind[4:], what.get("asset"))
@@ -388,7 +389,10 @@ def _note_form(desk: Desk, at: Scope, asset: int | None) -> None:
         st.caption(f"Purchases ₹{money(bought)} · Sales ₹{money(sold)}, before brokerage and charges")
     except EntryError as e:
         st.caption(str(e))
-    warn = st.session_state.get("_note_warn")
+    entered = repr((pid, day, lines))
+    about, warn = st.session_state.get("_note_warn") or ("", "")
+    if about != entered:                # what was warned of has been changed since: looked at afresh
+        warn = ""
     if warn:
         st.warning(warn)
     if st.button("Save anyway" if warn else "Save", type="primary", width="stretch"):
@@ -405,7 +409,7 @@ def _note_form(desk: Desk, at: Scope, asset: int | None) -> None:
             said = [f"More of {', '.join(short)} is sold than was held on that day."] * bool(short)
             said += [f"{', '.join(free)} has no price."] * bool(free)
             if said:
-                st.session_state["_note_warn"] = " ".join(said)
+                st.session_state["_note_warn"] = (entered, " ".join(said))
                 st.rerun(scope="fragment")
         done = attempt(lambda: desk.add_note(pid, day, lines, broker=broker, contract=contract, settlement=settlement,
                                              count_stt=count_stt, spread=spread, **levies),
@@ -420,6 +424,8 @@ def _clear(*starts: str) -> None:
         del st.session_state[k]
 
 
+#: Their amount is the quantity at a price, with charges.
+_PRICED = ("BUY", "SELL", "IPO", "RIGHTS", "OPENING", "REINVEST", "BUYBACK")
 _BY_HAND = ["IPO", "RIGHTS", "OPENING", "BONUS", "SPLIT", "DIVIDEND", "REINVEST", "BUYBACK", "DEMERGER", "MERGER", "TRANSFER_OUT",
             "INSTALMENT", "CAPITAL_RETURN", "WRITE_OFF"]
 
@@ -560,6 +566,22 @@ def _share_form(desk: Desk, aid: int) -> None:
                 desk.set_symbols({aid: (symbol or "", isin_of((symbol or "").upper()))})
             return True
         attempt(work, "Saved")
+    with st.expander("It is the same as another share"):
+        others = {k: a["name"] for k, a in desk.assets().items() if k != aid}
+        into = st.selectbox("The other one", list(others), index=None, format_func=others.get, placeholder="Choose", key=f"share_into_{aid}")
+        st.caption(JOIN_NOTE)
+        if st.button("Join the two", disabled=into is None):
+            attempt(lambda: join(desk, aid, into), "Shares joined")
+
+
+JOIN_NOTE = ("The transactions of both stand under the other's name from then on. If both came from one account's files, look for trades that are "
+             "now there twice.")
+
+
+def join(desk: Desk, aid: int, into: int) -> None:
+    desk.join_assets(aid, into)
+    if st.session_state.get("holding") == aid:
+        st.session_state["holding"] = into
 
 
 def _one(desk: Desk, at: Scope, tid: int) -> dict | None:
@@ -585,7 +607,7 @@ def _edit_form(desk: Desk, at: Scope, tid: int) -> None:
     if st.button("Save", type="primary", width="stretch"):
         def work():
             now = amount
-            if amount == r["amount"] and (qty, price) != (r["qty"], r["price"]) and r["kind"] in ("BUY", "SELL"):
+            if amount == r["amount"] and (qty, price) != (r["qty"], r["price"]) and r["kind"] in _PRICED and dec(r["price"]):
                 # The amount follows the quantity and price, keeping the charges it had.
                 extra = dec(r["amount"]) - dec(r["qty"]) * dec(r["price"])
                 now = dec(qty) * dec(price) + extra
@@ -638,4 +660,4 @@ def _charges_form(desk: Desk, at: Scope) -> None:
         attempt(lambda: f"{desk.spread_charges(pid, since, until, on)}", "Charges transferred" if on else "Charges taken out")
 
 
-__all__ = ["render", "render_transactions", "listed", "symbol_box", "isin_of", "REFUSALS"]
+__all__ = ["render", "render_transactions", "listed", "symbol_box", "isin_of", "REFUSALS", "join", "JOIN_NOTE"]
