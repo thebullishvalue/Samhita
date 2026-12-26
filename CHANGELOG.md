@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.6.2] - 2026-12-27
+### Changed
+- *Transactions* leads with the share, and its name opens it. The days are chosen from the same list as in Performance and Reports, stand in the address, and are kept with the share and the kind while other pages are open.
+- A search that finds nothing in the chosen days says when there are some, and shows them in one press.
+- The Excel file of a report of over 2,000 lines is made when asked for, and takes a third of the time.
+### Fixed
+- A hint left open under the pointer could cover *Add* and take its press.
+- A stored record that came damaged or cut short could open as an empty one, or stop the app. It is now refused, and nothing is written over it.
+- Changing the charges of lines that have none wrote a line in the history.
+
 ## [v4.6.1] - 2026-12-27
 ### Fixed
 - In Risk, the average part of each holding added up to more than the whole over a long time, where some were listed later. The page now also says how much of today's value the earliest days rest on.

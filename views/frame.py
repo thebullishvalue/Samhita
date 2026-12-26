@@ -50,7 +50,7 @@ def may_update(desk: Desk) -> bool:
 
 # ── the address ──────────────────────────────────────────────────────────────────────────────────────────────────────
 #: Where the days are chosen: the place, and the name its choices go by.
-_DAYS = {"performance": "perf", "reports": "rep"}
+_DAYS = {"performance": "perf", "reports": "rep", "transactions": "reg"}
 
 
 def _read_days(key: str, asked: dict[str, str]) -> None:
@@ -157,6 +157,8 @@ def leave(place: str, cookie: str) -> None:
             now |= _days("rep", "This financial year")
         elif KINDS_OF[kind] == "as on" and (on := s.get("rep_on")) and on != today():
             now["on"] = on.isoformat()
+    if place == "transactions":
+        now |= _days("reg", "Last 1 year")
     keep()
     was, arrived = s.get("_address") or {}, s.pop("_arrived", False)
     if not arrived and any(was.get(k) != now.get(k) for k in ("share", "tab", "report")):

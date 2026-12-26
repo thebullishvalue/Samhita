@@ -8,7 +8,7 @@
 [data-testid="stFileUploaderFile"], [data-testid="stFileUploaderFileName"] { color: var(--ink) !important; font-size: 13px !important; }
 [data-testid="stFileUploaderFile"] small, [data-testid="stFileUploaderPagination"] small { color: var(--ink-tertiary) !important; }
 [data-testid="stTextInput"] button[aria-label*="password"] svg { color: var(--ink-tertiary) !important; }
-[data-testid="stMultiSelect"] [data-baseweb="select"] > div > div:first-child > div { color: var(--ink-secondary) !important; }
+[data-testid="stMultiSelect"] [data-baseweb="select"] > div > div:first-child > div { color: var(--ink-secondary) !important; font-family: var(--mono) !important; font-size: 0.75rem !important; }
 [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color: var(--ink-tertiary) !important; opacity: 1 !important; }
 
 [data-testid="stCode"], [data-testid="stCode"] pre { background: var(--surface-2) !important; border-radius: 6px !important; }
@@ -211,3 +211,6 @@ html body .stApp .st-key-report-save [data-testid="stPopoverButton"]:is(*, :hove
     .st-key-report-head > [data-testid="stLayoutWrapper"]:has(> .st-key-report-title) { flex: 1 0 100% !important; }
     .st-key-report-lately [data-testid="stElementContainer"]:has(button) { max-width: 100%; }
 }
+
+/* A hint is read, not pressed: it must never stand between the pointer and the button it covers. */
+[data-baseweb="tooltip"], [data-baseweb="tooltip"] *, [data-baseweb="popover"]:has([data-testid="stTooltipContent"]), [data-baseweb="popover"]:has([data-testid="stTooltipContent"]) * { pointer-events: none !important; }

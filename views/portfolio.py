@@ -16,7 +16,7 @@ from core.strategy import CHOSEN
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
 from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, REFUSALS, a_year, apart, attempt, count, go, kinds, money, percent, period, rate, rupees, scope_family, scope_name, signed, today, tabs, title, tone, writable, year_start)
+from views.common import (NONE, REFUSALS, a_year, apart, attempt, count, forget, go, kinds, money, own_days, percent, period, preset, rate, rupees, scope_family, scope_name, signed, today, tabs, title, tone, writable, year_start)
 
 Quotes = dict[str, tuple[float, float]]
 
@@ -222,8 +222,8 @@ def _act(desk: Desk, act: str, row: str, held: list[Holding]) -> None:
 
 # ── one holding ──────────────────────────────────────────────────────────────────────────────────────────────────────
 def register_table(desk: Desk, rows: list[dict], key: str, *, named: bool, placed: bool, balance: bool) -> tuple[str, str] | None:
-    """Transactions, newest first. ``named``: show which share. ``placed``: which portfolio. ``balance``: shares held after each."""
-    columns = [dict(k="kind", label="Transaction"), dict(k="date", label="Date")]
+    """Transactions, newest first. ``named``: of many shares, whose names open them. ``placed``: show which portfolio. ``balance``: shares held after each."""
+    columns = [*([dict(k="share", label="Share"), dict(k="kind", label="Transaction", lead=True)] if named else [dict(k="kind", label="Transaction")]), dict(k="date", label="Date")]
     columns += [dict(k="qty", label="Quantity", num=True), dict(k="price", label="Price", num=True), dict(k="charges", label="Charges", num=True),
                 dict(k="amount", label="Amount", num=True, keep=True)]
     if balance:
@@ -250,20 +250,19 @@ def register_table(desk: Desk, rows: list[dict], key: str, *, named: bool, place
         extra = dec(r["charges"]) + dec(r["brokerage"])
         if not extra and r["kind"] in ("BUY", "SELL") and price and qty:      # an import gives the total only
             extra = abs(amount - qty * price)
-        about = [r["asset"]] if named else []
-        about += [r["portfolio"]] if placed else []
+        about, day = [r["portfolio"]] if placed else [], f"{date.fromisoformat(r['date']):%d %b %Y}"
         about += [x for x in (dec(r["tds"]) and f"TDS ₹{money(dec(r['tds']))}", r["broker"], r["other"] and f"with {r['other']}", r["note"]) if x]
         out.append({"id": str(r["id"]), "cells": {
-            "kind": [KINDS[r["kind"]], " · ".join(about)], "date": f"{date.fromisoformat(r['date']):%d %b %Y}",
+            "share": [r["asset"], " · ".join(about)], "kind": KINDS[r["kind"]] if named else [KINDS[r["kind"]], " · ".join(about)], "date": day,
             "qty": count(qty) if qty else (f"× {text(dec(r['ratio']))}" if r["kind"] == "SPLIT" else NONE), "price": money(price) if price else NONE,
             "charges": money(extra) if extra else NONE, "amount": money(amount) if amount else NONE,
             "balance": count(after.get(r["id"], ZERO))},
-            "when": f"{date.fromisoformat(r['date']):%d %b %Y}",
+            "when": f"{day} · {KINDS[r['kind']]}" if named else day,
             "sort": {"date": date.fromisoformat(r["date"]).toordinal(), "qty": float(qty), "price": float(price), "amount": float(amount),
                      "charges": float(extra), "balance": float(after.get(r["id"], ZERO))},
             "find": f"{KINDS[r['kind']]} {r['asset']} {r['portfolio']} {r['broker'] or ''} {r['date']} {date.fromisoformat(r['date']):%d %b %Y}",
             "can": [*(["write"] if desk.can(r["portfolio_id"], "write") and not desk.portfolio(r["portfolio_id"])["locked"] else []),
-                    *(["strategy"] if r["kind"] in CHOSEN and r["portfolio_id"] in over else [])], "plain": True,
+                    *(["strategy"] if r["kind"] in CHOSEN and r["portfolio_id"] in over else [])], "plain": not named,
             "nomenu": not desk.can(r["portfolio_id"], "write") and r["portfolio_id"] not in over})
     return ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": out}], key=key, search="" if named else "Search transactions",
                         menu=[dict(id="edit", label="Edit", when="write"), dict(id="delete", label="Delete", when="write"),
@@ -407,14 +406,28 @@ def render_transactions(desk: Desk, at: Scope) -> None:
     begun = min((date.fromisoformat(r["date"]) for r in rows), default=None)
     title("Transactions", f"{len(rows):,} for {escape(scope_name(desk, at))}, since {begun:%d %b %Y}." if begun else f"Nothing is recorded for {escape(scope_name(desk, at))} yet.")
     names = {r["asset_id"]: r["asset"] for r in rows}
-    one, left, middle, right = st.columns([2.4, 2, 1.3, 1.3])
-    shares = one.multiselect("Share", sorted(names, key=lambda a: names[a].casefold()), format_func=names.get, placeholder="Every share", key=f"reg_share_{at}")
-    kinds = left.multiselect("Kind", [k for k in KINDS if any(r["kind"] == k for r in rows)], format_func=KINDS.get, placeholder="Every kind")
-    first = min((date.fromisoformat(r["date"]) for r in rows), default=today())
-    since = middle.date_input("From", value=max(first, today() - timedelta(days=365)), min_value=date(1950, 1, 1), max_value=today(),
-                              key=f"reg_from_{at}", format="DD/MM/YYYY")
-    until = right.date_input("To", value=today(), min_value=date(1950, 1, 1), max_value=today(), key=f"reg_to_{at}", format="DD/MM/YYYY")
-    shown = [r for r in rows if since.isoformat() <= r["date"] <= until.isoformat() and (not kinds or r["kind"] in kinds) and (not shares or r["asset_id"] in shares)]
+    if begun is None:
+        render_empty_state("No transactions", "They are on the shares given to this strategy, and none is yet." if at[0] == "strategy" else
+                           "Import a file under Update, or press Add at the top.", eyebrow=scope_name(desk, at))
+        return
+    own = own_days("reg")
+    one, left, middle, *rest = st.columns(3 + 2 * own)
+    # Both boxes keep their choice while other pages are open; one that this portfolio does not have is dropped.
+    offered = {"reg_share": sorted(names, key=lambda a: names[a].casefold()), "reg_kind": [k for k in KINDS if any(r["kind"] == k for r in rows)]}
+    for key, options in offered.items():
+        preset(key, [])
+        st.session_state[key] = [x for x in st.session_state[key] if x in options]
+    shares = one.multiselect("Share", offered["reg_share"], format_func=apart(offered["reg_share"], names.get), placeholder="Every share", key="reg_share")
+    kinds = left.multiselect("Kind", offered["reg_kind"], format_func=KINDS.get, placeholder="Every kind", key="reg_kind")
+    latest = date.fromisoformat(max(r["date"] for r in rows))
+    with middle:
+        since, until = period(desk, at, "reg", *(rest if own else (st, st)), "Last 1 year" if (today() - latest).days < 365 else "All to date", more=True)
+    asked = [r for r in rows if (not kinds or r["kind"] in kinds) and (not shares or r["asset_id"] in shares)]
+    shown = [r for r in asked if since.isoformat() <= r["date"] <= until.isoformat()]
+    if asked and not shown:
+        days = sorted(r["date"] for r in asked)
+        _elsewhere(len(asked), *(date.fromisoformat(d) for d in (days[0], days[-1])))
+        return
     may = {p["id"] for p in writable(desk)}
     seen = shown[:_SEEN]
     mine = [r for r in seen if r["portfolio_id"] in may] if at[0] != "strategy" else []
@@ -423,8 +436,21 @@ def render_transactions(desk: Desk, at: Scope) -> None:
         chosen = register_table(desk, seen, "register", named=True, placed=len(desk.members(at)) > 1, balance=False)
     if len(shown) > _SEEN:
         st.caption(f"The latest {_SEEN:,} are shown. Choose a shorter period to see earlier ones.")
+    if chosen and chosen[0] == "open" and (aid := next((r["asset_id"] for r in seen if str(r["id"]) == chosen[1]), None)):
+        go("holdings", holding=aid, tab_share="Overview")
     if chosen and chosen[0] in ("edit", "delete", "strategy"):
         _ask(kind=chosen[0], txn=int(chosen[1]))
+
+
+def _elsewhere(n: int, first: date, last: date) -> None:
+    """Nothing in the chosen days, but some in others: say when, and lead there."""
+    def show() -> None:
+        forget("reg_from", "reg_to")
+        st.session_state["reg_period"] = "All to date"
+    when_ = f"on {first:%d %b %Y}" if first == last else f"from {first:%d %b %Y} to {last:%d %b %Y}"
+    render_empty_state("None in these days", f"There {'is 1' if n == 1 else f'are {n:,}'}, {when_}.")
+    with st.container(horizontal=True, horizontal_alignment="center"):
+        st.button("Show it" if n == 1 else f"Show all {n:,}", key="reg_all", on_click=show)
 
 
 def _on_these(desk: Desk, rows: list[dict], every: bool) -> None:

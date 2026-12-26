@@ -41,7 +41,7 @@ def needs(desk: Desk, at: Scope, held: list[Holding], waits: int = 0) -> list[tu
     shut = {(s["portfolio_id"], s["asset"]) for s in every if s["portfolio_id"] not in may}
     if lost := [s for s in every if s["portfolio_id"] in may]:
         n, names = len({(s["portfolio_id"], s["asset"]) for s in lost}), list(dict.fromkeys(s["asset"] for s in lost))     # counted as under To settle
-        out.append((f"<strong>{n} share{'' if n == 1 else 's'} sold with too few held</strong>: {_some(names)}. What {'it' if n == 1 else 'they'} brought, "
+        out.append((f"<strong>{n} share{'' if n == 1 else 's'} sold with too few held</strong>: {_some(names, n)}. What {'it' if n == 1 else 'they'} brought, "
                     f"₹{money(sum((s['proceeds'] for s in lost), ZERO), 0)}, is in no gain until the purchase{' is' if n == 1 else 's are'} entered."
                     + (f" {len(shut)} more {'is' if len(shut) == 1 else 'are'} in a portfolio that is locked, or that is not yours to change." if shut else ""),
                     "Settle", {"tab": "To settle"}))
@@ -56,8 +56,10 @@ def needs(desk: Desk, at: Scope, held: list[Holding], waits: int = 0) -> list[tu
     return out
 
 
-def _some(names: list[str]) -> str:
-    return ", ".join(escape(x) for x in names[:2]) + (f" and {len(names) - 2} more" if len(names) > 2 else "")
+def _some(names: list[str], n: int = 0) -> str:
+    """The first two, and how many more; ``n``: of how many in all, when one name stands in several portfolios."""
+    n = max(n, len(names))
+    return ", ".join(escape(x) for x in names[:2]) + (f" and {n - 2} more" if n > 2 and len(names) > 1 else "")
 
 
 def _need(rows: list[tuple[str, str, dict]]) -> None:

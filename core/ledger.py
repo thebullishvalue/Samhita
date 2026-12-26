@@ -660,7 +660,10 @@ class Desk(Marks):
         """Count the charges of these contract notes' lines in what each cost or brought, or take them out again. Returns the lines changed."""
         def change(con):
             n = 0
-            for r in [r for tid in tids for r in con.execute("SELECT * FROM txn WHERE id=? AND levies IS NOT NULL", (tid,))]:
+            rows = [r for tid in tids for r in con.execute("SELECT * FROM txn WHERE id=? AND levies IS NOT NULL", (tid,))]
+            if not rows:
+                raise EntryError("None of these lines has charges of its own.")
+            for r in rows:
                 self._need(con, r["portfolio_id"], "write")
                 part = self.levied(json.loads(r["levies"])) if on else ZERO
                 more = part - Decimal(r["charges"])
@@ -669,7 +672,8 @@ class Desk(Marks):
                 amount = Decimal(r["amount"]) + (more if r["kind"] == "BUY" else -more)
                 con.execute("UPDATE txn SET charges=?, amount=? WHERE id=?", (text(part), text(max(ZERO, amount)), r["id"]))
                 n += 1
-            self._log(con, "Charges counted in cost" if on else "Charges taken out of cost", f"{n} lines")
+            if n:
+                self._log(con, "Charges counted in cost" if on else "Charges taken out of cost", f"{n} lines")
             return n
         return self._save("charges", self._step(change))
 

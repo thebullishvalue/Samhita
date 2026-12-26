@@ -129,6 +129,26 @@ def _open(data: bytes | None) -> sqlite3.Connection:
     return con
 
 
+def _whole(data: bytes | None) -> bytes | None:
+    """The stored file, looked through before it becomes the record: what is damaged would be written back by the next save."""
+    if data is None:
+        return None
+    good = False
+    if data:
+        con = sqlite3.connect(":memory:")
+        try:
+            con.deserialize(data)
+            good = con.execute("PRAGMA integrity_check(1)").fetchone()[0] == "ok"
+        except sqlite3.Error:
+            pass
+        finally:
+            con.close()
+    if not good:
+        raise StoreError("The stored record came damaged or incomplete, so it was not opened and nothing was changed. Try again in a minute. If it stays so, bring back an "
+                         "earlier version of the file from the private repository's history.")
+    return data
+
+
 class _Answer:
     """The rows of a query, all read already. It is gone through once, as a cursor is."""
 
@@ -181,7 +201,7 @@ class Record:
         with self.saving:
             if self._con is None:
                 self.store.check()
-                self._publish(self.store.fetch())
+                self._publish(_whole(self.store.fetch()))
 
     def _publish(self, data: bytes | None) -> None:
         con = _open(data)
@@ -219,7 +239,7 @@ class Record:
                     now = self.store.fetch()
                     if now is None and self._data is not None:      # never open an empty record in the place of a real one
                         raise StoreError("The stored record is no longer where it was. Nothing was saved. Check the private repository.") from None
-                    self._publish(now)
+                    self._publish(_whole(now))
                     continue
                 self._publish(data)
                 return result
@@ -229,7 +249,7 @@ class Record:
                 after: Callable[[sqlite3.Connection, T], None]) -> None:
         """Bring back an earlier version, as a new save. The one it replaces stays in the history. ``keep`` reads from the present
         record what ``after`` puts into the earlier one."""
-        old = self.store.fetch(ref)
+        old = _whole(self.store.fetch(ref))
         if not old:
             raise StoreError("That version could not be read.")
 

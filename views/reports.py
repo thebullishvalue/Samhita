@@ -20,12 +20,12 @@ from core import performance as pf
 from core.statements import EARNED, KINDS_OF, PRICED, TAXED, Report, build
 from ui.components import panel, render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, a_year, attempt, count, forget, go, percent, period, preset, quiet, quotes_on, scope_family, scope_name, signed, slug, tax_choice, teller, title, today, tone,
+from views.common import (NONE, a_year, attempt, count, forget, go, own_days, percent, period, preset, quiet, quotes_on, scope_family, scope_name, signed, slug, tax_choice, teller, title, today, tone,
                           unpriced, unread, when)
 from views.portfolio import Quotes
 
 _SOON = 300                             # lines a PDF is made of at once; a longer one is made when asked for
-_FEW = 2000                             # lines drawn on screen; a saved file has them all
+_FEW = 2000                             # lines drawn on screen, and put into an Excel file at once; a saved file has them all
 
 
 def _show(r: Report) -> list[list[str]]:
@@ -177,7 +177,7 @@ def _ask(desk: Desk, at: Scope, kind: str) -> Asked:
     """The report's choices, in one row."""
     sort = KINDS_OF[kind]
     out = Asked(date(1950, 1, 1), today())
-    own = 2 * (sort == "period" and _own_days())        # two boxes more
+    own = 2 * (sort == "period" and own_days("rep"))        # two boxes more
     by, beside, under = (kind in EARNED and kind in x for x in (
         ("Advanced performance review", "Advanced performance snapshot", "Multi-period returns"), EARNED, EARNED - {"Annualised return (XIRR)"}))
     toggles = kind in TAXED - {"Unrealised capital gains"} or kind in ("Advanced performance review", "Annualised return (XIRR)")
@@ -224,11 +224,6 @@ def _ask(desk: Desk, at: Scope, kind: str) -> Asked:
                     preset("rep_every", False)
                     out.every = st.toggle("With what was sold out", key="rep_every")
     return out
-
-
-def _own_days() -> bool:
-    now = st.session_state.get("rep_period", st.session_state.get("_kept", {}).get("rep_period"))
-    return now in ("Own dates", "own-dates")
 
 
 # ── making ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -495,13 +490,16 @@ def _download(desk: Desk, at: Scope, kind: str, ask: Asked, quotes: Quotes, as_o
     def noted() -> None:
         desk.note_made(datetime.now(timezone.utc).strftime(_STAMP), kind, name, days, _choices())
     args = (r.rows, r.head, about, firm, r.places, r.total, r.title, r.strong)
-    st.download_button("Excel", made("xlsx", *args), f"{file}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click=noted, type="tertiary", width="stretch")
-    if _SOON < len(r.rows) <= _FEW and not st.session_state.get(f"pdf_{file}_{days}_{len(r.rows)}"):     # a long one takes some seconds
-        if st.button("Make the PDF", type="tertiary", width="stretch"):
-            st.session_state[f"pdf_{file}_{days}_{len(r.rows)}"] = True
-            st.rerun()
-    elif len(r.rows) <= _FEW:
-        st.download_button("PDF", made("pdf", *args), f"{file}.pdf", "application/pdf", on_click=noted, type="tertiary", width="stretch")
+    for what, word, soon, most, mime in (("xlsx", "Excel", _FEW, None, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), ("pdf", "PDF", _SOON, _FEW, "application/pdf")):
+        mark = f"{what}_{file}_{days}_{len(r.rows)}"
+        if most and len(r.rows) > most:
+            continue
+        if len(r.rows) > soon and not st.session_state.get(mark):       # a long one takes some seconds
+            if st.button(f"Make the {word}", type="tertiary", width="stretch"):
+                st.session_state[mark] = True
+                st.rerun()
+        else:
+            st.download_button(word, made(what, *args), f"{file}.{what}", mime, on_click=noted, type="tertiary", width="stretch")
     st.download_button("CSV", as_csv(r), f"{file}.csv", "text/csv", on_click=noted, type="tertiary", width="stretch")
     if len(desk.members(at)) < 2:
         return

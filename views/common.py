@@ -278,7 +278,7 @@ def preset(key: str, value: Any) -> None:
 
 
 #: The choices that outlive their page: Streamlit forgets a widget's as soon as it is not drawn.
-_KEPT = ("perf_", "rep_", "report_", "risk_")
+_KEPT = ("perf_", "rep_", "report_", "risk_", "reg_")
 
 
 def keep() -> None:
@@ -297,6 +297,11 @@ def forget(*keys: str) -> None:
 def slug(words: str) -> str:
     """A name as it stands in an address."""
     return "-".join("".join(c if c.isalnum() else " " for c in words.lower()).split())
+
+
+def own_days(key: str) -> bool:
+    """Whether the days of ``period`` are the reader's own, before it is drawn: it then needs two boxes more."""
+    return st.session_state.get(f"{key}_period", st.session_state.get("_kept", {}).get(f"{key}_period")) in ("Own dates", "own-dates")
 
 
 def period(desk: Desk, at: Scope, key: str, left, right, start: str = "This financial year", more: bool = False) -> tuple[date, date]:

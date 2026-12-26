@@ -53,6 +53,7 @@ def excel(title: str, about: list[str], firm: dict[str, str], table: Table, form
         c.alignment = Alignment(horizontal="left" if i == 1 else "right", wrap_text=True, vertical="top")
         c.border = Border(bottom=rule)
     ws.freeze_panes = ws.cell(n + 1, 2)
+    plain, bold_one, above = Font(size=10), Font(bold=True, size=10), Border(top=rule)      # one of each for all cells: a long report has a hundred thousand
     for r, row in enumerate(rows, n + 1):
         last = total and r == n + len(rows)
         for i, v in enumerate(row, 1):
@@ -60,9 +61,9 @@ def excel(title: str, about: list[str], firm: dict[str, str], table: Table, form
             if isinstance(v, str):
                 c.data_type = "s"               # a name that begins like a formula stays a name
             c.number_format = "DD/MM/YYYY" if isinstance(v, date) else formats[i - 1]
-            c.font = Font(bold=last or r - n - 1 in strong, size=10)
+            c.font = bold_one if last or r - n - 1 in strong else plain
             if last:
-                c.border = Border(top=rule)
+                c.border = above
     ws.column_dimensions["A"].width = 46
     for i in range(2, len(head) + 1):
         ws.column_dimensions[get_column_letter(i)].width = 15

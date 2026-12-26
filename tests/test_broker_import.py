@@ -217,7 +217,8 @@ def test_charges_are_kept_and_can_be_moved_in_and_out_of_cost(desk, pid):
     year = date(2025, 4, 1), date(2026, 3, 31)
     ids = [r["id"] for r in desk.register(("portfolio", pid))]
     assert desk.spread_charges(ids, True) == 1 and amount() == 1007        # STT is no cost by tax law
-    assert desk.spread_charges(ids, True) == 0
+    before = len(desk.audit())
+    assert desk.spread_charges(ids, True) == 0 and len(desk.audit()) == before
     desk.spread_charges(ids, False)
     assert amount() == 1005
     r = statements.notes(desk, ("portfolio", pid), *year, True)

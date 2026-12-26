@@ -109,6 +109,24 @@ def test_a_store_that_loses_its_file_does_not_empty_the_record():
     assert names(rec) == ["one"]
 
 
+@pytest.mark.parametrize("spoil", [lambda d: d[:len(d) // 2], lambda d: b"<html>Too many requests</html>", lambda d: b"", lambda d: d[:-4096]])
+def test_a_damaged_file_is_never_opened(spoil):
+    store = Memory()
+    rec = opened(store)
+    rec.save(add("a"), "one")
+    store.files.append(spoil(store.files[-1]))
+    again = Record(store, migrate)
+    with pytest.raises(StoreError, match="damaged"):
+        again.open()
+    with pytest.raises(StoreError, match="not open"):
+        again.con
+    with pytest.raises(StoreError, match="damaged"):        # one that is open already does not take it over either
+        rec.save(add("b"), "two")
+    store.files.pop()
+    again.open()
+    assert "a" in names(again)
+
+
 def test_nothing_opens_when_the_store_is_down():
     store = Memory()
     store.down = True
