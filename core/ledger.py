@@ -1216,24 +1216,27 @@ class Desk(Marks):
                     h.price, h.source = by_hand[aid], "hand"
                 h.value = qty * h.price if h.price is not None else cost
                 h.today = qty * (h.price - h.prev) if h.price is not None and h.prev is not None else ZERO
-                cash[aid] += engine.flows(self.txns(pid), book, aid, upto)
                 total = out.setdefault(aid, Holding(aid, h.name, h.symbol, h.cls, ZERO, ZERO, h.price, h.prev, h.source))
                 total.qty, total.cost = total.qty + qty, total.cost + cost
                 total.value, total.today = total.value + h.value, total.today + h.today
                 total.parts.append(h)
         end = upto or today()
+        for pid in self.members(scope):             # one that has sold all it had of a share earned on it too
+            book, txns = self.book(pid, upto), self.txns(pid)
+            for aid in {t.asset for t in txns} & set(out):
+                cash[aid] += engine.flows(txns, book, aid, upto)
         for aid, h in out.items():
             h.xirr = engine.xirr([*cash[aid], (end, h.value)])
         return sorted(out.values(), key=lambda h: h.name.casefold())
 
-    def returns(self, scope: Scope, value: Decimal, upto: date | None = None) -> dict[str, Any]:
-        """Money in and out of the chosen portfolios since the beginning, with what stands now."""
+    def returns(self, scope: Scope, value: Decimal, upto: date | None = None, asset: int | None = None) -> dict[str, Any]:
+        """Money in and out of the chosen portfolios since the beginning, or of one share in them, with what stands now."""
         cash, income, realised = [], ZERO, ZERO
         for pid in self.members(scope):
             book, txns = self.book(pid, upto), self.txns(pid)
-            cash += engine.flows(txns, book, None, upto)
-            income += sum((t.amount for t in txns if t.kind in engine.INCOME and (upto is None or t.date <= upto)), ZERO)
-            realised += sum((m.gain for m in book.matches), ZERO)
+            cash += engine.flows(txns, book, asset, upto)
+            income += sum((t.amount for t in txns if t.kind in engine.INCOME and asset in (None, t.asset) and (upto is None or t.date <= upto)), ZERO)
+            realised += sum((m.gain for m in book.matches if asset in (None, m.asset)), ZERO)
         end = upto or today()
         return {"in": -sum((a for _, a in cash if a < 0), ZERO), "gain": value + sum((a for _, a in cash), ZERO),
                 "income": income, "realised": realised, "xirr": engine.xirr([*cash, (end, value)])}

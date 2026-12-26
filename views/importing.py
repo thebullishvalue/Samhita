@@ -380,7 +380,7 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
     if unsure := said.get("unsure"):
         notes.append({"kind": "info", "title": "Names to look at", "body": f"{len(unsure)} mean{'s' if len(unsure) == 1 else ''} no listed share for certain: {', '.join(unsure[:12])}"
                       + ("…" if len(unsure) > 12 else "") + ". If one is here already under another name, open it from Holdings after importing, "
-                      "and join the two under Name and symbol."})
+                      "and join the two under its Details."})
     if said.get("mended"):
         notes.append({"kind": "warning", "title": "Lines mended", "body": f"{said['mended']} whose cells had moved in the broker's file. Quantity, amount and side "
                       "were read from the other cells; the price is the one after brokerage. Look for “Mended” in their note."})

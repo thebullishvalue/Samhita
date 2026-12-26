@@ -173,6 +173,6 @@ def _parts(desk: Desk, at: Scope, some: list[pf.Piece], since: date, until: date
         kept = {f"rep_{k}": st.session_state[f"perf_{k}"] for k in ("period", "from", "to", "under") if f"perf_{k}" in st.session_state}
         go("reports", report_group="Prime", report_Prime="Advanced performance snapshot", rep_by=by, **kept)
     if chosen and by == "Share" and chosen[1].isdigit():
-        go("holdings", holding=int(chosen[1]), tab_share="Transactions")
+        go("holdings", holding=int(chosen[1]), tab_share="Overview")
 
 

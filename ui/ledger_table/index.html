@@ -187,6 +187,7 @@ function size() {
 }
 addEventListener('message', e => {
   if (e.source !== parent || e.data.type !== 'streamlit:render') return;
+  if (!A) (e.data.args.groups || []).forEach(g => { if (g.closed) shut.add(g.id); });
   A = e.data.args; const t = A.tokens, s = document.documentElement.style;
   Object.entries({ ink: t.ink_primary, dim: t.ink_tertiary, line: t.border, faint: t.border_subtle, accent: t.accent, up: t.emerald, down: t.rose,
     hover: t.accent_hover, ground: t.surface_a, head: t.header_a }).forEach(([k, v]) => s.setProperty('--' + k, v));

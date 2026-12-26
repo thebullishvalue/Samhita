@@ -1505,9 +1505,9 @@ def _ledger(progress_slot) -> None:
             since = _anchor_control()
         _safe_render("Risk", lambda: render_analysis_mode(got[0], got[1], since, progress_slot=progress_slot))
 
-    def price(symbol: str, cost: float) -> None:
+    def price(symbol: str, cost: float, done: list) -> None:
         held = list(ledger.frame(desk, scope)['SYMBOL'].loc[lambda c: c != ""].drop_duplicates())
-        _safe_render("Price", lambda: _price_chart(symbol, cost, held, progress_slot))
+        _safe_render("Price", lambda: _price_chart(symbol, cost, held if symbol in held else [symbol], progress_slot, done))
 
     def returns() -> None:
         head = st.container()
@@ -1558,7 +1558,6 @@ def _ledger(progress_slot) -> None:
         else:
             reports.render(desk, scope, pairs, as_of)
     portfolio.dialog(desk, scope)       # asked for on the page
-    frame.foot(desk, place)
     frame.leave(place, frame.cookie_text(VIEW_COOKIE, _view_state(place)[1]))
     _render_footer()
 
@@ -2918,8 +2917,25 @@ def _render_position(df: pd.DataFrame, progress_slot=None) -> None:
     _price_chart(symbol, cost, list(df['SYMBOL'].drop_duplicates()), progress_slot)
 
 
-def _price_chart(symbol: str, cost: float, book: list[str], progress_slot=None) -> None:
-    """A holding's price against what was paid for it."""
+def _marks(closes: pd.Series, done: list, bought: bool) -> tuple[list, list, list]:
+    """The days on which it was bought, or sold, in the window: each at that day's close, and in words. The prices paid before a split
+    would stand far from a line that is adjusted for it."""
+    days: dict[date, list] = {}
+    for day, buy, qty, price in done:
+        if buy is bought and day >= closes.index[0].date():
+            days.setdefault(day, []).append((qty, price))
+    x, y, words = [], [], []
+    for day, trades in sorted(days.items()):
+        at = min(int(closes.index.searchsorted(pd.Timestamp(day, tz=closes.index.tz))), len(closes) - 1)
+        qty = sum(q for q, _ in trades)
+        x.append(closes.index[at])
+        y.append(float(closes.iloc[at]))
+        words.append(f"{qty:,.0f} at {format_currency(float(sum(q * p for q, p in trades) / qty))}")
+    return x, y, words
+
+
+def _price_chart(symbol: str, cost: float, book: list[str], progress_slot=None, done: list | None = None) -> None:
+    """A share's price against what was paid for it. ``done``: (day, bought?, quantity, price), marked on the line."""
     window = st.session_state.setdefault("tf_selected", "1Y")
     prices, _ = _load_history(book, _window_start(window), progress_slot)
     closes = prices[symbol].dropna() if symbol in prices.columns else pd.Series(dtype=float)
@@ -2946,14 +2962,23 @@ def _price_chart(symbol: str, cost: float, book: list[str], progress_slot=None) 
     if cost > 0:
         fig.add_hline(y=cost, line_dash="dash", line_color=ink_subtle(), line_width=1,
                       annotation_text=f"Your cost {format_currency(cost)}", annotation_position="top left")
+    for name, bought, tone, shape in (("Bought", True, "emerald", "triangle-up"), ("Sold", False, "rose", "triangle-down")):
+        x, y, words = _marks(closes, done or [], bought)
+        if x:
+            fig.add_trace(go.Scatter(x=x, y=y, mode='markers', name=name, customdata=words, hovertemplate=f"{name}: %{{customdata}}<extra></extra>",
+                                     marker=dict(symbol=shape, size=10, color=chart_color(tone))))
     _apply_theme(fig, height=CHART_HEIGHT_LG, margin=CHART_MARGIN_NOTITLE)
     fig.update_yaxes(side='right', tickformat=",.6~g")
-    lo, hi = min(closes.min(), cost), max(closes.max(), cost)       # a shape does not stretch the axis
+    lo, hi = min(closes.min(), cost or closes.min()), max(closes.max(), cost)       # a shape does not stretch the axis
     pad = (hi - lo) * 0.08 or hi * 0.05 or 1
     fig.update_yaxes(range=[lo - pad, hi + pad])
     render_chart_panel(fig, key="position-price", context=context, window=True)
 
     high, low, last = closes.max(), closes.min(), closes.iloc[-1]
+    if done is not None:
+        render_note(f"{_stat((last / closes.iloc[0] - 1) * 100, '+.2f', '%')} since {closes.index[0]:%d %b %Y}. Highest {format_currency(high)} on "
+                    f"{closes.idxmax():%d %b %Y}, lowest {format_currency(low)} on {closes.idxmin():%d %b %Y}. Daily closes, adjusted for splits but not for dividends or demergers.")
+        return
     render_kpi_strip([
         dict(label="Window Return", value=_stat((last / closes.iloc[0] - 1) * 100, "+.2f", "%"),
              subtext=f"Since {closes.index[0]:%d %b %Y}", color_class=_by_sign(last - closes.iloc[0])),

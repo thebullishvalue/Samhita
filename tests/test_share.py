@@ -1,0 +1,84 @@
+"""One share's page: what is left of each purchase, what it brought in all, and the days marked on its price. All names are invented."""
+
+import sys
+from datetime import date, timedelta
+from decimal import Decimal as D
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+
+import samhita                                                              # noqa: E402
+from core.ledger import Desk, Row, create_owner, today                      # noqa: E402
+from core.schema import migrate                                             # noqa: E402
+from core.store import Record                                               # noqa: E402
+from test_store_access import Memory                                        # noqa: E402
+from views import portfolio as page                                         # noqa: E402
+
+AT = ("family", 1)
+
+
+@pytest.fixture
+def desk(monkeypatch):
+    monkeypatch.setattr(page, "listed", lambda: pd.DataFrame())
+    rec = Record(Memory(), migrate)
+    rec.open()
+    d = Desk(rec, create_owner(rec, "owner@example.com", "a long password"))
+    d.add_family("Rao")
+    a, b = d.save_portfolio(1, "Asha"), d.save_portfolio(1, "Ravi")
+    far, near = date(2024, 5, 10), today() - timedelta(days=30)
+    d.import_rows(a, [Row(1, far, "BUY", "Alpha Ltd", D(10), D(100), D(1000)), Row(2, near, "BUY", "Alpha Ltd", D(5), D(200), D(1000)),
+                      Row(3, near + timedelta(days=5), "SELL", "Alpha Ltd", D(4), D(250), D(1000)), Row(4, near + timedelta(days=6), "DIVIDEND", "Alpha Ltd", amount=D(30))], "a.csv", "test")
+    d.import_rows(b, [Row(1, far, "BUY", "Alpha Ltd", D(2), D(100), D(200)), Row(2, near, "SELL", "Alpha Ltd", D(2), D(150), D(300)),
+                      Row(3, near, "BUY", "Beta Ltd", D(1), D(50), D(50))], "b.csv", "test")
+    return d
+
+
+def alpha(desk):
+    return next(k for k, a in desk.assets().items() if a["name"] == "Alpha Ltd")
+
+
+def test_what_is_left_of_each_purchase_adds_up_to_the_holding(desk):
+    aid = alpha(desk)
+    h, = [x for x in desk.holdings(AT, {}) if x.asset == aid]
+    group, = page.lots(desk, AT, aid, D(210))
+    assert [r["cells"]["qty"] for r in group["rows"]] == ["6", "5"] and group["cells"]["qty"] == "11" and h.qty == 11
+    assert group["cells"]["cost"] == page.money(h.cost) and group["cells"]["value"] == "2,310.00"
+    assert [r["cells"]["term"][0] for r in group["rows"]] == ["Long term", "Short term"]
+    assert group["label"] == ""             # Ravi has none left: one portfolio needs no heading
+
+
+def test_a_share_kept_for_trading_has_no_term(desk):
+    aid = alpha(desk)
+    desk.save_portfolio(1, "Asha", pid=1, trading=True)
+    assert {r["cells"]["term"][0] for g in page.lots(desk, AT, aid, None) for r in g["rows"]} == {"Business income"}
+
+
+def test_the_term_turns_on_the_day_after_a_full_year():
+    assert page.term("EQUITY", date(2025, 3, 3), date(2026, 3, 3)) == ("Short term", "long from 04 Mar 2026")
+    assert page.term("EQUITY", date(2025, 3, 3), date(2026, 3, 4)) == ("Long term", "since 04 Mar 2026")
+    assert page.term("DEBT", date(2024, 1, 1), date(2030, 1, 1)) == ("Short term", "however long held")
+
+
+def test_what_each_share_brought_adds_up_to_the_whole(desk):
+    held = {h.asset: h for h in desk.holdings(AT, {})}
+    each = {a: desk.returns(AT, held[a].value if a in held else D(0), asset=a) for a in desk.assets()}
+    whole = desk.returns(AT, sum(h.value for h in held.values()))
+    for k in ("gain", "realised", "income"):
+        assert sum(r[k] for r in each.values()) == whole[k]
+    a = alpha(desk)
+    assert each[a]["gain"] == held[a].gain + each[a]["realised"] + each[a]["income"] == 600 + 100 + 30
+    assert held[a].xirr == each[a]["xirr"]  # the list and the page say one thing, Ravi's sale counted in both
+
+
+def test_a_day_is_marked_once_at_its_close_and_one_with_no_market_at_the_next():
+    closes = pd.Series([10.0, 11.0, 12.0], index=pd.to_datetime(["2026-01-01", "2026-01-02", "2026-01-05"]))
+    done = [(date(2026, 1, 2), True, D(1), D(100)), (date(2026, 1, 2), True, D(3), D(200)), (date(2026, 1, 3), True, D(1), D(9)),
+            (date(2025, 1, 1), True, D(1), D(1)), (date(2026, 1, 1), False, D(1), D(1))]
+    x, y, words = samhita._marks(closes, done, True)
+    assert y == [11.0, 12.0] and words[0] == "4 at ₹175.00"
+    assert samhita._marks(closes, done, False)[1] == [10.0]

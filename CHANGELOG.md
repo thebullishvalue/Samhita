@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.4.0] - 2026-12-26
+### Added
+- **A share's own page answers what was paid, what it is worth and what it did.** All that was gained on it, split into what is held, what was sold and dividends,
+  for sold-out shares too; its price with every buy and sale marked; and what is left of each purchase, under the portfolio that holds it, with the days held and the day a sale becomes long term.
+- *Details*: its name, symbol, tax class and price by hand in one place, and joining it with another. They were in separate forms.
+### Changed
+- **On a phone the menu is the same rail as on a computer**, behind ☰ at the top left. The bar at the foot is gone.
+- A name opens the share at its overview. *View transactions* in its menu opens them.
+### Fixed
+- **A form closed without saving left its portfolio, share and amounts in the next one opened**, so *Bonus or split* could open as a dividend, or on another share. The same for *Delete many*: its tick no longer stays from the time before.
+- XIRR of a share left out a portfolio that had sold all it had of it, so the family's figure could differ from Performance.
+- Just after signing in, the first page could stand twice for a moment.
+- While a share's prices were read, the page before it stayed beneath.
+
 ## [v4.3.0] - 2026-12-26
 ### Changed
 - **Holdings is one page again.** *List* and *Allocation* were two tables of the same holdings. The list is now grouped, as MProfit's is, by kind,

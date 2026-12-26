@@ -70,7 +70,7 @@ def _need(rows: list[tuple[str, str, dict]]) -> None:
 
 def _open(pressed: tuple[str, str] | None) -> None:
     if pressed and pressed[1].isdigit():
-        go("holdings", holding=int(pressed[1]), tab_share="Transactions")
+        go("holdings", holding=int(pressed[1]), tab_share="Overview")
 
 
 def _table(columns: list[dict], rows: list[dict], key: str, foot: dict | None = None, empty: str = "Nothing to show.") -> tuple[str, str] | None:

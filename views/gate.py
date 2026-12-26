@@ -21,6 +21,7 @@ def _write_cookie() -> None:
     """Keep or forget this browser, as was asked. Only a page's script can write a cookie here."""
     keep = st.session_state.pop(_KEEP, None)
     if keep is None:
+        st.empty()              # its place is kept: a page that moves by one stands there twice until it is drawn
         return
     age = access.STAY_DAYS * 86400 if keep else 0
     components_html(f"<script>/* sidebar-popover-guard: lifted out of the layout */document.cookie='{_COOKIE}={keep}; path=/; max-age={age}; "

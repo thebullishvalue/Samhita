@@ -157,7 +157,7 @@ Never put the key in a file of this repository, or send it to anyone.
 
 ### Finding your way
 
-Seven places stand at the left, or at the foot on a phone:
+Seven places stand at the left, or behind ☰ on a phone:
 
 | Place | Answers |
 |---|---|
@@ -172,7 +172,7 @@ Seven places stand at the left, or at the foot on a phone:
 - **Whose** holdings are shown is chosen at the top left, on every page: the family, a portfolio, a group, a person, a strategy or goal.
 - **Add** at the top right enters anything new. With a share open, that share is already filled in.
 - **⟳** beside the date reads the prices again. In market hours that happens by itself every five minutes.
-- **Your name**, at the foot of the menu, or under *More* on a phone: Paper or Slate, password, sign out.
+- **Your name**, at the foot of the menu: Paper or Slate, password, sign out.
 - What is open stands in the address, so it can be kept or sent, and the browser's **Back** returns to it. Addresses kept from earlier versions
   still lead to the same thing.
 
@@ -198,7 +198,7 @@ file asks once which column is which.
   certain is asked for, and its trades wait until it is chosen.
 - A file whose columns were matched wrongly has **Match its columns again** beside it.
 - MProfit's export and the broker's files may come in either order. If a share still stands under two names, **Join**
-  makes them one: *Trades* lists those it finds, and *Name and symbol* on any holding offers it.
+  makes them one: *Trades* lists those it finds, and a share's *Details* offers it.
 - Bonds, and sheets whose columns differ from the first, are set aside and named.
 - The client's code is remembered with its portfolio, so the next file goes to the same place.
 - Trades already here from MProfit's export or typed by hand are left out, unless you tick them.
@@ -214,7 +214,7 @@ file asks once which column is which.
 
 ### Tax reports
 
-*Reports › Capital gains* uses the law of each day of sale. Shares and equity funds stand apart from gold, silver, debt and overseas funds; if one is on the wrong side, change it under *Name and symbol*. A sale with no purchase in the record is named above the report and is not counted.
+*Reports › Capital gains* uses the law of each day of sale. Shares and equity funds stand apart from gold, silver, debt and overseas funds; if one is on the wrong side, change it under its *Details*. A sale with no purchase in the record is named above the report and is not counted.
 
 The ClearTax and Winman files have the columns of those programs' own sheets. Copy the figures across and leave blank columns blank. The return's Schedule 112A has its own template on the portal, which changes by year.
 

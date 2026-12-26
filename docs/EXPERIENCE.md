@@ -108,7 +108,8 @@ not ten things side by side.
 **Add** is the only way in for something new, on every page, for whoever may write: *Buy or sell · Import files · Dividend · Bonus or split ·
 Something else*. From a share's page it is already filled with that share.
 
-**On a phone** the rail becomes a bar at the foot: Overview, Holdings, Performance, Update, More. The header keeps the chooser and Add.
+**On a phone** the same rail is folded behind ☰ at the top left, and folds again once a place is chosen. The header keeps the chooser and Add.
+*Tried and dropped:* a bar at the foot. It was a second navigation, with two places hidden under *More*, and it sat over the host's own badge.
 
 ### 4.1 The rules
 
@@ -154,14 +155,16 @@ are analysis, which this record does not offer.
 
 ### A share — *what did we pay, what is it worth, what did it do?*
 
-Opened from any name. Its header: price, quantity, value, gain, XIRR. Four tabs:
+Opened from any name. Its header says the price and all that was gained on it; then what it is worth, the gain on what is held, the gain on what was sold, dividends, and XIRR.
+The three gains add up to the one in the header, and every share's to the whole on Overview. Three tabs:
 
-| Tab | Holds | From |
-|---|---|---|
-| **Overview** | Price over time with our cost and every buy and sale marked on it; who holds it | Position; the opened row |
-| **Transactions** | Its register, with the balance after each | The holding's screen |
-| **Lots** | What is left of each purchase: date, cost, gain, days held, short or long term | New: the engine already has it |
-| **Details** | Name, symbol, tax class, adviser, price by hand, join with another | Three separate dialogs |
+| Tab | Holds |
+|---|---|
+| **Overview** | Its price, with our cost and every buy and sale marked on it. Then what is left of each purchase, under the portfolio that holds it: date, days held, cost, gain, value, and whether a sale now is of the short or the long term |
+| **Transactions** | Its register, with the balance after each |
+| **Details** | Symbol, ISIN, kind; name, symbol and tax class; price by hand; join with another |
+
+*Who holds it* and *Lots* were to be two things in two tabs. Purchases that stand under their portfolio answer both.
 
 ### Performance — *how are we doing, against what, and why?*
 
@@ -303,14 +306,14 @@ Nothing beneath changes: no calculation, record or right. Each stage can be rele
 
 | Stage | Builds | Proven when |
 |---|---|---|
-| **1. The frame** (done, 4.0) | Rail in three parts, header with chooser and Add, addresses, old links, phone bar | Every present page works inside it; every old address lands; Back returns to what was open |
-| **2. Overview, Holdings, the share** (Overview and Holdings done, 4.1) | The two read most, and the share's page | Portfolio, Dashboard and Position can be removed, and every figure on them is found |
+| **1. The frame** (done, 4.0) | Rail in three parts, header with chooser and Add, addresses, old links | Every present page works inside it; every old address lands; Back returns to what was open |
+| **2. Overview, Holdings, the share** (done, 4.4) | The two read most, and the share's page | Portfolio, Dashboard and Position can be removed, and every figure on them is found |
 | **3. Update** | Four steps and *To settle* | A month of trades goes from file to *up to date* without leaving it |
 | **4. Performance and Reports** | Three tabs; the library | Analytics can be removed; every report is two clicks away |
 | **5. Settings and words** | Rows that open; every label, empty page and message read again | No button left that asks *which one?* |
 
 **Checked on the Streamlit version in use** (1.51), with a small trial: an address for every place, the main one included; old addresses leading on; a rail in
-parts with a count; the chooser in the header; the bar on a phone. One limit was found: when Back crosses from one page to another, the page
+parts with a count; the chooser in the header; the folded rail on a phone. One limit was found: when Back crosses from one page to another, the page
 does not hear which share was open, though the address shows it. The app remembers the last view of each place, so Back opens it.
 
 **New to the record:** the day of the last check with the broker, for step 3. Everything else shown is there already.

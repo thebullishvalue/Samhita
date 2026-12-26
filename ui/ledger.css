@@ -45,17 +45,17 @@ html body [data-testid="stSidebar"] [data-testid^="stBaseButton"] {
 [data-testid="stSidebar"] .st-key-rail { gap: 2px !important; padding-top: 6px; }
 .st-key-rail [data-testid="stElementContainer"]:has(.rail-line) { height: 21px !important; }
 .rail-line { border-top: 1px solid var(--line); margin: 10px 4px; }
-:is(.st-key-rail, .st-key-foot, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"] {
+:is(.st-key-rail, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"] {
     display: flex !important; justify-content: flex-start !important; align-items: center; gap: 0 !important; column-gap: 10px !important; width: 100% !important; min-height: 38px; padding: 7px 10px !important;
     margin: 0 !important; border: 0 !important; border-radius: 6px; background: transparent !important; color: var(--ink-secondary) !important; text-decoration: none !important;
 }
-:is(.st-key-rail, .st-key-foot, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"] :is(div, span) { justify-content: flex-start; }
+:is(.st-key-rail, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"] :is(div, span) { justify-content: flex-start; }
 :is(.st-key-rail, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"]:hover { background: var(--surface-3, var(--surface-2)) !important; color: var(--ink) !important; }
-:is([class*="st-key-rail-"], [class*="st-key-more-"], [class*="st-key-whose-"])[class*="-on"] [data-testid^="stBaseButton-tertiary"] { background: var(--accent-fill) !important; color: var(--accent) !important; }
-:is([class*="st-key-rail-"], [class*="st-key-foot-"], [class*="st-key-more-"])[class*="-on"] [data-testid="stIconMaterial"] { color: var(--accent) !important; }
+:is([class*="st-key-rail-"], [class*="st-key-whose-"])[class*="-on"] [data-testid^="stBaseButton-tertiary"] { background: var(--accent-fill) !important; color: var(--accent) !important; }
+:is([class*="st-key-rail-"])[class*="-on"] [data-testid="stIconMaterial"] { color: var(--accent) !important; }
 .st-key-rail > *, .st-key-rail [data-testid="stElementContainer"] { width: 100% !important; margin: 0 !important; }
-:is(.st-key-rail, .st-key-foot, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"] > span { margin: 0 !important; }
-.st-key-foot [data-testid="stElementContainer"], [data-testid="stPopoverBody"] [data-testid="stElementContainer"] { margin: 0 !important; }
+:is(.st-key-rail, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"] > span { margin: 0 !important; }
+[data-testid="stPopoverBody"] [data-testid="stElementContainer"] { margin: 0 !important; }
 [data-testid="stSidebarUserContent"] [data-testid="stLayoutWrapper"]:has(> .st-key-rail-me) { margin-top: auto; }
 .st-key-rail-me { padding: 24px 0 12px; }
 .st-key-rail-me [data-testid="stPopoverButton"] { justify-content: flex-start; min-height: 40px; }
@@ -104,25 +104,20 @@ html body .stApp .st-key-ledger-back button { border: 0 !important; background: 
 [class*="st-key-tabs-"] [data-testid="stButtonGroup"] button[data-testid$="Active"] { border-bottom-color: var(--accent) !important; }
 [class*="st-key-tabs-"] [data-testid="stButtonGroup"] button[data-testid$="Active"] p { color: var(--ink) !important; }
 
-/* On a phone the places stand at the foot, under the thumb, and the rail is not needed. */
-.st-key-foot { display: none !important; }
+/* On a phone the rail is folded away. Its button stands alone at the top left, large enough for a thumb. */
+.stApp:has(.st-key-head) [data-testid="stExpandSidebarButton"] { width: 40px !important; height: 40px !important; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
+.stApp:has(.st-key-head) [data-testid="stExpandSidebarButton"] > * { display: none !important; }
+.stApp:has(.st-key-head) [data-testid="stExpandSidebarButton"]::before { content: ""; width: 18px; height: 12px; border-block: 2px solid var(--ink); background: linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat; }
 @media (max-width: 768px) {          /* where Streamlit folds the rail away */
-    .stApp:has(.st-key-head) :is([data-testid="stSidebar"], [data-testid="stExpandSidebarButton"]) { display: none !important; }
-    .stApp:has(.st-key-foot) [data-testid="stMain"] .block-container { padding-bottom: 96px !important; }
-    .st-key-foot { display: flex !important; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; width: 100% !important; flex-wrap: nowrap !important; background: var(--surface-1); border-top: 1px solid var(--line); padding: 4px 4px max(4px, env(safe-area-inset-bottom)); }
-    .st-key-foot > * { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
-    .st-key-foot :is([data-testid^="stBaseButton-tertiary"], [data-testid="stPopoverButton"]) { flex-direction: column; justify-content: center !important; gap: 1px !important; min-height: 50px; padding: 4px 0 !important; border: 0 !important; background: transparent !important; width: 100% !important; }
-    .st-key-foot :is([data-testid^="stBaseButton-tertiary"], [data-testid="stPopoverButton"]) > div { flex-direction: column; justify-content: center !important; gap: 1px !important; }
-    .st-key-foot [data-testid] p { font-size: 11px !important; line-height: 1.3 !important; text-align: center; letter-spacing: -.01em !important; color: var(--ink-secondary) !important; }
-    .st-key-foot [class*="-on"] p { color: var(--accent) !important; }
-    .st-key-foot-more [data-testid="stPopoverButton"] > div > svg, .st-key-foot-more [data-testid="stPopoverButton"] [data-testid="stIconMaterial"]:last-child:not(:first-child) { display: none; }
+    .stApp:has(.st-key-head) [data-testid="stMain"] .block-container { padding-top: 58px !important; }
     .st-key-head { flex-wrap: wrap !important; padding-right: 0; gap: 4px 8px !important; padding-bottom: 6px; }
     .st-key-head > [data-testid="stLayoutWrapper"]:has(> .st-key-head-day) { order: 3; flex: 1 0 100% !important; margin: 0; }
     .st-key-head-day { width: 100% !important; justify-content: space-between; }
     .st-key-head > [data-testid="stLayoutWrapper"]:has(> .st-key-head-add) { margin-left: auto; }
     .page-title h1 { font-size: 23px !important; }
+    [data-testid="stSidebar"] .st-key-rail [data-testid^="stBaseButton"] { min-height: 44px !important; }
 }
-@media print { .st-key-foot, .st-key-head-add, .st-key-refresh { display: none !important; } }
+@media print { .st-key-head-add, .st-key-refresh { display: none !important; } }
 
 /* Overview: what needs the reader, one line each with its cure. */
 .st-key-needs { border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: 6px; background: var(--surface-1); padding: 10px 14px !important; gap: 6px !important; }
@@ -132,7 +127,22 @@ html body .stApp .st-key-ledger-back button { border: 0 !important; background: 
 .need strong { color: var(--ink); font-weight: 600; }
 [class*="st-key-need-"] > [data-testid="stElementContainer"]:first-child { flex: 1 1 320px !important; min-width: 0; }
 /* Its four figures stand closer than elsewhere, so that the page is seen whole. */
-.st-key-kpi-overview .metric-card { min-height: 0 !important; padding: 10px 14px !important; gap: 4px !important; }
-.st-key-kpi-overview .metric-card h2 { padding: 2px 0 !important; }
-.st-key-kpi-overview .metric-card .label { margin: 0 !important; }
-.st-key-kpi-overview .metric-card .sub-metric { margin: 2px 0 0 !important; }
+:is(.st-key-kpi-overview, .st-key-kpi-holding) .metric-card { min-height: 0 !important; padding: 10px 14px !important; gap: 4px !important; }
+:is(.st-key-kpi-overview, .st-key-kpi-holding) .metric-card h2 { padding: 2px 0 !important; }
+:is(.st-key-kpi-overview, .st-key-kpi-holding) .metric-card .label { margin: 0 !important; }
+:is(.st-key-kpi-overview, .st-key-kpi-holding) .metric-card .sub-metric { margin: 2px 0 0 !important; }
+
+/* The app's own scripts stand in frames of no height: no stop for the keyboard. */
+iframe[srcdoc*="sidebar-popover-guard"] { visibility: hidden; }
+
+/* What the record knows of a share. */
+.facts { display: flex; flex-wrap: wrap; gap: 10px 40px; margin: 4px 0 8px; }
+.facts dt { font: 500 12.5px/1.4 Inter, system-ui, sans-serif; color: var(--ink-tertiary); margin: 0; }
+.facts dd { font: 500 14.5px/1.5 Inter, system-ui, sans-serif; color: var(--ink); margin: 0; }
+[class*="st-key-panel-share-"] { padding-bottom: 14px !important; gap: 10px !important; }
+[class*="st-key-panel-share-"] > :not(:first-child) { width: calc(100% - 28px) !important; min-width: 0 !important; margin: 0 14px !important; flex: 0 0 auto !important; }
+.st-key-share-wait { min-height: 120px; }
+/* While a share's prices are awaited, the page it was opened from does not linger beneath it. */
+.stApp:has(.st-key-share-wait) [class*="st-key-page-"] :is([data-testid="stElementContainer"][data-stale="true"], [class*="st-key-panel-"]:not(:has([data-stale="false"]))) { display: none !important; }
+[class*="st-key-panel-share-"] [data-testid="stCaptionContainer"] { margin: 0 !important; }
+[class*="st-key-panel-share-"] > :nth-child(2) { margin-top: 8px !important; }

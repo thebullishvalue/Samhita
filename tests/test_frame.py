@@ -57,7 +57,7 @@ def test_an_address_of_before_leads_to_what_it_showed(browser, path, place, tab)
 
 def test_a_position_kept_somewhere_opens_that_share(browser):
     assert visit(browser, "position", symbol="alpha") == "holdings"
-    assert browser.session_state["holding"] == 7 and common.tab_now("share") == "Price"
+    assert browser.session_state["holding"] == 7 and common.tab_now("share") == "Overview"
 
 
 def test_a_position_of_a_share_not_known_opens_the_list(browser):
@@ -66,14 +66,14 @@ def test_a_position_of_a_share_not_known_opens_the_list(browser):
 
 
 def test_an_address_opens_a_share_at_its_tab(browser):
-    visit(browser, "holdings", share="7", tab="price")
-    assert browser.session_state["holding"] == 7 and common.tab_now("share") == "Price"
+    visit(browser, "holdings", share="7", tab="transactions")
+    assert browser.session_state["holding"] == 7 and common.tab_now("share") == "Transactions"
 
 
 @pytest.mark.parametrize("asked", [{"at": "family-x"}, {"at": "nobody-1"}, {"share": "7; drop"}, {"tab": "<script>"}, {"at": "-"}])
 def test_an_address_that_means_nothing_does_no_harm(browser, asked):
     visit(browser, "holdings", **asked)
-    assert "scope" not in browser.session_state and browser.session_state["holding"] is None and common.tab_now("share") == "Transactions"
+    assert "scope" not in browser.session_state and browser.session_state["holding"] is None and common.tab_now("share") == "Overview"
 
 
 def test_a_link_opens_the_list_and_back_opens_the_share(browser):

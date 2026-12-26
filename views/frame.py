@@ -1,4 +1,4 @@
-"""The frame round every page of the ledger: the seven places, the header, the bar on a phone, and the address of what is open.
+"""The frame round every page of the ledger: the seven places, the header, and the address of what is open.
 
 An address names the place and what is open in it: ``/holdings?at=portfolio-2&share=14&tab=price``. The reader's own steps within a place are
 added to the browser's history, so Back closes a share; everything else rewrites the present entry, so Back never returns to the page just left.
@@ -24,9 +24,10 @@ from views.common import TABS, money, scope_name, tab_now, writable
 PLACES = {"overview": ("Overview", "home"), "holdings": ("Holdings", "account_balance_wallet"), "performance": ("Performance", "trending_up"),
           "transactions": ("Transactions", "receipt_long"), "reports": ("Reports", "description"), "update": ("Update", "sync"), "settings": ("Settings", "settings")}
 #: The addresses of 3.3 and before, so that a link kept somewhere still leads to what it showed: the place, and the tab in it.
-OLD = {"": ("overview", ""), "portfolio": ("overview", ""), "dashboard": ("overview", ""), "analytics": ("performance", "Risk"), "position": ("share", "Price"),
+OLD = {"": ("overview", ""), "portfolio": ("overview", ""), "dashboard": ("overview", ""), "analytics": ("performance", "Risk"), "position": ("share", "Overview"),
        "import": ("update", "Trades"), "actions": ("update", "Corporate actions"), "tools": ("settings", "")}
-_ON_PHONE = ("overview", "holdings", "performance", "update")
+#: The width up to which Streamlit lays the rail over the page.
+_FOLDS = 768
 _KINDS = ("family", "group", "entity", "strategy", "portfolio")
 
 
@@ -106,10 +107,10 @@ def leave(place: str, cookie: str) -> None:
         now["share"] = str(s["holding"])
     if (views := _views(place)) in TABS and (tab := tab_now(views)) != TABS[views][0]:
         now["tab"] = _slug(tab)
-    if now.get("tab") in ("price", "risk"):
+    if now.get("tab") == "risk" or views == "share" and "tab" not in now:       # where a chart has a window of its own
         if s.get("tf_selected", "1Y") != "1Y":
             now["window"] = s["tf_selected"]
-        if now["tab"] == "risk" and s.get("anchor_date"):
+        if now.get("tab") == "risk" and s.get("anchor_date"):
             now["from"] = s["anchor_date"].isoformat()
     was, arrived = s.get("_address") or {}, s.pop("_arrived", False)
     if not arrived and any(was.get(k) != now.get(k) for k in ("share", "tab")):
@@ -129,7 +130,7 @@ def leave(place: str, cookie: str) -> None:
     }}catch(e){{}}}})();</script>""", height=0)
 
 
-# ── the rail and the bar ─────────────────────────────────────────────────────────────────────────────────────────────
+# ── the rail ─────────────────────────────────────────────────────────────────────────────────────────────
 def _shut() -> None:
     """Close the open menu. Streamlit leaves one open after a choice; it is a new menu, and closed, only when it stands elsewhere in the page."""
     st.session_state["_menu"] = st.session_state.get("_menu", 0) + 1
@@ -147,58 +148,45 @@ def _open(place: str, here: bool) -> None:
     _shut()
 
 
-def _link(place: str, now: str, where: str) -> None:
-    title, icon = PLACES[place]
-    with st.container(key=f"{where}-{place}{'-on' if place == now else ''}"):
-        # A button, not Streamlit's own link: that says nothing of itself, and could not be told from Back.
-        st.button(title, key=f"{where}_{place}", icon=f":material/{icon}:", type="tertiary", width="stretch", on_click=_open, args=(place, place == now))
-
-
-def _mine(desk: Desk, where: str) -> None:
+def _mine(desk: Desk) -> None:
     """One's own account: how it looks, the password, the way out."""
     s = st.session_state
     other = "Paper" if s.get("samhita_appearance") == "Slate" else "Slate"
-    if st.button(f"Switch to {other}", key=f"{where}_look", type="tertiary", width="stretch"):
+    if st.button(f"Switch to {other}", key="my_look", type="tertiary", width="stretch"):
         s["samhita_appearance"] = other
         _shut()
         st.rerun()
-    if st.button("Change password", key=f"{where}_password", type="tertiary", width="stretch"):
+    if st.button("Change password", key="my_password", type="tertiary", width="stretch"):
         s["_dialog"] = {"kind": "password"}
         _shut()
         st.rerun()
-    if st.button("Sign out", key=f"{where}_out", type="tertiary", width="stretch"):
+    if st.button("Sign out", key="my_out", type="tertiary", width="stretch"):
         gate.sign_out()
-    if st.button("Sign out on every device", key=f"{where}_out_all", type="tertiary", width="stretch"):
+    if st.button("Sign out on every device", key="my_out_all", type="tertiary", width="stretch"):
         tools.sign_out_everywhere(desk)
 
 
 def rail(desk: Desk, now: str) -> None:
+    """The seven places. On a phone the rail is folded away behind the menu button, and folds again once a place is chosen."""
     update = may_update(desk)
     with st.sidebar:
         with st.container(key="rail"):
-            for place in PLACES:
+            for place, (name, icon) in PLACES.items():
                 if place == "update" and not update:
                     continue
                 if place == ("update" if update else "settings"):
                     st.markdown('<div class="rail-line"></div>', unsafe_allow_html=True)
-                _link(place, now, "rail")
+                with st.container(key=f"rail-{place}{'-on' if place == now else ''}"):
+                    # A button, not Streamlit's own link: that says nothing of itself, and could not be told from Back.
+                    st.button(name, key=f"rail_{place}", icon=f":material/{icon}:", type="tertiary", width="stretch", on_click=_open, args=(place, place == now))
         with st.container(key="rail-me"):
             with _slot(), st.popover(desk.email.partition("@")[0], icon=":material/person:", width="stretch"):
-                _mine(desk, "rail")
-
-
-def foot(desk: Desk, now: str) -> None:
-    """The same places on a phone, under the thumb. The rail is not shown there."""
-    first = [p for p in _ON_PHONE if p != "update" or may_update(desk)]
-    rest = [p for p in PLACES if p not in _ON_PHONE]
-    with st.container(key="foot", horizontal=True, gap=None):
-        for place in first:
-            _link(place, now, "foot")
-        with st.container(key=f"foot-more{'-on' if now in rest else ''}"), _slot(), \
-                st.popover("More", icon=":material/more_horiz:", width="stretch"):
-            for place in rest:
-                _link(place, now, "more")
-            _mine(desk, "foot")
+                _mine(desk)
+    components_html(f"""<script>/* sidebar-popover-guard {st.session_state.get("_menu", 0)} */(function(){{try{{
+        var d = window.parent.document, bar = d.querySelector('[data-testid="stSidebar"]');
+        if (window.parent.innerWidth <= {_FOLDS} && bar && bar.getAttribute('aria-expanded') === 'true')
+            bar.querySelector('[data-testid="stSidebarCollapseButton"] button').click();
+    }}catch(e){{}}}})();</script>""", height=0)
 
 
 # ── the header ───────────────────────────────────────────────────────────────────────────────────────────────────────
