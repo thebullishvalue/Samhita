@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from typing import Any
 
 from core import access, corporate, engine, tax
@@ -94,6 +95,7 @@ class Row:
     trade: str = ""                     # a fill from a broker's file: what tells it from every other
     marks: list[str] = field(default_factory=list)                  # the fills joined in this line
     called: str = ""                    # what the file says, when the share has since been renamed here
+    ratio: Decimal | None = None        # a split's: worked out from what was held before it
 
 
 @dataclass
@@ -114,6 +116,7 @@ class Plan:
     odd: list[Row] = field(default_factory=list)
     new_assets: list[str] = field(default_factory=list)
     shorts: list[tuple[date, str, Decimal, Decimal]] = field(default_factory=list)
+    aside: list[Aside] = field(default_factory=list)                # what cannot be made out against what is held here
 
 
 @dataclass
@@ -959,7 +962,7 @@ class Desk(Marks):
         other = [r for r in other if r["fp"] not in mine]
         typed = Counter((r["date"], r["kind"], r["name"].casefold(), Decimal(r["qty"])) for r in other)
         for r, fp in zip(rows, prints):
-            key = (r.date.isoformat(), r.kind, r.asset.casefold(), r.qty)
+            key = (r.date.isoformat(), r.kind, r.asset.casefold(), ZERO if r.kind == "SPLIT" else r.qty)
             if fp and fp in have:
                 plan.already += 1
             elif typed[key] > 0:
@@ -978,8 +981,30 @@ class Desk(Marks):
         start = [_txn(r) for r in self._rows(con, pid)] if pid else []
         extra = [Txn(10 ** 9 + i, r.date, r.kind, ids[r.asset.casefold()], r.qty, r.price, r.amount, r.acquired,
                      ids.get(r.link.casefold())) for i, (r, _) in enumerate(plan.fresh)]
+        extra = self._splits(plan, start, extra)
         plan.shorts = [(s.sold, names[s.asset], s.qty, s.proceeds) for s in engine.run(start + extra).shorts if s.asset in names]
         return plan
+
+    @staticmethod
+    def _splits(plan: Plan, start: list[Txn], extra: list[Txn]) -> list[Txn]:
+        """MProfit's export gives a split as all that is held after it, and what that cost. Its ratio is told by what was held the day before;
+        where quantity or cost does not agree with that, something is missing, and nothing is guessed."""
+        rows = [r for r, _ in plan.fresh]
+        for i in sorted((i for i, r in enumerate(rows) if r.kind == "SPLIT"), key=lambda i: rows[i].date):
+            r, t = rows[i], extra[i]
+            r.ratio = None
+            near = next((x for x in start if x.kind == "SPLIT" and x.asset == t.asset and abs((x.date - t.date).days) <= 15), None)
+            had, cost = engine.run(x for x in [*start, *extra] if x.asset == t.asset and x.date < t.date and (x.kind != "SPLIT" or x.ratio)).held(t.asset)
+            if near is None and had > 0 and abs(cost - r.amount) <= max(Decimal(1), cost / 100):
+                part = Fraction(r.qty / had).limit_denominator(10)
+                if part > 0 and part != 1 and abs(had * part.numerator / part.denominator - r.qty) < 1:
+                    r.ratio = Decimal(part.numerator) / part.denominator
+            extra[i] = replace(t, qty=ZERO, amount=ZERO, price=ZERO, ratio=r.ratio)
+            if r.ratio is None:
+                plan.aside.append(Aside(r.line, f"{r.date:%d/%m/%Y} · Split · {r.asset}", f"A split of {near.date:%d %b %Y} is here already" if near else f"It leaves {text(r.qty)}, which does not agree with the "
+                                        f"{text(had)} held before it. Enter it by hand" if had > 0 else "None were held before it. Enter it by hand"))
+        plan.fresh = [x for x in plan.fresh if x[0].kind != "SPLIT" or x[0].ratio]
+        return [t for t in extra if t.kind != "SPLIT" or t.ratio]
 
     @staticmethod
     def _weigh(plan: Plan, typed: Counter) -> None:
@@ -1096,18 +1121,19 @@ class Desk(Marks):
             self._need(con, pid, "import")
             rows = self._renamed(con, given)
             plan = self._plan(con, pid, rows)
-            todo = plan.fresh + (plan.alike if also_alike else []) + ([(r, fp) for r, fp, _ in plan.differs] if also_differs else [])
+            todo = plan.fresh + ([x for x in plan.alike if x[0].kind != "SPLIT"] if also_alike else []) + ([(r, fp) for r, fp, _ in plan.differs] if also_differs else [])
             if not todo:
                 raise NothingNew("Everything in this file is already here.")
             iid = con.execute("INSERT INTO import (portfolio_id,file,kind,rows,added,aside,at,user_id) VALUES (?,?,?,?,?,?,?,?)",
-                              (pid, file[:200], kind, len(rows), len(todo), aside, _stamp(), self.user_id)).lastrowid
+                              (pid, file[:200], kind, len(rows), len(todo), aside + len(plan.aside), _stamp(), self.user_id)).lastrowid
             order = {id(r): i for i, r in enumerate(rows)}
             bid = self._named(con, "broker", broker)
             firsts: dict[tuple, int] = {}
             for r, fp in sorted(todo, key=lambda x: (x[0].date, order.get(id(x[0]), x[0].line))):
                 aid = self._asset(con, r.asset, r.symbol, r.isin, iid)
                 link = self._asset(con, r.link, import_id=iid) if r.link else None
-                tid = self._insert(con, pid, aid, r.date, r.kind, qty=r.qty, price=r.price, amount=r.amount, acquired=r.acquired,
+                qty, price, amount = (ZERO, ZERO, ZERO) if r.kind == "SPLIT" else (r.qty, r.price, r.amount)
+                tid = self._insert(con, pid, aid, r.date, r.kind, qty=qty, price=price, amount=amount, ratio=r.ratio, acquired=r.acquired,
                                    link=link, note=r.note, fp=fp, import_id=iid, brokerage=r.brokerage, exchange=r.exchange, broker=bid)
                 con.executemany("INSERT INTO trade VALUES (?,?,?)", [(pid, m, tid) for m in r.marks])
                 if link is not None:

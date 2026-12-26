@@ -180,7 +180,31 @@ def test_the_preview_shows_sales_with_no_purchase_and_odd_amounts(owner, two):
     text = HEAD + "01/10/2025,Sell,Stocks & ETFs,Beta,8,200.00,8.00,,,\r\n01/10/2025,Split,Stocks & ETFs,Beta,8,0,0,,,\r\n"
     _, rows, aside = importers.read("x.csv", text.encode())
     plan = owner.plan(two[1], rows)
-    assert plan.shorts == [(date(2025, 10, 1), "Beta", 8, 8)] and len(plan.odd) == 1 and len(aside) == 1
+    assert plan.shorts == [(date(2025, 10, 1), "Beta", 8, 8)] and len(plan.odd) == 1 and not aside and len(plan.aside) == 1
+
+
+def test_a_split_in_mprofits_export(owner, two):
+    """It is written as all that is held after it, and what that cost."""
+    was = "02/01/2025,Buy,Stocks & ETFs,Beta,6,500.00,3010.50,,,\r\n01/01/2025,Buy,Stocks & ETFs,Beta,4,400.00,1605.25,,,\r\n"
+    split = "01/06/2025,Split,Stocks & ETFs,Beta,100,46.16,4615.75,,,\r\n"
+
+    def give(text, pid):
+        return owner.plan(pid, importers.read("x.csv", (HEAD + text).encode())[1])
+    p, q = two[1], owner.save_portfolio(two[0], "Second")
+    for plan in (give("01/07/2025,Sell,Stocks & ETFs,Beta,100,70,7000,,,\r\n" + split + was, p),):
+        assert [r.ratio for r, _ in plan.fresh if r.kind == "SPLIT"] == [10] and not plan.shorts and not plan.aside
+    rows = importers.read("x.csv", (HEAD + was).encode())[1]
+    owner.import_rows(p, rows, "a.csv", "MProfit")
+    late = importers.read("x.csv", (HEAD + split).encode())[1]          # a later file, with the split alone
+    owner.import_rows(p, late, "b.csv", "MProfit")
+    assert [(h.qty, h.cost) for h in owner.holdings(("portfolio", p), {})] == [(100, D("4615.75"))]
+    assert owner.plan(p, late).already == 1
+    for wrong in (was.splitlines(True)[0], ""):         # a purchase is missing: nothing is guessed
+        plan = give(split + wrong, q)
+        assert not [r for r, _ in plan.fresh if r.kind == "SPLIT"] and len(plan.aside) == 1
+    owner.import_rows(q, rows, "a.csv", "MProfit")
+    owner.add(q, "SPLIT", "Beta", date(2025, 5, 30), ratio=10)          # typed already, by its record date
+    assert not give(split, q).fresh and "already" in give(split, q).aside[0].why
 
 
 def test_two_demergers_on_a_day_are_asked_about():

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v3.3.2] - 2026-12-26
+What came of entering a whole family's four accounts from MProfit's exports.
+### Changed
+- The import says which shares were sold with no purchase, and which amounts do not fit quantity × price.
+- A portfolio's suggested name leaves out the family's, which MProfit puts before it in the file's name.
+### Fixed
+- **Splits in MProfit's export** are read. It writes one as all that is held after it; the ratio is worked out from what was held before, and only
+  where quantity and cost both agree. Until now the line was left aside, so holdings after a split were too small and later sales had no purchase.
+- Lines that have to be entered by hand are said on the page, not only under *See the lines*.
+
 ## [v3.3.1] - 2026-12-26
 A second reading of 3.3, against returns worked out a second time by separate code.
 ### Changed

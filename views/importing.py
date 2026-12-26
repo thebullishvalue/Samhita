@@ -333,15 +333,19 @@ def _one_file(desk: Desk, places: list[dict], fid: int | None, f, n: int) -> dic
                     return None
                 kind, rows, aside, more, said = got
                 mine = [p["name"] for p in places if p["family_id"] == fid]
-                guess = mprofit.portfolio_name(f.name)
+                full = guess = mprofit.portfolio_name(f.name)
+                family = str(st.session_state.get("imp_family") or "").strip()
+                if family and full.casefold().startswith(family.casefold() + " "):      # MProfit puts the family's name before the portfolio's
+                    guess = full[len(family):].strip()
                 before = desk.account(kind, more["account"]) if more.get("account") else None
                 same = next((p["name"] for p in places if p["id"] == before and p["family_id"] == fid), None) or next(
-                    (m for m in mine if m.casefold() == guess.casefold()), None)
+                    (m for m in mine if m.casefold() in (full.casefold(), guess.casefold())), None)
                 options = mine + ([guess] if guess and not same else [])
                 start = same or guess or (mine[0] if len(mine) == 1 and not more.get("account") else None)
                 name = st.selectbox("Portfolio", options, index=options.index(start) if start else None, accept_new_options=True,
                                     placeholder="Choose, or type a new name", key=f"imp_pid_{n}_{fid}",
-                                    help="One for each demat account: tax law matches sales to purchases account by account.")
+                                    help="One for each demat account: tax law matches sales to purchases account by account. For a name of your own, "
+                                         "type it and choose “Add”; Enter alone may take the one suggested.")
                 pid = next((p["id"] for p in places if p["family_id"] == fid and name and p["name"].casefold() == name.strip().casefold()), None)
                 plan = desk.plan(pid, rows)
             except REFUSALS as e:
@@ -351,12 +355,18 @@ def _one_file(desk: Desk, places: list[dict], fid: int | None, f, n: int) -> dic
                 st.caption(f"Client {more['account']} in this file." + (" Remembered for the next one." if before and before == pid else ""))
                 if before and pid != before:
                     st.warning("This client's trades went to another portfolio before. Importing them here too would count them twice.")
+            aside = sorted([*aside, *plan.aside], key=lambda a: a.line)
             alike, differs = _preview(kind, rows, aside, plan, n, said)
             if not name:
                 return None
             new = len(plan.fresh) + (len(plan.alike) if alike else 0) + (len(plan.differs) if differs else 0)
-            return {"portfolio": name.strip(), "rows": rows, "file": f.name, "kind": kind, "aside": len(aside), "alike": alike, "differs": differs,
+            return {"portfolio": name.strip(), "rows": rows, "file": f.name, "kind": kind, "aside": len(aside) - len(plan.aside), "alike": alike, "differs": differs,
                     "new": new, **more} if new else {}
+
+
+def _some(names: list[str], most: int = 6) -> str:
+    names = list(dict.fromkeys(names))
+    return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "")
 
 
 def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int, said: dict) -> tuple[bool, bool]:
@@ -379,17 +389,21 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
         notes.append({"kind": "warning", "title": "Not matching", "body": f"{len(plan.differs)} where that share and day is already here from another file, "
                       "in another quantity. They are left out unless you tick them below."})
     if plan.shorts:
-        notes.append({"kind": "warning", "title": "Sales with no purchase", "body": f"{len(plan.shorts)} in this record: "
+        notes.append({"kind": "warning", "title": "Sales with no purchase", "body": f"{len(plan.shorts)} in this record ({_some([a for _, a, *_ in plan.shorts])}): "
                       + ("shares bought before this file begins, or allotted in an IPO. Import the earlier years too, or enter the purchases; until then "
                          "they are listed on the Portfolio page." if fills or "mended" in said else "most often shares allotted in an IPO. They come in, and are listed "
                          "on the Portfolio page until the purchase is entered.")})
     if plan.odd:
-        notes.append({"kind": "warning", "title": "Amounts to check", "body": f"{len(plan.odd)} where the amount is more than 5% away from "
-                      "quantity × price. They come in as they are; edit them afterwards."})
+        notes.append({"kind": "warning", "title": "Amounts to check", "body": f"{len(plan.odd)} where the amount is more than 5% away from quantity × price: "
+                      + "; ".join(f"{r.asset}, {r.date:%d %b %Y}, {count(r.qty)} at ₹{money(r.price)} would be ₹{money(r.qty * r.price)}, and the file has ₹{money(r.amount)}" for r in plan.odd[:4])
+                      + ("; and more, under See the lines" if len(plan.odd) > 4 else "") + ". They come in as they are; edit them afterwards."})
     others = [a for a in aside if "not held in Samhita yet" in a.why]
     if unknown := [a for a in aside if a.why == _UNKNOWN]:
         notes.append({"kind": "warning", "title": "Shares not known", "body": f"{len(unknown)} trades wait until their share is chosen above. Those "
                       "left will come in when the file is read again."})
+    if rest := [a for a in aside if a not in others and a not in unknown]:
+        notes.append({"kind": "warning", "title": "To be entered by hand", "body": f"{len(rest)} line{'' if len(rest) == 1 else 's'} of this file could not be read: "
+                      + "; ".join(f"{a.what}. {a.why}" for a in rest[:4]) + (f"; and {len(rest) - 4} more, under See the lines." if len(rest) > 4 else ".")})
     if others:
         notes.append({"kind": "info", "title": "Left aside for now", "body": f"{len(others)} NCD, deposit or other lines. Samhita holds shares and "
                       "ETFs at present. The same file can be read again later."})
@@ -406,7 +420,7 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
         view = st.segmented_control("Show", [k for k, v in tabs.items() if v] or ["New"], key=f"imp_view_{n}", label_visibility="collapsed")
         chosen = tabs.get(view or next((k for k, v in tabs.items() if v), "New"), [])
         if chosen and isinstance(chosen[0], Row):
-            df = pd.DataFrame([{"Asset": r.asset, "Kind": KINDS[r.kind], "Date": f"{r.date:%d %b %Y}", "Quantity": count(r.qty), "Price": money(r.price),
+            df = pd.DataFrame([{"Asset": r.asset, "Kind": KINDS[r.kind], "Date": f"{r.date:%d %b %Y}", "Quantity": f"{count(r.qty)} after it" if r.kind == "SPLIT" else count(r.qty), "Price": money(r.price),
                                 "Amount": money(r.amount)} for r in chosen[:300]])
         elif chosen and view == "Not matching" or chosen and chosen is plan.differs:
             df = pd.DataFrame([{"Asset": r.asset, "Kind": KINDS[r.kind], "Date": f"{r.date:%d %b %Y}", "In the file": count(r.qty), "Here": count(q)}

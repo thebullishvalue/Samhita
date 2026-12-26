@@ -19,7 +19,7 @@ _HEAD = ["date", "trans. type", "asset type", "asset", "qty", "price", "amount"]
 _KINDS = {
     "buy": "BUY", "sell": "SELL", "dividend payout": "DIVIDEND", "bonus": "BONUS", "demerger": "DEMERGER",
     "demerger (new)": "DEMERGER_IN", "opening balance": "OPENING", "ipo": "IPO", "rights": "RIGHTS", "buy back": "BUYBACK",
-    "buyback": "BUYBACK",
+    "buyback": "BUYBACK", "split": "SPLIT",      # its quantity is all that is held after it, its amount what they cost
 }
 
 
