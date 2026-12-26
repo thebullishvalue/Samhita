@@ -10,13 +10,12 @@ import streamlit as st
 from core import importers, listing
 from core.importers import broker, mprofit
 from core.ledger import KINDS, Aside, Desk, NothingNew, Plan, Row
-from ui.components import panel, render_data_table, render_empty_state, render_notice_rail, render_table_panel, render_top_bar
+from ui.components import panel, render_data_table, render_empty_state, render_notice_rail, render_table_panel
 from views.common import REFUSALS, apart, attempt, count, go, money, scope, scope_family, today, when, writable
 from views.portfolio import JOIN_NOTE, _md, isin_of, join, listed, symbol_box
 
 
 def render(desk: Desk) -> None:
-    render_top_bar(eyebrow="Page", target="IMPORT", status_label="SHARES AND ETFS", status_tone="neutral")
     places = writable(desk, "import")
     if not places and not desk.is_admin:
         render_empty_state("Importing is not open to you", "Whoever manages Samhita can allow it, for each family.", eyebrow="Import")
@@ -109,13 +108,13 @@ def _after(desk: Desk) -> None:
     with st.container(key="import-after", horizontal=True, gap="small"):
         if st.button("View what came in", type="primary"):
             st.session_state.pop("_after")
-            go("portfolio", scope=("family", fid), holding=None)
+            go("holdings", scope=("family", fid), holding=None)
         if any(p["family_id"] == fid for p in writable(desk)) and st.button("Find corporate actions"):
             st.session_state.pop("_after")
-            go("actions", scope=("family", fid), _ca_asset=None, ca_view="From the exchange")
+            go("update", "Corporate actions", scope=("family", fid), _ca_asset=None, ca_view="From the exchange")
         if st.button("Reconcile with the broker"):
             st.session_state.pop("_after")
-            go("tools", tool="Reconcile")
+            go("update", "Check with broker")
 
 
 def _record_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
@@ -219,7 +218,7 @@ def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]],
     elif "side" not in chosen and not st.checkbox("There is no such column: every line in files like this is a purchase", key=f"col_buys_{n}"):
         lacks.append("which column says buy or sell")
     st.caption("A list of holdings, not of trades? It needs the columns NAME or SYMBOL, QUANTITY and AVERAGE PRICE. A statement to check against goes "
-               "to Tools → Reconcile.")
+               "to Update, Check with broker.")
     if lacks:
         st.markdown(f"Still to choose: {', '.join(lacks)}.")
     if st.button("Save and read the file", type="primary", key=f"col_save_{n}", disabled=bool(lacks)):
@@ -380,7 +379,7 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
                       "as in MProfit. Every trade's number is kept, so a file that repeats some of them adds only the rest."})
     if unsure := said.get("unsure"):
         notes.append({"kind": "info", "title": "Names to look at", "body": f"{len(unsure)} mean{'s' if len(unsure) == 1 else ''} no listed share for certain: {', '.join(unsure[:12])}"
-                      + ("…" if len(unsure) > 12 else "") + ". If one is here already under another name, open it on the Portfolio page after importing, "
+                      + ("…" if len(unsure) > 12 else "") + ". If one is here already under another name, open it from Holdings after importing, "
                       "and join the two under Name and symbol."})
     if said.get("mended"):
         notes.append({"kind": "warning", "title": "Lines mended", "body": f"{said['mended']} whose cells had moved in the broker's file. Quantity, amount and side "
@@ -391,8 +390,8 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
     if plan.shorts:
         notes.append({"kind": "warning", "title": "Sales with no purchase", "body": f"{len(plan.shorts)} in this record ({_some([a for _, a, *_ in plan.shorts])}): "
                       + ("shares bought before this file begins, or allotted in an IPO. Import the earlier years too, or enter the purchases; until then "
-                         "they are listed on the Portfolio page." if fills or "mended" in said else "most often shares allotted in an IPO. They come in, and are listed "
-                         "on the Portfolio page until the purchase is entered.")})
+                         "they are listed on Holdings." if fills or "mended" in said else "most often shares allotted in an IPO. They come in, and are listed "
+                         "on Holdings until the purchase is entered.")})
     if plan.odd:
         notes.append({"kind": "warning", "title": "Amounts to check", "body": f"{len(plan.odd)} where the amount is more than 5% away from quantity × price: "
                       + "; ".join(f"{r.asset}, {r.date:%d %b %Y}, {count(r.qty)} at ₹{money(r.price)} would be ₹{money(r.qty * r.price)}, and the file has ₹{money(r.amount)}" for r in plan.odd[:4])

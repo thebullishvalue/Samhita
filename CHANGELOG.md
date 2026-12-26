@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.0.0] - 2026-12-26
+A new frame: where everything stands, and how one thing leads to the next. The first of five stages set out in [EXPERIENCE.md](docs/EXPERIENCE.md).
+No calculation, record or right is changed.
+### Changed
+- **Seven places in place of ten pages**: Overview, Holdings, Performance, Transactions, Reports, Update and Settings. Dashboard is Overview.
+  Analytics is *Risk*, under Performance. Position is *Price*, on the share itself. Import, Corporate actions and Reconcile are the three tabs of Update.
+- **Whose holdings are shown** is chosen at the top of every page, with what each portfolio is worth, in place of the list at the left.
+- **One Add button**, on every page, for anything new. On a share's page that share is already filled in.
+- **Each page opens with its answer** in one sentence.
+- **On a phone** the places stand at the foot of the screen.
+- Password, appearance and sign out are under your own name. Refresh stands beside the date of the prices.
+- Buttons are written as sentences, and tabs look like tabs. The moving ticker is gone.
+- Someone who may only read is no longer shown Update.
+### Added
+- **What is open stands in the address**: the share, the tab and the portfolio. Back closes a share, and from another page opens it again.
+  Addresses kept from earlier versions still lead to the same thing.
+### Fixed
+- The address of the main page opened with *Page not found*.
+- The sign-in form stayed in sight while the first page loaded.
+
 ## [v3.3.3] - 2026-12-26
 Another pass on all four phases, with a whole family's record and MProfit's own detailed XIRR report beside it.
 ### Fixed

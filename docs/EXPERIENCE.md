@@ -1,7 +1,7 @@
 # Samhita · Experience
 
 Where everything stands, how one thing leads to the next, and the rules that keep it so. [PRODUCT.md](PRODUCT.md) says what Samhita does;
-this says how a person moves through it. Where the two differ on layout, this one holds. Status: **design, not yet built.**
+this says how a person moves through it. Where the two differ on layout, this one holds. Status: **stage 1 of 5, the frame, is built (4.0).** The rest is design.
 
 ---
 
@@ -297,7 +297,7 @@ Nothing beneath changes: no calculation, record or right. Each stage can be rele
 
 | Stage | Builds | Proven when |
 |---|---|---|
-| **1. The frame** | Rail in three parts, header with chooser and Add, addresses, old links, phone bar | Every present page works inside it; every old address lands; Back returns to what was open |
+| **1. The frame** (done, 4.0) | Rail in three parts, header with chooser and Add, addresses, old links, phone bar | Every present page works inside it; every old address lands; Back returns to what was open |
 | **2. Overview, Holdings, the share** | The two read most, and the share's page | Portfolio, Dashboard and Position can be removed, and every figure on them is found |
 | **3. Update** | Four steps and *To settle* | A month of trades goes from file to *up to date* without leaving it |
 | **4. Performance and Reports** | Three tabs; the library | Analytics can be removed; every report is two clicks away |
@@ -305,14 +305,16 @@ Nothing beneath changes: no calculation, record or right. Each stage can be rele
 
 **Checked on the Streamlit version in use** (1.51), with a small trial: an address for every place, the main one included; old addresses leading on; a rail in
 parts with a count; the chooser in the header; the bar on a phone. One limit was found: when Back crosses from one page to another, the page
-does not hear which share was open, though the address shows it. The app must remember the last view of each place; that is part of stage 1.
+does not hear which share was open, though the address shows it. The app remembers the last view of each place, so Back opens it.
 
 **New to the record:** the day of the last check with the broker, for step 3. Everything else shown is there already.
 
 **Measured at the end of each stage:** the flows in section 6, walked in a browser at desktop and phone width by an owner and by someone who may only read,
 counting clicks; and each figure compared with the page it came from.
 
-## 9. For the owner to decide
+## 9. Decided by the owner
+
+All three as proposed, on 26 December 2026.
 
 1. **The list of portfolios moves from the rail to the header.** MProfit keeps it at the left. This costs one click more on a computer, and saves one on a phone.
 2. **The moving ticker goes.** It is a mark of the sister apps.

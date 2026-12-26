@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
 from typing import Any, NamedTuple
-from urllib.parse import parse_qsl, quote, unquote, urlencode
+from urllib.parse import parse_qsl, unquote, urlencode
 
 import numpy as np
 import pandas as pd
@@ -31,7 +31,7 @@ from plotly.subplots import make_subplots
 from streamlit.components.v1 import html as components_html
 
 from views import common as ledger
-from views import actions, gate, importing, performance, portfolio, rail, reports, tools
+from views import actions, frame, gate, importing, performance, portfolio, reconcile, reports, tools
 from ui.theme import (
     _zero_unsigned,
     COMPANY,
@@ -846,8 +846,9 @@ def clean_holdings(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
 def calculate_metrics(
     df: pd.DataFrame,
     progress: Any = None,
+    got: tuple[dict[str, Quote], datetime] | None = None,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """Calculate portfolio performance metrics.
+    """Calculate portfolio performance metrics. ``got``: quotes already in hand, and when they were fetched.
 
     ``progress`` is an optional callable ``(pct, label, sub="")`` used to drive
     the themed UI progress card; it is a no-op when None.
@@ -863,7 +864,8 @@ def calculate_metrics(
 
     # One cached walk of the source hierarchy yields both the current price and
     # the previous close, so the two can never come from disagreeing sources.
-    quotes, fetched_at = resolve_quotes(tuple(symbols))
+    quotes, fetched_at = got or resolve_quotes(tuple(symbols))
+    quotes = {s: q for s, q in quotes.items() if s in set(symbols)}
     price_map = {s: (quotes[s].last if s in quotes else np.nan) for s in symbols}
     prev_close_map = {s: (quotes[s].prev_close if s in quotes else np.nan)
                       for s in symbols}
@@ -1203,13 +1205,13 @@ def _view_state(page: str) -> tuple[dict[str, str], dict[str, str]]:
         every["symbol"] = symbol
     if at := st.session_state.get("scope"):
         every["at"] = f"{at[0]}-{at[1]}"
-    shown = {"position": {"theme", "at", "window", "symbol"},
-             "analytics": {"theme", "at", "from" if "from" in every else "window"}}.get(page, {"theme", "at"})
+    shown = {"position": {"theme", "window", "symbol"},
+             "analytics": {"theme", "from" if "from" in every else "window"}}.get(page, {"theme"})
     return {k: v for k, v in every.items() if k in shown}, every
 
 
-def _save_view(page: str, home: str = "dashboard") -> None:
-    """Write the choices to the address and to a cookie, last thing on the page.
+def _save_view(page: str) -> None:
+    """The portfolio file's pages: write the choices to the address and to a cookie, last thing on the page.
 
     By script, not st.query_params: that adds a step to the browser's history at each write, so
     Back returned to the page just left, for ever. Replacing the entry leaves Back as it was. The
@@ -1217,13 +1219,13 @@ def _save_view(page: str, home: str = "dashboard") -> None:
     """
     shown, every = _view_state(page)
     address = json.dumps("?" + urlencode(shown) if shown else "").replace("<", "\\u003c")
-    cookie = json.dumps(f"{VIEW_COOKIE}={quote(urlencode(every))}; path=/; max-age=31536000; SameSite=Lax")
+    cookie = frame.cookie_text(VIEW_COOKIE, every)
     # The marker is the family stylesheet's: it takes a script-only frame out of the layout.
     components_html(f"""<script>/* sidebar-popover-guard · {page} */(function(){{try{{
         var w = window.parent, l = w.location, at = l.pathname.replace(/\\/+$/, '');
         w.document.cookie = {cookie};
-        var here = /\\/(portfolio|transactions|import|actions|reports|performance|dashboard|analytics|position|tools)$/.exec(at);
-        if ((here ? here[1] : '{home}') === '{page}' && l.search !== {address})
+        var here = /\\/(dashboard|analytics|position)$/.exec(at);
+        if ((here ? here[1] : 'dashboard') === '{page}' && l.search !== {address})
             w.history.replaceState(w.history.state, '', l.pathname + {address} + l.hash);
     }}catch(e){{}}}})();</script>""", height=0)
 
@@ -1238,7 +1240,7 @@ def _index_quotes(epoch: str) -> dict[str, tuple[float, float]]:
 
 
 def _indices(epoch: str) -> dict[str, tuple[float, float]]:
-    """Sensex and Nifty for the ledger's rail; nothing when Yahoo does not answer, and asked again next time."""
+    """Sensex and Nifty, for beside the portfolio's day; nothing when Yahoo does not answer, and asked again next time."""
     got = _index_quotes(epoch)
     if not got:
         _index_quotes.clear()
@@ -1265,7 +1267,6 @@ def _keep_current(epoch: str, symbols: tuple[str, ...], with_history: bool) -> N
 def _anchor_control() -> date | None:
     """The custom start date. It acts on Analytics alone, so it is drawn only there; the choice is
     kept in a key of its own, since Streamlit forgets a widget's on a page that does not draw it."""
-    st.markdown('<div class="sidebar-title">Start Date</div>', unsafe_allow_html=True)
     kept = st.session_state.get("anchor_date")
     st.session_state.setdefault("use_anchor_date", kept is not None)
     chosen = None
@@ -1384,6 +1385,191 @@ def _quote_notices(df: pd.DataFrame, skipped: list[str] | None = None) -> list[d
     return notices
 
 
+def _refresh() -> None:
+    """Read the prices again. The next run is a real, slow fetch, so its progress card is shown again."""
+    st.cache_data.clear()
+    for k in ('_samhita_epoch', '_ledger_epoch', '_samhita_an_key'):
+        st.session_state.pop(k, None)
+    st.toast("Prices are read again")
+    st.rerun()
+
+
+def _safe_render(name: str, render_fn) -> None:
+    """Render a page's content, and keep the shell if it fails.
+
+    A page that raises must not take the command bar down with it — the
+    reader still needs to see what the portfolio is worth and that the
+    failure is in one view, not in the data.
+    """
+    try:
+        render_fn()
+    except Exception as exc:   # noqa: BLE001 — a page must not kill the app
+        render_empty_state(
+            f"{name} could not be rendered",
+            f"<strong>{type(exc).__name__}</strong>: {_html.escape(str(exc))}",
+            eyebrow="Page error",
+            action_label="Try Refresh Prices, or switch view",
+        )
+
+
+def _headline(metrics: dict, _priced: int) -> None:
+    """The five headline readings."""
+    # A KPI strip, not a row of columns: it caps row width so the cards never
+    # squeeze past legibility and wraps to a second row instead.
+    _gain = float(metrics['Total Gain'])
+    _ret = float(metrics['Portfolio Return %'])
+    _today = float(metrics['Today Return %'])
+    _today_chg = float(metrics['Today Change'])
+    render_kpi_strip([
+        dict(label="Portfolio Value", value=format_currency(metrics['Total Current Value']),
+             subtext=f"Invested {format_currency(metrics['Total Invested'])}" if _priced else "At cost · no quotes",
+             color_class="neutral", icon="briefcase"),
+        # With no quote at all the book stands at cost, and a gain of nil would be an invention.
+        dict(label="Absolute Gain", value=_signed_rupees(_gain) if _priced else "—",
+             subtext="Since inception", icon="trending",
+             color_class=_by_sign(_gain) if _priced else "neutral"),
+        dict(label="Total Return", value=_stat(_ret, "+.2f", "%") if _priced else "—",
+             subtext="Against cost basis", icon="target",
+             color_class=_by_sign(_ret) if _priced else "neutral"),
+        dict(label="Today", value=_stat(_today, "+.2f", "%") if _priced else "—",
+             subtext=_signed_rupees(_today_chg) if _priced else "No quotes",
+             icon="activity",
+             color_class=_by_sign(_today) if _priced else "neutral"),
+        dict(label="Concentration", value=f"{metrics['Top 5 Concentration']:.1f}%",
+             subtext="Top 5 holdings", icon="layers",
+             color_class="warning" if metrics['Top 5 Concentration'] > 50 else "neutral"),
+    ], max_cols=5, key="kpi-portfolio")
+
+
+def _ledger(progress_slot) -> None:
+    """The ledger: one frame round seven places. What each place holds is drawn by its own module."""
+    st.markdown(f"<style>{(Path(__file__).resolve().parent / 'ui' / 'ledger.css').read_text('utf-8')}</style>", unsafe_allow_html=True)
+    made = frame.pages()
+    # Every address is a page before anyone signs in, so a link opened then leads where it should afterwards.
+    page = st.navigation(list(made.values()), position="hidden")
+    with st.sidebar:
+        render_nav_brand()
+    desk = gate.desk()
+    if desk is None:
+        with st.sidebar:
+            _render_appearance_control()
+        _render_footer()
+        return
+    ledger.say()
+    now = frame.place_of(page.url_path)
+    if (to := st.session_state.pop("_go", None)) in frame.PLACES and to != now:
+        st.session_state["_sent"] = True
+        st.switch_page(made[to])
+    place = frame.arrive(desk, page.url_path)
+    scope = ledger.scope(desk)
+    frame.rail(desk, made, place)
+
+    # One fetch, for every share this user may see: choosing another portfolio then waits for nothing.
+    epoch = _epoch()
+    symbols = tuple(sorted({s for f in desk.families() for s in desk.symbols(("family", f["id"]))}))
+    quotes, fetched = {}, None
+    if symbols:
+        if st.session_state.get("_ledger_epoch") != (epoch, symbols):
+            progress_bar(progress_slot, 20, "Resolving Market Data", f"tiered sources · {len(symbols)} holdings")
+        quotes, fetched = resolve_quotes(symbols)
+        progress_slot.empty()
+        st.session_state["_ledger_epoch"] = (epoch, symbols)
+        _keep_current(epoch, symbols, False)
+    days = [q.asof or fetched.date() for q in quotes.values()]
+    # Symbol → last price and previous close. A price from an earlier session than the rest has no move today.
+    pairs = {s: (q.last, q.prev_close if q.asof is None or q.asof >= max(days) else float("nan")) for s, q in quotes.items()}
+    live = any(q.live for q in quotes.values())
+    as_of = f"{_now_ist():%d %b %Y}" if not quotes else f"{fetched:%d %b %Y · %H:%M} IST" if live else f"{max(days):%d %b %Y} · close"
+
+    def book() -> tuple[pd.DataFrame, dict, list[str]] | None:
+        """What is held, as the pages that came from the portfolio file read it; None when that is nothing."""
+        df, skipped = clean_holdings(ledger.frame(desk, scope))
+        return None if df.empty else (*calculate_metrics(df, got=(quotes, fetched or _now_ist())), skipped)
+
+    def nothing(title: str) -> None:
+        ledger.title(title)
+        render_empty_state("Nothing is held here", "Choose another portfolio at the top of the page, or add to this one.", eyebrow=title)
+
+    def overview() -> None:
+        if (got := book()) is None:
+            return nothing("Overview")
+        df, metrics, skipped = got
+        priced = int(df['FETCHED PRICE'].notna().sum())
+        value, change = metrics['Total Current Value'], float(metrics['Today Change'])
+        moved = "" if not priced or abs(change) < 0.5 else (
+            f" It is {'up' if change > 0 else 'down'} ₹{ledger.money(abs(change), 0)}, {ledger.percent(metrics['Today Return %'])}, "
+            f"{'today' if max(days) == _today_ist() else 'as of the last close'}.")
+        ledger.title("Overview", f"{_html.escape(ledger.scope_name(desk, scope))} is worth ₹{ledger.money(value, 0)}.{moved}")
+        render_notice_rail(_quote_notices(df, skipped))
+        if not priced:
+            _retry_button("retry-quotes")
+        _headline(metrics, priced)
+        _safe_render("Overview", lambda: _render_dashboard(df, metrics))
+
+    def risk() -> None:
+        if (got := book()) is None:
+            render_empty_state("Nothing is held here", "Choose another portfolio at the top of the page.", eyebrow="Risk")
+            return
+        with st.container(key="risk-since", horizontal=True, vertical_alignment="center"):
+            since = _anchor_control()
+        _safe_render("Risk", lambda: render_analysis_mode(got[0], got[1], since, progress_slot=progress_slot))
+
+    def price(symbol: str, cost: float) -> None:
+        held = list(ledger.frame(desk, scope)['SYMBOL'].loc[lambda c: c != ""].drop_duplicates())
+        _safe_render("Price", lambda: _price_chart(symbol, cost, held, progress_slot))
+
+    def returns() -> None:
+        head = st.container()
+        if ledger.tabs("performance") == "Return":
+            performance.render(desk, scope, pairs, head)
+            return
+        with head:
+            ledger.title("Performance", "Today's holdings, carried back: how rough these shares would have been to hold all along. "
+                                        "It is not what was earned. That is under Return.")
+        risk()
+
+    def update() -> None:
+        ledger.title("Update", "Bring in what has happened, from left to right: the trades, then the bonuses, splits and dividends, then a check against the broker.")
+        if not frame.may_update(desk):
+            render_empty_state("Nothing to update here", "You may read these portfolios. Whoever keeps them brings them up to date.", eyebrow="Update")
+            return
+        may = {"Trades": desk.is_admin or bool(ledger.writable(desk, "import")), "Corporate actions": bool(scope and ledger.writable(desk)), "Check with broker": bool(desk.portfolios())}
+        tab = ledger.tabs("update", [k for k, yes in may.items() if yes])
+        if tab == "Trades":
+            importing.render(desk)
+        elif tab == "Corporate actions":
+            actions.render(desk, scope)
+        else:
+            reconcile.render(desk)
+
+    frame.header(desk, scope, place, pairs, as_of, _refresh)
+    portfolio.dialog(desk, scope)       # asked for in the header: it need not wait for the page
+    with st.container(key=f"page-{place}"):
+        if place == "settings":
+            tools.render(desk)
+        elif place == "update":
+            update()
+        elif scope is None:
+            ledger.title(frame.PLACES[place][0])
+            render_empty_state("Nothing is here yet" if desk.is_admin else "Nothing is open to you yet",
+                               "Start with <strong>Add</strong>, then <strong>Import files</strong>: MProfit's transaction export, one file for each portfolio."
+                               if desk.is_admin else "Whoever added you chooses which portfolios you may see.", eyebrow="Samhita")
+        elif place == "overview":
+            overview()
+        elif place == "holdings":
+            portfolio.render(desk, scope, pairs, _retry_button, price)
+        elif place == "performance":
+            returns()
+        elif place == "transactions":
+            portfolio.render_transactions(desk, scope)
+        else:
+            reports.render(desk, scope, pairs, as_of)
+    portfolio.dialog(desk, scope)       # asked for on the page
+    frame.foot(desk, made, place)
+    frame.leave(place, frame.cookie_text(VIEW_COOKIE, _view_state(place)[1]))
+    _render_footer()
+
+
 def main() -> None:
     """Main application entry point."""
     st.set_page_config(
@@ -1418,60 +1604,24 @@ def main() -> None:
 
     # With a private store set, Samhita opens the ledger, to whoever has signed in. Without one it shows the
     # portfolio file, as it always has.
-    desk = None
     if ledger.configured():
-        st.markdown(f"<style>{(Path(__file__).resolve().parent / 'ui' / 'ledger.css').read_text('utf-8')}</style>", unsafe_allow_html=True)
-        with st.sidebar:
-            render_nav_brand()
-        desk = gate.desk()
-        if desk is None:
-            # Every address is still a page, so a link opened before signing in leads where it should afterwards.
-            st.navigation([st.Page(lambda: None, title=p.title(), url_path=p, default=p == "portfolio") for p in (
-                "portfolio", "transactions", "import", "actions", "reports", "performance", "dashboard", "analytics", "position", "tools")], position="hidden")
-            with st.sidebar:
-                _render_appearance_control()
-            _render_footer()
-            return
-        ledger.say()
+        _ledger(progress_slot)
+        return
 
     # Real pages, not a radio. The rail's navigation is the app's own
     # structure — Streamlit pins it to the top of the sidebar and gives each
     # page a URL of its own, so a view can be linked to and returned to. A
     # radio posing as navigation gives up both and reads as a setting.
     # Resolved before the rail, so a control that acts on one page is drawn on that page only.
-    own = {} if desk is None else {
-        "portfolio": st.Page(lambda: portfolio.render(desk, scope, _pairs(), _is_live(), _as_of(), _retry_button), title="Portfolio",
-                             icon=":material/account_balance_wallet:", url_path="portfolio", default=True),
-        "transactions": st.Page(lambda: portfolio.render_transactions(desk, scope), title="Transactions",
-                                icon=":material/receipt_long:", url_path="transactions"),
-        "import": st.Page(lambda: importing.render(desk), title="Import", icon=":material/upload_file:", url_path="import"),
-        "actions": st.Page(lambda: actions.render(desk, scope), title="Corporate actions", icon=":material/call_split:", url_path="actions"),
-        "reports": st.Page(lambda: reports.render(desk, scope, _pairs(), _as_of()), title="Reports", icon=":material/description:",
-                           url_path="reports"),
-        "performance": st.Page(lambda: performance.render(desk, scope, _pairs(), _as_of()), title="Performance", icon=":material/trending_up:",
-                               url_path="performance"),
-    }
-    if desk is not None and not desk.is_admin and not ledger.writable(desk, "import"):
-        own.pop("import")
-    if desk is not None and not ledger.writable(desk):
-        own.pop("actions")
-    tools_page = [] if desk is None else [st.Page(lambda: tools.render(desk), title="Tools", icon=":material/settings:", url_path="tools")]
-    home = "dashboard" if desk is None else "portfolio"
     page = st.navigation([
-        *own.values(),
         st.Page(lambda: _page_dashboard(), title="Dashboard",
-                icon=":material/dashboard:", url_path="dashboard", default=desk is None),
+                icon=":material/dashboard:", url_path="dashboard", default=True),
         st.Page(lambda: _page_analytics(), title="Analytics",
                 icon=":material/monitoring:", url_path="analytics"),
         st.Page(lambda: _page_position(), title="Position",
                 icon=":material/candlestick_chart:", url_path="position"),
-        *tools_page,
     ], position="sidebar")
-    page_name = page.url_path or home
-    places = own | {"tools": p for p in tools_page}
-    if (to := st.session_state.pop("_go", None)) in places and to != page_name:
-        st.switch_page(places[to])
-    scope = ledger.scope(desk) if desk else None
+    page_name = page.url_path or "dashboard"
 
     # ─── The control rail ──────────────────────────────────────────────────
     # Everything GLOBAL lives here — what to do with the session, what to look
@@ -1485,77 +1635,22 @@ def main() -> None:
         # The mark, always at the very top. Streamlit pins its own page-nav to
         # the top of the sidebar and nothing emitted from Python can precede it
         # in the DOM, so the brand is lifted above it by CSS.
-        if desk is None:
-            render_nav_brand()
-        elif scope and page_name not in ("import", "tools"):
-            rail.indices(_indices(_epoch()))
-            rail.render(desk)
+        render_nav_brand()
 
         st.markdown('<div class="sidebar-title">Session</div>', unsafe_allow_html=True)
         if st.button("Refresh Prices", width="stretch",
                      help="Clear cached quotes and re-walk the source hierarchy"):
-            st.cache_data.clear()
-            # Re-arm the progress cards: the next run is a real (slow) cache
-            # miss, so show loading feedback for both surfaces.
-            st.session_state.pop('_samhita_epoch', None)
-            st.session_state.pop('_ledger_epoch', None)
-            st.session_state.pop('_samhita_an_key', None)
-            st.toast("Price cache cleared")
-            st.rerun()
+            _refresh()
 
-        anchor_date = _anchor_control() if page_name == "analytics" else None
+        anchor_date = None
+        if page_name == "analytics":
+            st.markdown('<div class="sidebar-title">Start Date</div>', unsafe_allow_html=True)
+            anchor_date = _anchor_control()
 
         _render_appearance_control()
 
-    # ─── The ledger's own screens ──────────────────────────────────────────
     epoch = _epoch()
-    if desk is not None:
-        quotes, fetched = {}, None
-        ledger_page = page_name in own or page_name == "tools"
-        if ledger_page and scope and page_name in ("portfolio", "reports", "performance"):
-            symbols = desk.symbols(scope)
-            if symbols:
-                if st.session_state.get("_ledger_epoch") != (epoch, symbols):
-                    progress_bar(progress_slot, 20, "Resolving Market Data", f"tiered sources · {len(symbols)} holdings")
-                quotes, fetched = resolve_quotes(symbols)
-                progress_slot.empty()
-                st.session_state["_ledger_epoch"] = (epoch, symbols)
-                _keep_current(epoch, symbols, False)
-
-        def _pairs() -> dict[str, tuple[float, float]]:
-            """Symbol → last price and previous close. A price from an earlier session than the rest has no move today."""
-            days = [q.asof or fetched.date() for q in quotes.values()]
-            return {s: (q.last, q.prev_close if q.asof is None or q.asof >= max(days) else float("nan")) for s, q in quotes.items()}
-
-        def _is_live() -> bool:
-            return any(q.live for q in quotes.values())
-
-        def _as_of() -> str:
-            if not quotes:
-                return f"{_now_ist():%d %b %Y}"
-            if _is_live():
-                return f"{fetched:%d %b %Y · %H:%M} IST"
-            return f"{max(q.asof or fetched.date() for q in quotes.values()):%d %b %Y} · close"
-
-        if ledger_page:
-            if scope is None and page_name not in ("import", "tools"):
-                render_top_bar(target="PORTFOLIO", status_label="EMPTY", status_tone="neutral")
-                render_empty_state("Nothing is here yet" if desk.is_admin else "Nothing is open to you yet",
-                                   "Start with <strong>Import</strong>: MProfit's transaction export, one file for each portfolio."
-                                   if desk.is_admin else "Whoever added you chooses which portfolios you may see.", eyebrow="Samhita")
-            else:
-                page.run()
-            _save_view(page_name, home)
-            _render_footer()
-            return
-
-    # Load data: what the chosen portfolios hold, or the portfolio file.
-    df = load_data() if desk is None else ledger.frame(desk, scope)
-    if desk is not None and df.empty:
-        render_empty_state("Nothing is held here", "Choose another portfolio in the rail, or import one.", eyebrow=page.title)
-        _save_view(page_name, home)
-        _render_footer()
-        return
+    df = load_data()
     if df is None:
         render_empty_state(
             "No portfolio file found",
@@ -1641,7 +1736,7 @@ def main() -> None:
         else:
             _status, _tone = f"PARTIAL {_priced}/{_n}", "warning"
         render_top_bar(
-            target="PORTFOLIO" if desk is None else ledger.scope_name(desk, scope).upper(),
+            target="PORTFOLIO",
             price=format_currency(metrics['Total Current Value']),
             change_pct=float(metrics['Today Return %']) if _priced else None,
             status_label=_status,
@@ -1659,49 +1754,7 @@ def main() -> None:
         if not headline:
             return
 
-        # ─── The headline readings ─────────────────────────────────────────────
-        # A KPI strip, not a row of columns: it caps row width so the cards never
-        # squeeze past legibility and wraps to a second row instead.
-        _gain = float(metrics['Total Gain'])
-        _ret = float(metrics['Portfolio Return %'])
-        _today = float(metrics['Today Return %'])
-        _today_chg = float(metrics['Today Change'])
-        render_kpi_strip([
-            dict(label="Portfolio Value", value=format_currency(metrics['Total Current Value']),
-                 subtext=f"Invested {format_currency(metrics['Total Invested'])}" if _priced else "At cost · no quotes",
-                 color_class="neutral", icon="briefcase"),
-            # With no quote at all the book stands at cost, and a gain of nil would be an invention.
-            dict(label="Absolute Gain", value=_signed_rupees(_gain) if _priced else "—",
-                 subtext="Since inception", icon="trending",
-                 color_class=_by_sign(_gain) if _priced else "neutral"),
-            dict(label="Total Return", value=_stat(_ret, "+.2f", "%") if _priced else "—",
-                 subtext="Against cost basis", icon="target",
-                 color_class=_by_sign(_ret) if _priced else "neutral"),
-            dict(label="Today", value=_stat(_today, "+.2f", "%") if _priced else "—",
-                 subtext=_signed_rupees(_today_chg) if _priced else "No quotes",
-                 icon="activity",
-                 color_class=_by_sign(_today) if _priced else "neutral"),
-            dict(label="Concentration", value=f"{metrics['Top 5 Concentration']:.1f}%",
-                 subtext="Top 5 holdings", icon="layers",
-                 color_class="warning" if metrics['Top 5 Concentration'] > 50 else "neutral"),
-        ], max_cols=5, key="kpi-portfolio")
-
-    def _safe_render(name: str, render_fn) -> None:
-        """Render a page's content, and keep the shell if it fails.
-
-        A page that raises must not take the command bar down with it — the
-        reader still needs to see what the portfolio is worth and that the
-        failure is in one view, not in the data.
-        """
-        try:
-            render_fn()
-        except Exception as exc:   # noqa: BLE001 — a page must not kill the app
-            render_empty_state(
-                f"{name} could not be rendered",
-                f"<strong>{type(exc).__name__}</strong>: {_html.escape(str(exc))}",
-                eyebrow="Page error",
-                action_label="Try Refresh Prices, or switch view",
-            )
+        _headline(metrics, _priced)
 
     def _page_dashboard() -> None:
         _shell(headline=True)
@@ -1717,7 +1770,7 @@ def main() -> None:
         _safe_render("Position", lambda: _render_position(df, progress_slot=progress_slot))
 
     page.run()
-    _save_view(page_name, home)
+    _save_view(page_name)
 
     _render_footer()
 
@@ -1763,7 +1816,7 @@ def _render_today(df: pd.DataFrame, metrics: dict) -> None:
     render_section_header("Today", f"{when} · what each holding added to or took from the portfolio",
                           icon="activity", accent="cyan")
     render_interpretation_card("In short", today_read(df))
-    if ledger.configured() and (beside := _indices(_epoch())):
+    if ledger.configured() and (beside := _indices(_epoch())):     # MProfit has these in its rail
         lines = [("This portfolio", float(metrics['Today Return %']))]
         lines += [(name, (last / prev - 1) * 100) for name, (last, prev) in beside.items() if prev and last == last and prev == prev]
         render_kpi_strip([dict(label=name, value=_stat(v, "+.2f", "%").replace("-", "\u2212"), subtext="Today", color_class=_by_sign(v)) for name, v in lines],
@@ -2868,9 +2921,13 @@ def _render_position(df: pd.DataFrame, progress_slot=None) -> None:
              subtext=_signed_rupees(row['TODAY CHANGE']) if priced else "No quote"),
     ], max_cols=5, key="kpi-position")
 
-    window = st.session_state.setdefault("tf_selected", "1Y")
     # The whole book's history, not this holding's: one cached download serves every page.
-    book = list(df['SYMBOL'].drop_duplicates())
+    _price_chart(symbol, cost, list(df['SYMBOL'].drop_duplicates()), progress_slot)
+
+
+def _price_chart(symbol: str, cost: float, book: list[str], progress_slot=None) -> None:
+    """A holding's price against what was paid for it."""
+    window = st.session_state.setdefault("tf_selected", "1Y")
     prices, _ = _load_history(book, _window_start(window), progress_slot)
     closes = prices[symbol].dropna() if symbol in prices.columns else pd.Series(dtype=float)
     context = f"{symbol} · {window} · daily close ₹"
@@ -3015,7 +3072,7 @@ def render_analysis_mode(
             "This window holds fewer than two daily returns for any holding, so "
             "there is nothing to measure.",
             eyebrow="Analytics unavailable",
-            action_label=("Pick an earlier anchor date in the rail" if anchor_date else
+            action_label=("Choose an earlier start date" if anchor_date else
                           "Widen the window, or check the holdings' listing dates"),
         )
         return

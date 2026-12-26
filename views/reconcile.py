@@ -83,4 +83,4 @@ def render(desk: Desk) -> None:
         with st.container(key="reconcile-go", horizontal=True, vertical_alignment="bottom"):
             name = st.selectbox("Look at one", here, index=None, placeholder="Choose a share", key="rec_go")
             if st.button("See its transactions", disabled=name is None):
-                go("portfolio", scope=("portfolio", pid), holding=ids[name])
+                go("holdings", "Transactions", scope=("portfolio", pid), holding=ids[name])

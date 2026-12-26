@@ -1,27 +1,26 @@
-"""Tools: families and portfolios, who may see them, the firm's name on reports, history, and one's own account."""
+"""Settings: families and portfolios, who may see them, the firm's name on reports, and history. And one's own password."""
 
 from __future__ import annotations
 
 import json
+from html import escape
 
 import pandas as pd
 import streamlit as st
 
 from core.ledger import Desk
-from ui.components import panel, render_empty_state, render_table_panel, render_top_bar
-from views import gate, marks, reconcile
-from views.common import apart, attempt, today, when
+from ui.components import panel, render_empty_state, render_table_panel
+from views import gate, marks
+from views.common import apart, attempt, tabs, title, today, when
 from views.portfolio import _md
 
 
 def render(desk: Desk) -> None:
-    render_top_bar(eyebrow="Page", target="TOOLS", status_label=desk.role.upper(), meta_items=[("Signed in as", desk.email)])
-    views = ["Portfolios", "Strategies", "Advisers", "Benchmarks", "Reconcile"] + (["Users", "Reports' heading", "History"] if desk.is_admin else []) + ["My account"]
-    if st.session_state.get("tool") not in views:
-        st.session_state["tool"] = views[0]
-    view = st.segmented_control("Tool", views, key="tool", label_visibility="collapsed") or views[0]
+    n, m = len(desk.portfolios()), len(desk.families())
+    title("Settings", f"{n} portfolio{'' if n == 1 else 's'} in {m} famil{'y' if m == 1 else 'ies'}. You are signed in as {escape(desk.email)}, {_ROLE[desk.role].lower()}.")
+    view = tabs("settings", None if desk.is_admin else ("Portfolios", "Strategies", "Advisers", "Benchmarks"))
     {"Portfolios": _portfolios, "Strategies": marks.strategies, "Advisers": marks.advisers, "Benchmarks": marks.benchmarks,
-     "Reconcile": reconcile.render, "Users": _users, "Reports' heading": _firm, "History": _history, "My account": _account}[view](desk)
+     "People": _users, "Reports": _firm, "The record": _history}[view](desk)
 
 
 # ── families and portfolios ──────────────────────────────────────────────────────────────────────────────────────────
@@ -262,7 +261,8 @@ def _history(desk: Desk) -> None:
                     attempt(lambda: desk.restore(pick["ref"]), "Version restored")
 
 
-def _account(desk: Desk) -> None:
+@st.dialog("Change password")
+def password_form(desk: Desk) -> None:
     with st.form("password", border=True):
         old = st.text_input("Present password", type="password", autocomplete="current-password")
         new = st.text_input("New password", type="password", autocomplete="new-password")
@@ -272,9 +272,8 @@ def _account(desk: Desk) -> None:
                 st.error("The two new passwords are not the same.")
             else:
                 attempt(lambda: (desk.change_password(old, new), gate.stay(desk)), "Password changed")
-    with st.container(horizontal=True):
-        if st.button("Sign out"):
-            gate.sign_out()
-        if st.button("Sign out on every device"):
-            if attempt(lambda: desk.sign_out_everywhere() or True, rerun=False):
-                gate.sign_out()
+
+
+def sign_out_everywhere(desk: Desk) -> None:
+    if attempt(lambda: desk.sign_out_everywhere() or True, rerun=False):
+        gate.sign_out()

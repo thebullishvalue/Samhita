@@ -14,8 +14,8 @@ from core.actions import BY_HAND, Action
 from core.corporate import Due
 from core.engine import ZERO
 from core.ledger import KINDS, Desk, EntryError, Scope, dec, text
-from ui.components import render_empty_state, render_notice_rail, render_table_panel, render_top_bar
-from views.common import NONE, apart, attempt, count, go, money, scope_name, symbol_changes, symbols_of, today, when, writable
+from ui.components import render_empty_state, render_notice_rail, render_table_panel
+from views.common import NONE, apart, attempt, count, go, money, symbol_changes, symbols_of, today, when, writable
 from views.importing import match_symbols
 from views.portfolio import _md, _pick
 
@@ -25,7 +25,6 @@ _VIEWS = ["From the exchange", "By hand", "Added before"]
 
 
 def render(desk: Desk, at: Scope) -> None:
-    render_top_bar(eyebrow="Portfolio", target=scope_name(desk, at).upper(), status_label="CORPORATE ACTIONS")
     if not writable(desk):
         render_empty_state("Nothing to change here", "You may read these portfolios. Whoever keeps them adds their corporate actions.", eyebrow="Corporate actions")
         return
@@ -49,7 +48,7 @@ def _said(desk: Desk, tid: int, n: int) -> None:
             attempt(lambda: desk.undo_task(tid), "Undone")
         if st.button("Continue", type="primary"):
             st.session_state.pop("_ca_last")
-            go("portfolio", holding=None)
+            go("holdings", holding=None)
 
 
 # ── from the exchange ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -57,11 +56,11 @@ def _found(desk: Desk, at: Scope) -> None:
     mine = {p["id"] for p in writable(desk)}
     pids = [p for p in desk.members(at) if p in mine]
     if at[0] == "strategy":
-        render_empty_state("They follow by themselves", "Add bonuses, splits and dividends to the portfolio itself, chosen in the rail. A strategy takes its part of them.",
+        render_empty_state("They follow by themselves", "Add bonuses, splits and dividends to the portfolio itself, chosen at the top of the page. A strategy takes its part of them.",
                            eyebrow="Corporate actions")
         return
     if not pids:
-        render_empty_state("Locked, or not yours to change", "Choose another portfolio in the rail.", eyebrow="Corporate actions")
+        render_empty_state("Locked, or not yours to change", "Choose another portfolio at the top of the page.", eyebrow="Corporate actions")
         return
     assets = desk.assets()
     held = {t.asset for p in pids for t in desk.txns(p)}
@@ -167,7 +166,7 @@ def _offer(desk: Desk, pids: list[int], new: list[Due], found: list[Action], sym
     taken = sum((d.tds for d in chosen), ZERO)
     if income:
         st.caption(f"Income of ₹{money(income)}" + (f", with ₹{money(taken)} of tax deducted." if taken else ". Tax deducted is worked out in portfolios that ask "
-                   "for it, under Tools, Portfolios, Change one."))
+                   "for it, under Settings, Portfolios, Change one."))
 
 
 def _hand(desk: Desk, rows: list[Due]) -> None:

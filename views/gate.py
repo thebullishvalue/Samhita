@@ -49,6 +49,7 @@ def sign_out() -> None:
 
 def desk() -> Desk | None:
     """The signed-in user's desk, or None once the page has asked them to sign in."""
+    slot = st.empty()       # holds the form, always at one place: left empty for a signed-in user, or it stays in sight while the first page loads
     try:
         rec = record()
     except REFUSALS as e:
@@ -74,13 +75,13 @@ def desk() -> Desk | None:
         except access.AccessError:
             st.session_state.pop(_USER, None)
     _write_cookie()
-    render_top_bar(eyebrow="Private", target="LEDGER", status_label="SIGN IN", status_tone="neutral")
-    left, middle, right = st.columns([1, 2, 1])
-    with middle:
-        if has_owner(rec):
-            _sign_in(rec)
-        else:
-            _set_up(rec)
+    with slot.container():
+        render_top_bar(eyebrow="Private", target="LEDGER", status_label="SIGN IN", status_tone="neutral")
+        with st.columns([1, 2, 1])[1]:
+            if has_owner(rec):
+                _sign_in(rec)
+            else:
+                _set_up(rec)
     return None
 
 

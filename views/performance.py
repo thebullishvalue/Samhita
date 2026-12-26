@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from decimal import Decimal
+from html import escape
 
 import pandas as pd
 import streamlit as st
@@ -12,9 +13,9 @@ from core import indices
 from core import performance as pf
 from core.engine import ZERO
 from core.ledger import Desk, Scope
-from ui.components import panel, render_chart_panel, render_empty_state, render_kpi_strip, render_notice_rail, render_table_panel, render_top_bar
+from ui.components import panel, render_chart_panel, render_empty_state, render_kpi_strip, render_notice_rail, render_table_panel
 from ui.ledger_table import ledger_table
-from views.common import (NONE, a_year, go, measure, money, percent, period, preset, rupees, scope_family, scope_name, signed, teller, today, tone, unpriced, unread)
+from views.common import (NONE, a_year, go, measure, money, percent, period, preset, rupees, scope_family, scope_name, signed, teller, today, title, tone, unpriced, unread)
 
 _MOST = 5
 _COLUMNS = [dict(k="name", label="Name"), dict(k="opening", label="Opening value", num=True), dict(k="inflow", label="Put in", num=True),
@@ -48,16 +49,17 @@ def _controls(desk: Desk, at: Scope) -> tuple[date, date, list[str], bool]:
         st.session_state.pop(key)
     preset(key, start)
     chosen = st.multiselect("Set beside", list(names), format_func=names.get, max_selections=_MOST, key=key, placeholder="Up to five indices or blends",
-                            help="The first is this portfolio's benchmark, chosen under Tools, Benchmarks. Blends are made there too.")
+                            help="The first is this portfolio's benchmark, chosen under Settings, Benchmarks. Blends are made there too.")
     return since, until, chosen, pf.UNDER[under]
 
 
-def render(desk: Desk, at: Scope, quotes: dict, as_of: str) -> None:
+def render(desk: Desk, at: Scope, quotes: dict, bar) -> None:
+    """``bar``: where the page's title goes, above its tabs. What it says is known only when the figures are."""
     name = scope_name(desk, at)
-    bar = st.container()
     begun = min((t.date for p in desk.members(at) for t in desk.txns(p)), default=None)
     if begun is None:
-        render_top_bar(eyebrow="Performance", target=name.upper(), status_label="EMPTY", status_tone="neutral")
+        with bar:
+            title("Performance")
         render_empty_state("Nothing is recorded here yet", "Give it purchases and sales from the list of transactions." if at[0] == "strategy" else
                            "Performance is worked out from the transactions. Import or enter them first.", eyebrow=name)
         return
@@ -65,7 +67,7 @@ def render(desk: Desk, at: Scope, quotes: dict, as_of: str) -> None:
     since = max(since, begun)
     if since > until:
         with bar:
-            render_top_bar(eyebrow="Performance", target=name.upper(), status_label="NOTHING HELD", status_tone="neutral")
+            title("Performance")
         render_empty_state("Nothing was held then", f"The record begins on {begun:%d %b %Y}.", eyebrow=name)
         return
     days = [until] + ([since - timedelta(days=1)] if since > begun else [])
@@ -74,8 +76,9 @@ def render(desk: Desk, at: Scope, quotes: dict, as_of: str) -> None:
     x = pf.together(some, since, until)
     rate, how = x.rate(yearly)
     with bar:
-        render_top_bar(eyebrow="Performance", target=name.upper(), price=f"₹{money(x.closing)}", status_label="ALL TO DATE" if since == begun and until >= today() else "PERIOD",
-                       meta_items=[("From", f"{since:%d %b %Y}"), ("To", as_of if until >= today() else f"{until:%d %b %Y}")])
+        said = "neither gained nor lost" if not tone(x.gain) else f"{'gained' if x.gain > 0 else 'lost'} ₹{money(abs(x.gain), 0)}"
+        rated = "" if rate is None else f", {a_year(rate)} a year (XIRR)" if how == "XIRR" else f", {percent(rate)} over the period"
+        title("Performance", f"{escape(name)} {said} from {since:%d %b %Y} to {until:%d %b %Y}{rated}. This is the return on the money truly put in.")
     notes = unread(told.unread)
     if blank := unpriced(told, days):
         notes.append({"kind": "info", "title": "No price", "body": f"{len(blank)} stand{'s' if len(blank) == 1 else ''} at cost on one of these days: the NSE has no price for "
@@ -90,7 +93,7 @@ def render(desk: Desk, at: Scope, quotes: dict, as_of: str) -> None:
         dict(label="Put in", value=f"₹{money(x.inflow, 0)}", subtext="Purchases, with charges"),
         dict(label="Taken out", value=f"₹{money(x.outflow, 0)}", subtext="Sales, after charges"),
         dict(label="Income", value=f"₹{money(x.income, 0)}", subtext="Dividends, before tax"),
-        dict(label="Closing value", value=f"₹{money(x.closing, 0)}", subtext=as_of if until >= today() else f"Close of {until:%d %b %Y}"),
+        dict(label="Closing value", value=f"₹{money(x.closing, 0)}", subtext="Now" if until >= today() else f"Close of {until:%d %b %Y}"),
         dict(label="Total gain", value=rupees(x.gain), subtext=f"{percent(x.percent)} of the money put in", color_class=_colour(x.gain)),
         dict(label="Return", value=a_year(rate), subtext="A year (XIRR)" if how == "XIRR" else "Over the period, not a year", color_class=_colour(rate)),
         dict(label="Realised gain", value=rupees(x.realised), subtext="On what was sold", color_class=_colour(x.realised)),
@@ -165,11 +168,11 @@ def _parts(desk: Desk, at: Scope, some: list[pf.Piece], since: date, until: date
         st.caption("Shares that moved to another portfolio, or changed in a merger or demerger, count as taken out of one line and put into the other" +
                    (", at that day's price." if told.worth and since > min(p.first for p in some) else ", at what they cost."))
     if by == "Adviser" and not desk.advised():
-        st.caption("No adviser is set yet. Tools, Advisers.")
+        st.caption("No adviser is set yet. Settings, Advisers.")
     if st.button("Make it a report"):
         kept = {f"rep_{k}": st.session_state[f"perf_{k}"] for k in ("period", "from", "to", "under") if f"perf_{k}" in st.session_state}
         go("reports", report_group="Prime", report_Prime="Advanced performance snapshot", rep_by=by, **kept)
     if chosen and by == "Share" and chosen[1].isdigit():
-        go("portfolio", holding=int(chosen[1]))
+        go("holdings", "Transactions", holding=int(chosen[1]))
 
 

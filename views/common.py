@@ -1,10 +1,11 @@
-"""What the ledger's screens share: the record, the choice in the rail, and how a save is asked for and reported."""
+"""What the ledger's screens share: the record, whose portfolio is chosen, and how a save is asked for and reported."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from html import escape
 from typing import Any
 
 import streamlit as st
@@ -132,7 +133,7 @@ def say() -> None:
         st.toast(done, icon=":material/check:")
 
 
-# ── what is chosen in the rail ───────────────────────────────────────────────────────────────────────────────────────
+# ── what is chosen in the header ─────────────────────────────────────────────────────────────────────────────────────
 def scope(desk: Desk) -> Scope | None:
     """The portfolio, group, entity or family on screen; the first family when the last choice is gone."""
     now = st.session_state.get("scope")
@@ -186,9 +187,40 @@ def writable(desk: Desk, right: str = "write") -> list[dict]:
     return [p for p in desk.portfolios() if desk.can(p["id"], right) and not p["locked"]]
 
 
-def go(to: str, **state: Any) -> None:
-    """Open another of the ledger's screens."""
+#: The views within a place. The first is what it opens on. Those of Holdings are a share's own.
+TABS = {"holdings": ("Transactions", "Price"), "performance": ("Return", "Risk"), "update": ("Trades", "Corporate actions", "Check with broker"),
+        "settings": ("Portfolios", "Strategies", "Advisers", "Benchmarks", "People", "Reports", "The record")}
+
+
+def tab_now(place: str) -> str:
+    now = st.session_state.get(f"tab_{place}")
+    return now if now in TABS[place] else TABS[place][0]
+
+
+def tabs(place: str, only: Iterable[str] | None = None) -> str:
+    """The views of this place, the open one marked; ``only``: those this user may open. The choice outlives the page, as a widget's does not."""
+    shown = [t for t in TABS[place] if only is None or t in only]
+    now = tab_now(place) if tab_now(place) in shown else shown[0]
+    st.session_state[f"tab_{place}"] = now
+    n = st.session_state.get("_tab_n", 0)
+    with st.container(key=f"tabs-{place}"):
+        pick = st.segmented_control("View", shown, default=now, key=f"tabs_{place}_{now}_{n}", label_visibility="collapsed")
+    if pick != now:                     # drawn anew under another name, so that pressing the open one does not leave none marked
+        st.session_state[f"tab_{place}"], st.session_state["_tab_n"] = pick or now, n + 1
+        st.rerun()
+    return now
+
+
+def title(name: str, answer: str = "") -> None:
+    """The head of every page: its name, and one sentence in the record's own figures. ``answer`` is markup; names in it are escaped by the caller."""
+    st.markdown(f'<div class="page-title"><h1>{escape(name)}</h1>{f"<p>{answer}</p>" if answer else ""}</div>', unsafe_allow_html=True)
+
+
+def go(to: str, tab: str = "", **state: Any) -> None:
+    """Open another place, at a tab of it."""
     st.session_state.update(state)
+    if tab:
+        st.session_state[f"tab_{to}"] = tab
     st.session_state["_go"] = to
     st.rerun()
 

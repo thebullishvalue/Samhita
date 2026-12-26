@@ -155,9 +155,32 @@ With a private store, Samhita keeps the transactions itself. Without one it read
 
 Never put the key in a file of this repository, or send it to anyone.
 
+### Finding your way
+
+Seven places stand at the left, or at the foot on a phone:
+
+| Place | Answers |
+|---|---|
+| **Overview** | What is it all worth, and what did today do? |
+| **Holdings** | What is held? Open a share for its transactions and its price |
+| **Performance** | What was earned (*Return*), and how rough is it (*Risk*)? |
+| **Transactions** | What was done, and when? |
+| **Reports** | Something to keep, send or file |
+| **Update** | *Trades*, *Corporate actions*, *Check with broker*: the three steps after trading, in order |
+| **Settings** | Portfolios, strategies, advisers, benchmarks, people, the record |
+
+- **Whose** holdings are shown is chosen at the top left, on every page: the family, a portfolio, a group, a person, a strategy or goal.
+- **Add** at the top right enters anything new. With a share open, that share is already filled in.
+- **⟳** beside the date reads the prices again. In market hours that happens by itself every five minutes.
+- **Your name**, at the foot of the menu, or under *More* on a phone: Paper or Slate, password, sign out.
+- What is open stands in the address, so it can be kept or sent, and the browser's **Back** returns to it. Addresses kept from earlier versions
+  still lead to the same thing.
+
+Someone who may only read sees no *Add* and no *Update*.
+
 ### Bringing in MProfit's record
 
-In MProfit open one portfolio's transactions, choose all dates and export. Then **Import** in Samhita. Choose the
+In MProfit open one portfolio's transactions, choose all dates and export. Then *Add › Import files* in Samhita. Choose the
 family and portfolio, or type new names, read the preview, and import. Do the same for each portfolio.
 
 - Rows that are not stocks or ETFs, such as NCDs and deposits, are set aside and counted.
@@ -166,7 +189,7 @@ family and portfolio, or type new names, read the preview, and import. Do the sa
 
 ### Bringing in a broker's trades
 
-**Import** takes a broker's trade file, Excel or CSV. Zerodha's tradebook and Trade History Cash are known. Any other
+*Update › Trades* takes a broker's trade file, Excel or CSV. Zerodha's tradebook and Trade History Cash are known. Any other
 file asks once which column is which.
 
 - A share's trades on one day become one purchase and one sale at their average price. A file that repeats some of
@@ -175,7 +198,7 @@ file asks once which column is which.
   certain is asked for, and its trades wait until it is chosen.
 - A file whose columns were matched wrongly has **Match its columns again** beside it.
 - MProfit's export and the broker's files may come in either order. If a share still stands under two names, **Join**
-  makes them one: Import lists those it finds, and *Name and symbol* on any holding offers it.
+  makes them one: *Trades* lists those it finds, and *Name and symbol* on any holding offers it.
 - Bonds, and sheets whose columns differ from the first, are set aside and named.
 - The client's code is remembered with its portfolio, so the next file goes to the same place.
 - Trades already here from MProfit's export or typed by hand are left out, unless you tick them.
@@ -183,11 +206,11 @@ file asks once which column is which.
 
 ### Corporate actions
 
-*Corporate actions* finds the dividends, bonuses, splits and trusts' distributions that the NSE listed, for what each portfolio held the day before. Bring in every transaction first, then *Find*. *Leave out* what you do not want and *Add* the rest. What is already in the record is left alone, so it can be run again at any time. *Undo task* takes the whole run out; *Added before* does so later.
+*Update › Corporate actions* finds the dividends, bonuses, splits and trusts' distributions that the NSE listed, for what each portfolio held the day before. Bring in every transaction first, then *Find*. *Leave out* what you do not want and *Add* the rest. What is already in the record is left alone, so it can be run again at any time. *Undo task* takes the whole run out; *Added before* does so later.
 
-- **Rights and buybacks** are only listed: enter them from Portfolio if you took part.
+- **Rights and buybacks** are only listed: enter them from *Add* if you took part.
 - **Demergers and mergers** need the company's ratio and split of cost. *By hand* enters one once, for every portfolio that held the share.
-- **Tax deducted on dividends** is worked out where a portfolio asks for it: *Tools › Portfolios › Change one*. Give all the accounts of one person the same *Person or company* there: the yearly limit is one for them all.
+- **Tax deducted on dividends** is worked out where a portfolio asks for it: *Settings › Portfolios › Change one*. Give all the accounts of one person the same *Person or company* there: the yearly limit is one for them all.
 
 ### Tax reports
 
@@ -199,7 +222,7 @@ The ClearTax and Winman files have the columns of those programs' own sheets. Co
 
 ### Checking against the broker
 
-**Tools → Reconcile** takes a holding statement: any sheet with an ISIN, symbol or name and a quantity. Choose the
+*Update › Check with broker* takes a holding statement: any sheet with an ISIN, symbol or name and a quantity. Choose the
 portfolio and the statement's date. Pledged shares are counted as held.
 
 ### Reports
@@ -212,13 +235,15 @@ Choices can be kept under *Saved settings*. *Report log* lists what you download
 the report for each of them, in one zip.
 
 ### Performance
-Choose a period and up to five indices. *The same money in an index* gives the index every rupee you put in or took out, on the same day. The table
+*Return*: choose a period and up to five indices. *The same money in an index* gives the index every rupee you put in or took out, on the same day. The table
 below opens by share, portfolio, person, kind of asset or adviser. A return over less than a year is not made yearly unless you ask.
 
+*Risk* takes today's holdings and carries them back over a window: it says how rough they are, not what you earned. Its figures are explained under [Analytics](#analytics).
+
 ### Strategies, advisers and benchmarks
-- **Strategy or goal**: *Tools → Strategies*, then *Assign many*; or a transaction's menu, for one or a part of one. It then stands in the rail.
-- **Adviser**: *Tools → Advisers*. A share's own adviser comes before its portfolio's.
-- **Benchmark**: *Tools → Benchmarks*, for everything, a family, a group or a portfolio. A blend joins two to five indices.
+- **Strategy or goal**: *Settings › Strategies*, then *Assign many*; or a transaction's menu, for one or a part of one. It then stands in the list at the top left.
+- **Adviser**: *Settings › Advisers*. A share's own adviser comes before its portfolio's.
+- **Benchmark**: *Settings › Benchmarks*, for everything, a family, a group or a portfolio. A blend joins two to five indices.
 
 ### How it counts
 
@@ -230,13 +255,13 @@ below opens by share, portfolio, person, kind of asset or adviser. A return over
 
 ### People
 
-**Tools → Users** adds a person and shows a code once. They choose *First time here*, and enter the code and a
+*Settings › People* adds a person and shows a code once. They choose *First time here*, and enter the code and a
 password of their own. *Read* lets them look, *write* add and change, *import* bring in files, each on a whole
 family or a single portfolio.
 
 ### If something goes wrong
 
-**Tools → History** lists every change, and every earlier version of the record. Any version can be downloaded or
+*Settings › The record* lists every change, and every earlier version of the record. Any version can be downloaded or
 brought back; bringing one back is itself a save, so nothing is lost by it. Users, their passwords and rights, and
 the audit trail stay as they are now.
 

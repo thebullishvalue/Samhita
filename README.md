@@ -6,7 +6,7 @@
 
 Portfolio Tracker · Live Prices · Performance · Risk
 
-[![Version](https://img.shields.io/badge/version-3.3.3-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-4.0.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -18,17 +18,16 @@ Portfolio Tracker · Live Prices · Performance · Risk
 SAMHITA (संहिता) is a portfolio ledger and tracker for stocks and ETFs, built with Streamlit. With a private
 store set up, it keeps every transaction of every family member and works the rest out from them:
 
-- **Portfolio**: holdings, cost, today's change, gains, dividends and XIRR, for a family, a group or one portfolio.
+- **Overview**: what a family, a group or one portfolio is worth, what today did to it, and how it is spread.
+- **Holdings**: every share with its cost, gain, dividends and XIRR; open one for its transactions and its price against what was paid.
 - **Transactions**: every entry, to search, correct or remove; contract notes, bonuses, splits, demergers and more.
-- **Import**: MProfit's transaction export, brokers' trade files, or a list of holdings. Shown before it is saved; any import can be undone.
-- **Reconcile**: a broker's holding statement set beside the record, share by share.
-- **Performance**: any period's opening value, money in and out, income, gain and return, beside the same money in an index.
-- **Strategies and goals**: a part of the holdings, seen by itself.
+- **Update**: *Trades*, from MProfit's export, brokers' files or a list of holdings, shown before they are saved and undone at will; *Corporate actions*, found for what was held; *Check with broker*, share by share.
+- **Performance**: *Return*, any period's money in and out, income, gain and return, beside the same money in an index; and *Risk*, how rough today's holdings are.
 - **Reports**: performance, capital gains, income and transactions, as Excel, PDF or CSV, under your own heading, one by one or for every portfolio at once.
-- **Tools**: families, portfolios, groups, users and what each may see, the audit trail and earlier versions.
+- **Settings**: families, portfolios, groups, strategies and goals, people and what each may see, the audit trail and earlier versions.
 
 [Setting it up](docs/GUIDE.md#the-ledger) takes a few minutes. Without a store, Samhita reads
-`Summary Report.xlsx` as it always has. Either way it reads the book three more ways:
+`Summary Report.xlsx` as it always has, on three pages of its own. With a store, the same three stand inside Overview, Performance and a share:
 
 - **Dashboard**: what the latest session did to the portfolio, holding by holding, then performance,
   concentration and composition.
@@ -125,7 +124,7 @@ Summary Report.xlsx the portfolio's holdings (the app's input)
 | [Guide](docs/GUIDE.md) | Architecture and data flow, using each mode, the input file, configuration, dependencies, requirements |
 | [Vision](docs/VISION.md) | The questions the app answers, the principles behind it, what it leaves out |
 | [Product](docs/PRODUCT.md) | What Samhita is becoming, function by function |
-| [Experience](docs/EXPERIENCE.md) | Where everything will stand and how one thing leads to the next: the design, not yet built |
+| [Experience](docs/EXPERIENCE.md) | Where everything will stand and how one thing leads to the next: the design, and how much of it is built |
 | [Plan](docs/PLAN.md) | How release 3.0 was built |
 | [Changelog](CHANGELOG.md) | Every release, newest first |
 

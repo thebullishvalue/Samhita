@@ -23,13 +23,8 @@
 
 /* A panel that holds controls needs an inside. One that holds a table does not: its rows run to the edge. */
 .stApp [class*="st-key-panel-"] :is([class*="st-key-import-body-"], .st-key-import-symbols-body, .st-key-import-twins-body, .st-key-user-code-body, .st-key-versions-body) { padding: 30px 16px 16px !important; }   /* the header overlaps its panel by 16px */
-.st-key-ledger-toolbar { margin: 2px 0 6px; }
+.st-key-ledger-toolbar { margin: 2px 0 6px; align-items: center !important; }
 .st-key-ledger-toolbar button { width: auto !important; }
-
-/* The rail's list of portfolios: names, read down. */
-[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] { gap: 2px !important; max-height: 38vh; overflow-y: auto; }
-[data-testid="stSidebar"] [data-testid="stRadio"] label[data-baseweb="radio"] { padding: 5px 0 !important; align-items: flex-start; }
-[data-testid="stSidebar"] [data-testid="stRadio"] label[data-baseweb="radio"] p { overflow-wrap: anywhere; }
 
 /* Forms in a dialog: a line of a contract note stays one line on a desk and folds in two on a phone. */
 @media (max-width: 640px) {
@@ -38,9 +33,101 @@
     .st-key-ledger-toolbar button, [data-testid="stFileUploaderDropzone"] button { min-height: 40px; }
 }
 
-/* Sensex and Nifty in the rail. */
-.ledger-indices { display: grid; gap: 4px; margin: 0 0 4px; }
-.ledger-index { display: grid; grid-template-columns: 1fr auto 58px; gap: 8px; font: 11px/1.5 "JetBrains Mono", monospace; color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
-.ledger-index span:nth-child(2) { color: var(--ink); }
-.ledger-index span:last-child { text-align: right; }
-.ledger-index .up { color: var(--long); } .ledger-index .down { color: var(--short); }
+/* ── The frame ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Buttons speak in sentences here, not in the family's small spaced capitals. */
+html body [data-testid^="stBaseButton"], html body [data-testid^="stBaseButton"] p, html body [data-testid^="stBaseButton-primary"] p,
+html body [data-testid="stPopoverButton"], html body [data-testid="stPopoverButton"] p, html body [data-testid="stFileUploaderDropzone"] button,
+html body [data-testid="stSidebar"] [data-testid^="stBaseButton"] {
+    font-family: Inter, system-ui, sans-serif !important; font-size: 13.5px !important; font-weight: 550 !important; text-transform: none !important; letter-spacing: 0 !important;
+}
+
+/* The rail: seven places in two parts, and one's own name at its foot. */
+[data-testid="stSidebar"] .st-key-rail { gap: 2px !important; padding-top: 6px; }
+.st-key-rail [data-testid="stPageLink"] > div { transform: none; }
+.st-key-rail [data-testid="stElementContainer"]:has(.rail-line) { height: 21px !important; }
+.rail-line { border-top: 1px solid var(--line); margin: 10px 4px; }
+:is(.st-key-rail, .st-key-foot, [data-testid="stPopoverBody"]) :is([data-testid="stPageLink-NavLink"], [data-testid^="stBaseButton-tertiary"]) {
+    display: flex !important; justify-content: flex-start !important; align-items: center; gap: 0 !important; column-gap: 10px !important; width: 100% !important; min-height: 38px; padding: 7px 10px !important;
+    margin: 0 !important; border: 0 !important; border-radius: 6px; background: transparent !important; color: var(--ink-secondary) !important; text-decoration: none !important;
+}
+:is(.st-key-rail, .st-key-foot, [data-testid="stPopoverBody"]) [data-testid="stPageLink-NavLink"] :is(span, div, p) { overflow: visible; }
+:is(.st-key-rail, .st-key-foot, [data-testid="stPopoverBody"]) [data-testid="stPageLink-NavLink"] p {
+    font: 550 13.5px/1.4 Inter, system-ui, sans-serif !important; color: var(--ink-secondary) !important; letter-spacing: 0 !important;
+}
+:is(.st-key-rail, .st-key-foot, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"] :is(div, span) { justify-content: flex-start; }
+:is(.st-key-rail, [data-testid="stPopoverBody"]) :is([data-testid="stPageLink-NavLink"], [data-testid^="stBaseButton-tertiary"]):hover { background: var(--surface-3, var(--surface-2)) !important; color: var(--ink) !important; }
+:is([class*="st-key-rail-"], [class*="st-key-more-"], [class*="st-key-whose-"])[class*="-on"] [data-testid^="stBaseButton-tertiary"] { background: var(--accent-fill) !important; color: var(--accent) !important; }
+:is([class*="st-key-rail-"], [class*="st-key-foot-"], [class*="st-key-more-"])[class*="-on"] [data-testid="stIconMaterial"] { color: var(--accent) !important; }
+.st-key-rail > *, .st-key-rail [data-testid="stElementContainer"], .st-key-rail [data-testid="stPageLink"] > div { width: 100% !important; margin: 0 !important; }
+:is(.st-key-rail, .st-key-foot, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"] > span { margin: 0 !important; }
+.st-key-foot [data-testid="stElementContainer"], [data-testid="stPopoverBody"] [data-testid="stElementContainer"] { margin: 0 !important; }
+[data-testid="stPopoverBody"] [data-testid="stPageLink-NavLink"] [data-testid="stIconMaterial"] { color: var(--ink-secondary) !important; }
+[data-testid="stPopoverBody"] [data-testid="stPageLink"], [data-testid="stPopoverBody"] [data-testid="stPageLink"] > div { width: 100% !important; margin: 0 !important; }
+[data-testid="stSidebarUserContent"] [data-testid="stLayoutWrapper"]:has(> .st-key-rail-me) { margin-top: auto; }
+.st-key-rail-me { padding: 24px 0 12px; }
+.st-key-rail-me [data-testid="stPopoverButton"] { justify-content: flex-start; min-height: 40px; }
+.st-key-rail-me [data-testid="stPopoverButton"] > div:last-child { margin-left: auto; }
+
+/* The header: whose, as of when, and Add. */
+.stApp:has(.st-key-head) [data-testid="stMain"] .block-container { padding-top: 44px !important; }     /* below the host's own buttons, which stand at the top right */
+.stApp:has(.st-key-head) :is([data-testid="stHeader"], [data-testid="stToolbar"]) { pointer-events: none; }
+.stApp:has(.st-key-head) [data-testid="stToolbar"] :is(button, a, [data-testid="stStatusWidget"]) { pointer-events: auto; }
+.st-key-head { border-bottom: 1px solid var(--line); padding: 0 0 12px; margin-bottom: 0; align-items: center !important; }
+.st-key-head > *, .st-key-head-whose, .st-key-head-add { width: auto !important; flex: 0 1 auto !important; min-width: 0; }
+.st-key-head-whose [data-testid="stPopoverButton"] { background: var(--surface-1) !important; border: 1px solid var(--line-strong, var(--line)) !important; min-height: 40px; }
+.st-key-head-whose [data-testid="stPopoverButton"] p { font-size: 15px !important; font-weight: 650 !important; color: var(--ink) !important; }
+.st-key-head > [data-testid="stLayoutWrapper"]:has(> .st-key-head-day) { margin-left: auto; }
+.st-key-whose_all button:disabled { background: transparent !important; border-style: dashed !important; min-height: 40px; }
+.st-key-whose_all button:disabled p { color: var(--ink-tertiary) !important; }
+.st-key-head-day { width: auto !important; flex: 0 0 auto !important; align-items: center !important; }
+.st-key-head-day [data-testid="stElementContainer"] { height: auto !important; }
+html body .stApp .st-key-head-add [data-testid="stPopoverButton"]:is(*, :hover, :focus, :active) { background: var(--accent-solid) !important; border-color: var(--accent-solid) !important; min-height: 40px; }
+.st-key-head-add [data-testid="stPopoverButton"] :is(p, svg, [data-testid="stIconMaterial"]) { color: #fff !important; }
+.head-day { font: 12.5px/1.4 Inter, system-ui, sans-serif; color: var(--ink-tertiary); white-space: nowrap; }
+.st-key-refresh p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html body .stApp .st-key-refresh button { min-width: 40px; min-height: 40px; padding: 0 !important; border: 0 !important; background: transparent !important; }
+[data-testid="stPopoverBody"] { min-width: 280px; max-height: min(70vh, 620px); overflow-y: auto; }
+[data-testid="stPopoverBody"] > div, [data-testid="stPopoverBody"] [data-testid="stVerticalBlock"] { gap: 2px !important; }
+[data-testid="stPopoverBody"] [data-testid="stElementContainer"]:has(.menu-head) { height: 32px !important; }
+.menu-head { font: 600 12px/1.4 Inter, system-ui, sans-serif; color: var(--ink-tertiary); padding: 10px 10px 2px; }
+[class*="st-key-whose_"] button > div, [class*="st-key-whose_"] button [data-testid="stMarkdownContainer"] { width: 100%; }
+[class*="st-key-whose_"] button p { display: flex; justify-content: space-between; gap: 18px; text-align: left; }
+[class*="st-key-whose_"] button p span { font: 500 12.5px/1.6 "JetBrains Mono", monospace; color: var(--ink-tertiary) !important; white-space: nowrap; }
+
+/* The page's name, and its answer. */
+[class*="st-key-page-"] > [data-testid="stElementContainer"] > [data-testid="stMarkdown"], [class*="st-key-page-"] > [data-testid="stElementContainer"] > [data-testid="stMarkdown"] > div,
+[data-testid="stMarkdown"]:has(.page-title), [data-testid="stMarkdown"]:has(.page-title) > div { width: 100% !important; }
+.page-title h1 { font: 650 26px/1.2 Inter, system-ui, sans-serif !important; letter-spacing: -.015em; color: var(--ink) !important; margin: 4px 0 4px !important; padding: 0 !important; text-transform: none !important; }
+.page-title p { font: 15px/1.5 Inter, system-ui, sans-serif !important; color: var(--ink-secondary) !important; margin: 0 0 6px !important; max-width: 78ch; overflow-wrap: anywhere; }
+html body .stApp .st-key-ledger-back button { border: 0 !important; background: transparent !important; padding: 0 !important; color: var(--accent) !important; min-height: 32px; }
+.st-key-ledger-back { margin-bottom: -14px; }
+
+/* The views of a place: a line of tabs. */
+[class*="st-key-tabs-"] [data-testid="stButtonGroup"] > div { gap: 22px !important; border-bottom: 1px solid var(--line); background: transparent !important; width: 100%; padding: 0 !important; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+[class*="st-key-tabs-"], [class*="st-key-tabs-"] [data-testid="stElementContainer"] { width: 100% !important; }
+[class*="st-key-tabs-"] [data-testid="stButtonGroup"] { background: transparent !important; border: 0 !important; width: 100% !important; }
+[class*="st-key-tabs-"] [data-testid="stButtonGroup"] button { background: transparent !important; border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important; box-shadow: none !important; padding: 9px 0 !important; min-height: 40px; flex: 0 0 auto !important; }
+[class*="st-key-tabs-"] [data-testid="stButtonGroup"] button p { color: var(--ink-tertiary) !important; font-size: 14.5px !important; white-space: nowrap; }
+[class*="st-key-tabs-"] [data-testid="stButtonGroup"] button[data-testid$="Active"] { border-bottom-color: var(--accent) !important; }
+[class*="st-key-tabs-"] [data-testid="stButtonGroup"] button[data-testid$="Active"] p { color: var(--ink) !important; }
+
+/* On a phone the places stand at the foot, under the thumb, and the rail is not needed. */
+.st-key-foot { display: none !important; }
+@media (max-width: 768px) {          /* where Streamlit folds the rail away */
+    .stApp:has(.st-key-head) :is([data-testid="stSidebar"], [data-testid="stExpandSidebarButton"]) { display: none !important; }
+    .stApp:has(.st-key-foot) [data-testid="stMain"] .block-container { padding-bottom: 96px !important; }
+    .st-key-foot { display: flex !important; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; width: 100% !important; flex-wrap: nowrap !important; background: var(--surface-1); border-top: 1px solid var(--line); padding: 4px 4px max(4px, env(safe-area-inset-bottom)); }
+    .st-key-foot > * { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
+    .st-key-foot :is([data-testid="stPageLink-NavLink"], [data-testid^="stBaseButton-tertiary"], [data-testid="stPopoverButton"]) { flex-direction: column; justify-content: center !important; gap: 1px !important; min-height: 50px; padding: 4px 0 !important; border: 0 !important; background: transparent !important; width: 100% !important; }
+    .st-key-foot :is([data-testid^="stBaseButton-tertiary"], [data-testid="stPopoverButton"]) > div { flex-direction: column; justify-content: center !important; gap: 1px !important; }
+    .st-key-foot [data-testid="stPageLink"], .st-key-foot [data-testid="stPageLink"] > div { margin: 0 !important; transform: none; }
+    .st-key-foot [data-testid] p { font-size: 11px !important; line-height: 1.3 !important; text-align: center; letter-spacing: -.01em !important; color: var(--ink-secondary) !important; }
+    .st-key-foot [class*="-on"] p { color: var(--accent) !important; }
+    .st-key-foot-more [data-testid="stPopoverButton"] > div > svg, .st-key-foot-more [data-testid="stPopoverButton"] [data-testid="stIconMaterial"]:last-child:not(:first-child) { display: none; }
+    .st-key-head { flex-wrap: wrap !important; padding-right: 0; gap: 4px 8px !important; padding-bottom: 6px; }
+    .st-key-head > [data-testid="stLayoutWrapper"]:has(> .st-key-head-day) { order: 3; flex: 1 0 100% !important; margin: 0; }
+    .st-key-head-day { width: 100% !important; justify-content: space-between; }
+    .st-key-head > [data-testid="stLayoutWrapper"]:has(> .st-key-head-add) { margin-left: auto; }
+    .page-title h1 { font-size: 23px !important; }
+}
+@media print { .st-key-foot, .st-key-head-add, .st-key-refresh { display: none !important; } }

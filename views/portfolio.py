@@ -13,9 +13,9 @@ from core import tax
 from core.engine import ZERO
 from core.strategy import CHOSEN
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
-from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail, render_top_bar
+from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, REFUSALS, a_year, apart, attempt, count, go, money, percent, period, rate, rupees, scope_name, signed, today, tone, writable, year_start)
+from views.common import (NONE, REFUSALS, a_year, apart, attempt, count, go, money, percent, period, rate, rupees, scope_family, scope_name, signed, today, tabs, title, tone, writable, year_start)
 
 Quotes = dict[str, tuple[float, float]]
 
@@ -100,12 +100,14 @@ def notices(desk: Desk, at: Scope, held: list[Holding]) -> list[dict]:
     return out
 
 
-def render(desk: Desk, at: Scope, quotes: Quotes, live: bool, as_of: str, retry) -> None:
+def render(desk: Desk, at: Scope, quotes: Quotes, retry, price) -> None:
+    """The list; or, when one is open, that share. ``price`` draws a share's price chart."""
     held = desk.holdings(at, quotes)
-    if (aid := st.session_state.get("holding")) in desk.assets():
-        _shell(desk, at, held, live, as_of)
-        return _holding(desk, at, aid, held)
-    _shell(desk, at, held, live, as_of)
+    if aid := st.session_state.get("holding"):
+        if any(t.asset == aid for p in desk.members(at) for t in desk.txns(p)):
+            return _holding(desk, at, aid, held, price)
+        st.session_state["holding"] = None          # not one of these portfolios' shares
+    _title(desk, at, held)
     render_notice_rail(notices(desk, at, held))
     if held and not quotes and any(h.symbol for h in held):
         retry("retry-ledger")
@@ -131,10 +133,9 @@ def render(desk: Desk, at: Scope, quotes: Quotes, live: bool, as_of: str, retry)
         with panel("ledger-holdings", "Holdings", context=scope_name(desk, at).upper()):
             table(desk, held, at)
     else:
-        render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or enter a contract note."
+        render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or enter a contract note, from <strong>Add</strong>."
                            if writable(desk) else "Holdings appear here once whoever keeps this portfolio enters them.",
                            eyebrow=scope_name(desk, at))
-    dialog(desk, at)
 
 
 def _sold_out(desk: Desk, at: Scope, held: list[Holding]) -> list[Holding]:
@@ -148,45 +149,26 @@ def _colour(v: Decimal) -> str:
     return {1: "success", -1: "danger", 0: "neutral"}[tone(v)]
 
 
-def _shell(desk: Desk, at: Scope, held: list[Holding], live: bool, as_of: str) -> None:
-    value, day = sum((h.value for h in held), ZERO), sum((h.today for h in held), ZERO)
-    priced, n = sum(h.source != "cost" for h in held), len(held)
-    status, colour = ("LIVE", "success") if live else ("CLOSED", "neutral")
-    if n and priced < n:
-        status, colour = f"PRICED {priced}/{n}", "warning"
+def _title(desk: Desk, at: Scope, held: list[Holding]) -> None:
+    value, n = sum((h.value for h in held), ZERO), len(held)
     if not n:
-        status, colour = "EMPTY", "neutral"
-    change = rate(day, value - day)
-    render_top_bar(eyebrow="Portfolio", target=scope_name(desk, at).upper(), price=f"₹{money(value)}" if n else None,
-                   change_pct=float(change) if change is not None and any(h.prev is not None for h in held) else None, status_label=status,
-                   status_tone=colour, meta_items=[("Holdings", str(n)), ("As of", as_of)])
+        return title("Holdings", f"{escape(scope_name(desk, at))} holds nothing now.")
+    top = max(held, key=lambda h: h.value)
+    title("Holdings", f"{n} share{'' if n == 1 else 's'}, worth ₹{money(value, 0)}." + (
+        f" The largest, {escape(top.name)}, is {float(rate(top.value, value)):.0f}% of it." if n > 1 and value else ""))
 
 
 def _toolbar(desk: Desk, at: Scope) -> None:
-    write, imports = writable(desk), writable(desk, "import")
-    if at[0] == "strategy":             # a view of other portfolios: nothing is entered in it
-        with st.container(key="ledger-toolbar", horizontal=True, gap="small"):
-            if st.button("Choose what belongs to it", type="primary"):
-                go("tools", tool="Strategies")
-            if st.button("All transactions"):
-                go("transactions")
-            st.toggle("Show sold out", key="sold_out")
-        return
-    with st.container(key="ledger-toolbar", horizontal=True, gap="small"):
-        if write:
-            if st.button("Buy or sell", type="primary"):
-                _ask(kind="trade")
-            if st.button("Other transaction"):
-                _ask(kind="add:")
-        if (imports or desk.is_admin) and st.button("Import"):
-            go("import")
-        if write and st.button("Corporate actions"):
-            go("actions", _ca_asset=None)
-        if st.button("All transactions"):
-            go("transactions")
-        if write and desk.unmatched(at) and st.button("Enter missing purchases"):
-            _ask(kind="missing")
+    with st.container(key="ledger-toolbar", horizontal=True, gap="small", vertical_alignment="center"):
         st.toggle("Show sold out", key="sold_out")
+        if at[0] == "strategy" and may_choose(desk, at) and st.button("Choose what belongs to it"):       # a view of other portfolios: nothing is entered in it
+            go("settings", "Strategies")
+        if at[0] != "strategy" and writable(desk) and desk.unmatched(at) and st.button("Enter missing purchases"):
+            _ask(kind="missing")
+
+
+def may_choose(desk: Desk, at: Scope) -> bool:
+    return desk.can_family(scope_family(desk, at), "write")
 
 
 def _ask(**what) -> None:
@@ -201,7 +183,7 @@ def _act(desk: Desk, at: Scope, act: str, row: str) -> None:
         st.session_state["holding"] = aid
         st.rerun()
     if act == "actions":
-        go("actions", _ca_asset=aid, ca_view="From the exchange")
+        go("update", "Corporate actions", _ca_asset=aid, ca_view="From the exchange")
     _ask(kind=act, asset=aid)
 
 
@@ -256,20 +238,20 @@ def register_table(desk: Desk, rows: list[dict], key: str, *, named: bool, place
                         empty="No transactions.")
 
 
-def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding]) -> None:
+def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding], price) -> None:
     asset = desk.assets()[aid]
     h = next((x for x in held if x.asset == aid), None)
-    with st.container(key="ledger-toolbar", horizontal=True, gap="small"):
-        if st.button("All holdings"):
-            st.session_state.pop("holding", None)
+    with st.container(key="ledger-back"):
+        if st.button("Holdings", icon=":material/arrow_back:", type="tertiary", key="to_holdings"):
+            st.session_state["holding"] = None
             st.rerun()
-        if writable(desk) and at[0] != "strategy":
-            if st.button("Buy or sell", type="primary"):
-                _ask(kind="trade", asset=aid)
-            if st.button("Other transaction"):
-                _ask(kind="add:", asset=aid)
-            if st.button("Set price"):
-                _ask(kind="price", asset=aid)
+    whose = escape(scope_name(desk, at))
+    if h and h.price is not None:
+        before = rate(h.today, h.value - h.today) if h.prev is not None else None
+        title(asset["name"], f"₹{money(h.price)} a share{f', {percent(before)} today' if before is not None else ''}. {whose} " + (
+            "stands where it began on it." if not tone(h.gain) else f"{'has gained' if h.gain > 0 else 'is down'} ₹{money(abs(h.gain), 0)} on what it holds."))
+    else:
+        title(asset["name"], f"{whose} holds it at cost: no price is known." if h else f"{whose} has sold it all.")
     if h:
         render_kpi_strip([
             dict(label="Held", value=count(h.qty), subtext=f"at ₹{money(h.average)} on average"),
@@ -279,8 +261,14 @@ def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding]) -> None:
             dict(label="XIRR", value=a_year(h.xirr * 100) if h.xirr is not None else NONE, subtext="A year, with dividends",
                  color_class=_colour(Decimal(str(h.xirr or 0)))),
         ], key="kpi-holding")
+    if tabs("holdings", None if h and h.symbol else ("Transactions",)) == "Price":
+        return price(h.symbol, float(h.average))
     rows = every = desk.register(at, aid)
-    first, second, third, _ = st.columns([1.6, 1.2, 1.2, 1.6])
+    first, second, third, last = st.columns([1.6, 1.2, 1.2, 1.6], vertical_alignment="bottom")
+    if writable(desk) and at[0] != "strategy":
+        with last:
+            if st.button("Set price", key="set_price"):
+                _ask(kind="price", asset=aid)
     with first:
         since, until = period(desk, at, f"hold_{aid}", second, third, "This financial year" if any(
             r["date"] >= year_start(today()).isoformat() for r in rows) else "All to date")
@@ -291,12 +279,12 @@ def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding]) -> None:
         chosen = register_table(desk, rows, f"txns_{aid}", named=False, placed=not one, balance=one)
     if chosen and chosen[0] in ("edit", "delete", "strategy"):
         _ask(kind=chosen[0], txn=int(chosen[1]))
-    dialog(desk, at)
 
 
 def render_transactions(desk: Desk, at: Scope) -> None:
     rows = desk.register(at)
-    render_top_bar(eyebrow="Portfolio", target=scope_name(desk, at).upper(), status_label="ALL TRANSACTIONS", meta_items=[("Transactions", f"{len(rows):,}")])
+    begun = min((date.fromisoformat(r["date"]) for r in rows), default=None)
+    title("Transactions", f"{len(rows):,} for {escape(scope_name(desk, at))}, since {begun:%d %b %Y}." if begun else f"Nothing is recorded for {escape(scope_name(desk, at))} yet.")
     left, middle, right = st.columns([2, 2, 2])
     kinds = left.multiselect("Kind", [k for k in KINDS if any(r["kind"] == k for r in rows)], format_func=KINDS.get, placeholder="Every kind")
     first = min((date.fromisoformat(r["date"]) for r in rows), default=today())
@@ -316,7 +304,6 @@ def render_transactions(desk: Desk, at: Scope) -> None:
         st.caption("The latest 1,500 are shown. Choose a shorter period to see earlier ones.")
     if chosen and chosen[0] in ("edit", "delete", "strategy"):
         _ask(kind=chosen[0], txn=int(chosen[1]))
-    dialog(desk, at)
 
 
 # ── the forms ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -332,6 +319,9 @@ def dialog(desk: Desk, at: Scope) -> None:
         _note_form(desk, at, what.get("asset"))
     elif kind.startswith("add:"):
         _other_form(desk, at, kind[4:], what.get("asset"))
+    elif kind == "password":
+        from views.tools import password_form
+        password_form(desk)
     elif kind == "missing":
         _missing_form(desk, at)
     elif kind == "price":

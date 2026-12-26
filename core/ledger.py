@@ -278,7 +278,7 @@ class Desk(Marks):
         return sorted({p["broker"] for p in self.portfolios() if p["broker"]})
 
     def members(self, scope: Scope) -> list[int]:
-        """The portfolios a choice in the rail stands for, less any this user may not see."""
+        """The portfolios a choice in the header stands for, less any this user may not see."""
         kind, key = scope
         if kind == "portfolio":
             return [self.portfolio(key)["id"]]

@@ -1,4 +1,4 @@
-"""Tools for what is laid over the record: strategies and goals, advisers, benchmarks."""
+"""Settings for what is laid over the record: strategies and goals, advisers, benchmarks."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def strategies(desk: Desk) -> None:
     if not seen:
         render_empty_state("Strategies belong to a whole family", "They are for those who may see all of it.", eyebrow="Strategies")
         return
-    st.caption("A strategy or goal is a part of your holdings seen by itself: give it purchases and sales, whole or in part, and choose it in the rail. "
+    st.caption("A strategy or goal is a part of your holdings seen by itself: give it purchases and sales, whole or in part, and choose it at the top of the page. "
                "Dividends, bonuses, splits and mergers follow the shares. The portfolios beneath do not change.")
     for f in seen:
         rows, write = desk.strategies(f["id"]), desk.can_family(f["id"], "write")
@@ -39,7 +39,7 @@ def strategies(desk: Desk) -> None:
             with st.container(key=f"st-go-{f['id']}", horizontal=True, vertical_alignment="bottom"):
                 one = st.selectbox("Look at one", rows, index=None, format_func=lambda r: r["name"], placeholder="Choose one to look at", label_visibility="collapsed", key=f"st_look_{f['id']}")
                 if st.button("Open it", disabled=one is None, key=f"st_open_{f['id']}"):
-                    go("portfolio", scope=("strategy", one["id"]), holding=None)
+                    go("holdings", scope=("strategy", one["id"]), holding=None)
 
 
 @st.dialog("Strategy or goal")

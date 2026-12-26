@@ -1,0 +1,268 @@
+"""The frame round every page of the ledger: the seven places, the header, the bar on a phone, and the address of what is open.
+
+An address names the place and what is open in it: ``/holdings?at=portfolio-2&share=14&tab=price``. The reader's own steps within a place are
+added to the browser's history, so Back closes a share; everything else rewrites the present entry, so Back never returns to the page just left.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Callable
+from contextlib import nullcontext
+from html import escape
+from urllib.parse import quote, urlencode, urlsplit
+
+import streamlit as st
+from streamlit.components.v1 import html as components_html
+
+from core.engine import ZERO
+from core.ledger import Desk, Scope
+from views import gate, tools
+from views.common import TABS, money, scope_name, tab_now, writable
+
+PLACES = {"overview": ("Overview", "home"), "holdings": ("Holdings", "account_balance_wallet"), "performance": ("Performance", "trending_up"),
+          "transactions": ("Transactions", "receipt_long"), "reports": ("Reports", "description"), "update": ("Update", "sync"), "settings": ("Settings", "settings")}
+#: The addresses of 3.3 and before, so that a link kept somewhere still leads to what it showed: the place, and the tab in it.
+OLD = {"": ("overview", ""), "portfolio": ("overview", ""), "dashboard": ("overview", ""), "analytics": ("performance", "Risk"), "position": ("holdings", "Price"),
+       "import": ("update", "Trades"), "actions": ("update", "Corporate actions"), "tools": ("settings", "")}
+_ON_PHONE = ("overview", "holdings", "performance", "update")
+_KINDS = ("family", "group", "entity", "strategy", "portfolio")
+
+
+def pages() -> dict[str, st.Page]:
+    """Every address, new and old. A page here is an address only: what stands on it is drawn by its place."""
+    return {k: st.Page(lambda: None, title=PLACES[OLD[k][0] if k in OLD else k][0], url_path=k, default=not k) for k in (*OLD, *PLACES)}
+
+
+def place_of(url_path: str) -> str:
+    return OLD[url_path][0] if url_path in OLD else url_path
+
+
+def may_update(desk: Desk) -> bool:
+    return bool(desk.is_admin or writable(desk) or writable(desk, "import"))
+
+
+# ── the address ──────────────────────────────────────────────────────────────────────────────────────────────────────
+def _slug(tab: str) -> str:
+    return "".join(c if c.isalnum() else "-" for c in tab.lower())
+
+
+def _read(place: str, asked: dict[str, str]) -> None:
+    """Open what an address names. Whether this user may see it is checked where it is drawn."""
+    s = st.session_state
+    kind, _, number = asked.get("at", "").partition("-")
+    if kind in _KINDS and number.isdigit():
+        s["scope"] = (kind, int(number[:9]))
+    if place == "holdings":
+        share = asked.get("share", "")
+        s["holding"] = int(share[:9]) if share.isdigit() else None
+    if place in TABS:
+        s[f"tab_{place}"] = next((t for t in TABS[place] if _slug(t) == asked.get("tab")), TABS[place][0])
+
+
+def arrive(desk: Desk, url_path: str) -> str:
+    """Settle which place this is and what is open in it, before anything is drawn."""
+    s, place, asked = st.session_state, place_of(url_path), st.query_params.to_dict()
+    sent = s.pop("_sent", False)
+    if "_place" not in s:                   # the first page of a visit
+        _read(place, asked)
+        if OLD.get(url_path, ("", ""))[1]:
+            s[f"tab_{place}"] = OLD[url_path][1]
+        if url_path == "position":
+            symbol = asked.get("symbol", "").upper()
+            s["holding"] = next((k for k, a in desk.assets().items() if symbol and a["symbol"].upper() == symbol), None)
+        s["_arrived"] = True
+    elif place != s["_place"]:
+        if not sent:
+            # The browser's own address has already changed when Back or Forward was pressed; not yet when a link was.
+            if place_of(urlsplit(st.context.url or "").path.rstrip("/").rpartition("/")[2]) == place and place in s.get("_seen", {}):
+                _read(place, s["_seen"][place])
+            else:
+                s["holding"] = None
+        s["_arrived"] = True
+    elif asked and asked != s.get("_address") and not (asked == s.get("_before") and time.monotonic() - s["_left"] < 2):
+        # Back, within the place. The browser may also send the address of a moment ago, before it has taken the new one.
+        _read(place, asked)
+        s["_address"] = asked
+    if place != s.get("_place"):
+        _shut()
+    s["_place"] = place
+    return place
+
+
+def leave(place: str, cookie: str) -> None:
+    """Write what is open to the address, last thing on the page."""
+    s = st.session_state
+    now: dict[str, str] = {}
+    if s.get("samhita_appearance") == "Slate":
+        now["theme"] = "slate"
+    if at := s.get("scope"):
+        now["at"] = f"{at[0]}-{at[1]}"
+    if place == "holdings" and s.get("holding"):
+        now["share"] = str(s["holding"])
+    if place in TABS and (place != "holdings" or "share" in now) and (tab := tab_now(place)) != TABS[place][0]:
+        now["tab"] = _slug(tab)
+    if now.get("tab") in ("price", "risk"):
+        if s.get("tf_selected", "1Y") != "1Y":
+            now["window"] = s["tf_selected"]
+        if now["tab"] == "risk" and s.get("anchor_date"):
+            now["from"] = s["anchor_date"].isoformat()
+    was, arrived = s.get("_address") or {}, s.pop("_arrived", False)
+    if not arrived and any(was.get(k) != now.get(k) for k in ("share", "tab")):
+        st.query_params.from_dict(now)      # a step of the reader's own: Back undoes it
+    if was != now:
+        s["_before"], s["_left"] = was, time.monotonic()
+    s["_address"] = now
+    s["_seen"] = {**s.get("_seen", {}), place: now}
+    names = json.dumps([place, *(k for k, (p, _) in OLD.items() if p == place)])
+    address = json.dumps("?" + urlencode(now) if now else "").replace("<", "\\u003c")
+    components_html(f"""<script>/* sidebar-popover-guard */(function(){{try{{
+        var w = window.parent, l = w.location, cut = l.pathname.lastIndexOf('/') + 1;
+        w.document.cookie = {cookie};
+        if ({names}.indexOf(l.pathname.slice(cut)) < 0) return;
+        var to = l.pathname.slice(0, cut) + '{place}';
+        if (to !== l.pathname || l.search !== {address}) w.history.replaceState(w.history.state, '', to + {address} + l.hash);
+    }}catch(e){{}}}})();</script>""", height=0)
+
+
+# ── the rail and the bar ─────────────────────────────────────────────────────────────────────────────────────────────
+def _shut() -> None:
+    """Close the open menu. Streamlit leaves one open after a choice; it is a new menu, and closed, only when it stands elsewhere in the page."""
+    st.session_state["_menu"] = st.session_state.get("_menu", 0) + 1
+
+
+def _slot():
+    """Where a menu stands: one level deeper every other time."""
+    return st.container() if st.session_state.get("_menu", 0) % 2 else nullcontext()
+
+
+def _link(made: dict, place: str, now: str, where: str) -> None:
+    title, icon = PLACES[place]
+    with st.container(key=f"{where}-{place}{'-on' if place == now else ''}"):
+        if place != now:
+            st.page_link(made[place], label=title, icon=f":material/{icon}:", width="stretch")
+        elif st.button(title, key=f"{where}_{place}", icon=f":material/{icon}:", type="tertiary", width="stretch"):
+            st.session_state["holding"] = None          # pressed while a share is open: back to the whole list
+            st.rerun()
+
+
+def _mine(desk: Desk, where: str) -> None:
+    """One's own account: how it looks, the password, the way out."""
+    s = st.session_state
+    other = "Paper" if s.get("samhita_appearance") == "Slate" else "Slate"
+    if st.button(f"Switch to {other}", key=f"{where}_look", type="tertiary", width="stretch"):
+        s["samhita_appearance"] = other
+        _shut()
+        st.rerun()
+    if st.button("Change password", key=f"{where}_password", type="tertiary", width="stretch"):
+        s["_dialog"] = {"kind": "password"}
+        _shut()
+        st.rerun()
+    if st.button("Sign out", key=f"{where}_out", type="tertiary", width="stretch"):
+        gate.sign_out()
+    if st.button("Sign out on every device", key=f"{where}_out_all", type="tertiary", width="stretch"):
+        tools.sign_out_everywhere(desk)
+
+
+def rail(desk: Desk, made: dict, now: str) -> None:
+    update = may_update(desk)
+    with st.sidebar:
+        with st.container(key="rail"):
+            for place in PLACES:
+                if place == "update" and not update:
+                    continue
+                if place == ("update" if update else "settings"):
+                    st.markdown('<div class="rail-line"></div>', unsafe_allow_html=True)
+                _link(made, place, now, "rail")
+        with st.container(key="rail-me"):
+            with _slot(), st.popover(desk.email.partition("@")[0], icon=":material/person:", width="stretch"):
+                _mine(desk, "rail")
+
+
+def foot(desk: Desk, made: dict, now: str) -> None:
+    """The same places on a phone, under the thumb. The rail is not shown there."""
+    first = [p for p in _ON_PHONE if p != "update" or may_update(desk)]
+    rest = [p for p in PLACES if p not in _ON_PHONE]
+    with st.container(key="foot", horizontal=True, gap=None):
+        for place in first:
+            _link(made, place, now, "foot")
+        with st.container(key=f"foot-more{'-on' if now in rest else ''}"), _slot(), \
+                st.popover("More", icon=":material/more_horiz:", width="stretch"):
+            for place in rest:
+                _link(made, place, now, "more")
+            _mine(desk, "foot")
+
+
+# ── the header ───────────────────────────────────────────────────────────────────────────────────────────────────────
+def _choose(at: Scope) -> None:
+    if at != st.session_state.get("scope"):
+        st.session_state["scope"] = at
+    _shut()
+
+
+def _whose(desk: Desk, at: Scope, quotes: dict) -> None:
+    """Family, groups, people, strategies and portfolios, each with what it is worth."""
+    families = desk.families()
+    for f in families:
+        fid = f["id"]
+        listed = [("", [(("family", fid), f["name"], "")]),
+                  ("Portfolios", [(("portfolio", p["id"]), p["name"], "locked" if p["locked"] else "set aside" if p["aside"] else "") for p in desk.portfolios(fid)]),
+                  ("Groups", [(("group", g["id"]), g["name"], "") for g in desk.groups(fid)]),
+                  ("People", [(("entity", e["id"]), e["name"], "") for e in desk.entities(fid)]),
+                  ("Strategies and goals", [(("strategy", x["id"]), x["name"], "") for x in desk.strategies(fid)])]
+        for heading, rows in listed:
+            if heading and rows:
+                st.markdown(f'<div class="menu-head">{heading}</div>', unsafe_allow_html=True)
+            for to, name, more in rows:
+                value = sum((h.value for h in desk.holdings(to, quotes)), ZERO)
+                with st.container(key=f"whose-{to[0]}-{to[1]}{'-on' if to == at else ''}"):
+                    st.button(f"{plain(name)}{f' · {more}' if more else ''} :gray[₹{money(value, 0)}]", key=f"whose_{to[0]}_{to[1]}", on_click=_choose, args=(to,),
+                              type="tertiary", width="stretch")
+
+
+def plain(name: str) -> str:
+    """A name as it is, where Streamlit would read marks in it as bold, a link or a colour."""
+    return "".join(f"\\{c}" if c in r"\`*_{}[]()#+-.!|~$:<>" else c for c in name)
+
+
+def _add(desk: Desk, at: Scope | None) -> None:
+    """The one way in for something new. On a share's page the share is already filled in."""
+    share = {"asset": a} if st.session_state.get("_place") == "holdings" and (a := st.session_state.get("holding")) else {}
+
+    def ask(**what) -> None:
+        st.session_state["_dialog"] = what
+        _shut()
+    if at and writable(desk) and at[0] != "strategy":
+        for label, kind in (("Buy or sell", "trade"), ("Dividend", "add:DIVIDEND"), ("Bonus or split", "add:BONUS"), ("Something else", "add:")):
+            st.button(label, key=f"add_{kind}", on_click=ask, kwargs={"kind": kind, **share}, type="tertiary", width="stretch")
+    if desk.is_admin or writable(desk, "import"):
+        def files() -> None:
+            _shut()
+            st.session_state["tab_update"] = "Trades"
+            st.session_state["_go"] = "update"
+        st.button("Import files", key="add_files", on_click=files, type="tertiary", width="stretch")
+
+
+def header(desk: Desk, at: Scope | None, place: str, quotes: dict, as_of: str, refresh: Callable[[], None]) -> None:
+    whole = place == "settings" or place == "update" and tab_now(place) != "Corporate actions"
+    with st.container(key="head", horizontal=True, vertical_alignment="center", gap="small"):
+        if at:
+            with st.container(key="head-whose"), _slot():
+                if whole:
+                    st.button("The whole record", key="whose_all", disabled=True, help="This page is about every portfolio at once.")
+                else:
+                    with st.popover(plain(scope_name(desk, at))):
+                        _whose(desk, at, quotes)
+        with st.container(key="head-day", horizontal=True, vertical_alignment="center", gap=None):
+            st.markdown(f'<span class="head-day">{escape(as_of)}</span>', unsafe_allow_html=True)
+            if at and st.button("Refresh prices", key="refresh", icon=":material/refresh:", type="tertiary", help="Read the prices again"):
+                refresh()
+        if (at and writable(desk) and at[0] != "strategy") or desk.is_admin or writable(desk, "import"):
+            with st.container(key="head-add"), _slot(), st.popover("Add", icon=":material/add:", type="primary"):
+                _add(desk, at)
+
+
+def cookie_text(name: str, every: dict[str, str]) -> str:
+    return json.dumps(f"{name}={quote(urlencode(every))}; path=/; max-age=31536000; SameSite=Lax")
+

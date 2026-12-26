@@ -18,8 +18,8 @@ from core.ledger import Desk, Scope, text
 from core.reports import excel, indian, pdf
 from core import performance as pf
 from core.statements import EARNED, GROUPS, KINDS_OF, PRICED, TAXED, Report, build
-from ui.components import render_empty_state, render_notice_rail, render_table_panel, render_top_bar
-from views.common import (NONE, a_year, attempt, count, percent, period, preset, quotes_on, scope_family, scope_name, signed, tax_choice, teller, today, unpriced, unread, when)
+from ui.components import render_empty_state, render_notice_rail, render_table_panel
+from views.common import (NONE, a_year, attempt, count, percent, period, preset, quotes_on, scope_family, scope_name, signed, tax_choice, teller, title, today, unpriced, unread, when)
 from views.portfolio import Quotes
 
 _SOON = 300                             # lines a PDF is made of at once; a longer one is made when asked for
@@ -268,7 +268,8 @@ def _kept(desk: Desk, kind: str) -> None:
 
 def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
     name = scope_name(desk, at)
-    render_top_bar(eyebrow="Portfolio", target=name.upper(), status_label="REPORTS")
+    n = sum(len(v) for v in GROUPS.values())
+    title("Reports", f"{n} reports, for {escape(name)}. Choose the kind, then the report, then its days.")
     groups = [g for g in GROUPS if at[0] != "strategy" or g not in ("Capital gains", "Tax software")]
     _keep_valid("report_group", groups)
     g, a, b, c, d = st.columns([1.5, 2.4, 1.6, 1, 1])
@@ -294,7 +295,7 @@ def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
             names = list(dict.fromkeys(m["asset"] for m in missing))
             render_notice_rail([{"kind": "warning", "title": "Sales with no purchase", "body": f"{', '.join(escape(n) for n in names[:5])}"
                                  f"{f' and {len(names) - 5} more' if len(names) > 5 else ''}: sold with no purchase recorded, so not counted here. Enter the "
-                                 "purchase, or the IPO allotment, from Portfolio."}])
+                                 "purchase, or the IPO allotment, from Holdings."}])
     if _empty(r):
         render_empty_state("Nothing to report", "There is nothing of this kind in the chosen portfolio and days.", eyebrow=kind)
         return
