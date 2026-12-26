@@ -925,6 +925,9 @@ class Desk:
         return self._join(left)
 
     def _plan(self, con, pid: int | None, rows: list[Row]) -> Plan:
+        if bad := next((r for r in rows if r.date > today() or r.date.year < 1950), None):
+            raise EntryError(f"Line {bad.line} is dated {bad.date.isoformat()}, which cannot be. If day and month are the other way round in this file, "
+                             "correct its dates. Nothing was read.")
         plan = Plan()
         fills = any(r.trade for r in rows)
         if fills:

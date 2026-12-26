@@ -192,9 +192,12 @@ def _stripped(txns: list[Txn], book: engine.Book, rows: list[Gain]) -> tuple[lis
     later.reverse()
     extra: dict[int, Decimal] = defaultdict(lambda: ZERO)       # bonus → added to the cost of each of its shares
     out = []
+    sale, before = None, {}             # what a sale's own loss adds goes to the bonus shares kept, not to those that went in the same sale
     for g, still in zip(rows, later):
-        if extra[g.buy_id]:
-            g = replace(g, cost=g.cost + extra[g.buy_id] * g.base, stripped=extra[g.buy_id] * g.base, note=g.note or "Cost includes a loss under bonus stripping")
+        if g.sale_id != sale:
+            sale, before = g.sale_id, dict(extra)
+        if more := before.get(g.buy_id):
+            g = replace(g, cost=g.cost + more * g.base, stripped=more * g.base, note=g.note or "Cost includes a loss under bonus stripping")
         b = next((t for t in bonuses.get(g.asset, ()) if g.gain < 0 and g.sold >= date(2022, 4, 1) and g.rule.term in ("Short term", "Long term")
                   and g.buy_id != t.id and after(t.date, -3) <= g.acquired < t.date <= g.sold <= after(t.date, 9) and still[t.id] > 0), None)
         if b:

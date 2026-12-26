@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v3.2.3] - 2026-12-26
+A fourth reading of 3.0, 3.1 and 3.2, by thousands of random records and damaged files.
+### Fixed
+- Bonus stripping: when a sale took bonus shares along with those sold at a loss, the loss was added to the cost of the bonus shares sold too.
+  It now joins only those kept.
+- Two bonuses or splits within some weeks, or two equal dividends on one day, found together: the second was taken for the first and left out.
+- A split entered in another ratio than the exchange's is now shown as differing.
+- A file with a date in the future, or before 1950, is refused with its line, as an entry by hand always was.
+### Changed
+- Finding corporate actions is about four times faster on a large record.
+
 ## [v3.2.2] - 2026-12-26
 A third reading of 3.0, 3.1 and 3.2 together, for what one does to another.
 ### Added

@@ -427,3 +427,37 @@ def test_unrealised_says_when_it_turns_long(owner, two):  # noqa: F811
     held[0].price = D(130)
     r = build("Unrealised capital gains", owner, ("portfolio", p), date(2024, 4, 1), date(2025, 3, 31), held)
     assert [(x[1], x[6], x[7]) for x in r.rows[:2]] == [("Short term", 300, date(2025, 9, 3)), ("Long term", 300, None)]
+
+
+def test_a_sale_s_loss_joins_only_the_bonus_shares_kept():
+    txns = [Txn(1, date(2023, 7, 28), "BUY", 1, D(1), D(0), D(754)), Txn(2, date(2023, 8, 7), "BONUS", 1, D(2)),
+            Txn(3, date(2023, 10, 6), "SELL", 1, D(2), D(0), D(705)), Txn(4, date(2024, 1, 5), "SELL", 1, D(1), D(0), D(500))]
+    got = tax.gains(txns, engine.run(txns), lambda a: "EQUITY", lambda a: None)
+    assert [g.gain for g in got] == [0, D("352.5"), D("98.5")]
+
+
+def test_actions_close_together_are_each_counted(owner, two):  # noqa: F811
+    p = two[1]
+    buy(owner, p, qty=100)
+    sym = {aid(owner): "ALPHA"}
+    found = [act("BONUS", "2024-06-03", 1, "1:1"), act("BONUS", "2024-07-15", 1, "1:1 again"), act("SPLIT", "2024-08-01", 2), act("SPLIT", "2024-09-01", 5)]
+    got = owner.due([p], found, sym)
+    assert [(d.kind, d.state, d.qty) for d in got] == [("BONUS", "new", 100), ("BONUS", "new", 200), ("SPLIT", "new", 0), ("SPLIT", "new", 0)]
+    owner.apply_actions(got, found, sym, "x")
+    assert owner.book(p).held(aid(owner))[0] == 4000 and {d.state for d in owner.due([p], found, sym)} == {"here"}
+
+
+def test_a_split_entered_with_another_ratio_differs(owner, two):  # noqa: F811
+    p = two[1]
+    buy(owner, p, qty=100)
+    owner.add(p, "SPLIT", "Alpha", date(2024, 6, 3), ratio=2)
+    assert [d.state for d in owner.due([p], [act("SPLIT", "2024-06-03", 5)], {aid(owner): "ALPHA"})] == ["differs"]
+
+
+@pytest.mark.parametrize("day", [date(9999, 12, 31), date(1, 1, 1)])
+def test_a_file_with_a_date_that_cannot_be_is_refused(owner, two, day):  # noqa: F811
+    rows = [Row(2, date(2024, 1, 1), "BUY", "Alpha", D(1), D(1), D(1)), Row(3, day, "BUY", "Alpha", D(1), D(1), D(1))]
+    for work in (lambda: owner.plan(two[1], rows), lambda: owner.import_rows(two[1], rows, "f", "x")):
+        with pytest.raises(EntryError, match="Line 3"):
+            work()
+    assert not owner.txns(two[1])

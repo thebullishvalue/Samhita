@@ -90,14 +90,18 @@ def due(txns: list[Txn], found: list[Action], symbols: dict[int, str], portfolio
         skip: Callable[[tuple], bool] = lambda key: False) -> list[Due]:
     """What each action found means here, oldest first. One that is new counts for those after it, unless ``skip`` says it is left out.
     Tax on dividends is worked out after, by ``deduct``: it needs all the accounts of a person."""
-    mine = list(txns)
     assets: dict[str, list[int]] = defaultdict(list)
     for a in {t.asset for t in txns}:
         if symbols.get(a):
             assets[symbols[a]].append(a)
-    group = _together(mine)
+    group = _together(txns)
+    mine: dict[int, list[Txn]] = defaultdict(list)      # by the shares that go together
+    for t in txns:
+        mine[id(group[t.asset])].append(t)
     used: set[int] = set()
-    paid = {(a.symbol, a.day) for a in found if a.kind in ("DIVIDEND", "DISTRIBUTION")}
+    days: dict[tuple, set[date]] = defaultdict(set)     # an entry on the day of another such action is that one's
+    for a in found:
+        days[a.symbol, "INCOME" if a.kind in ("DIVIDEND", "DISTRIBUTION") else a.kind].add(a.day)
     whole: dict[tuple, list[Decimal]] = defaultdict(list)       # an interim and a final dividend can fall on one day
     for a in found:
         if a.kind in ("DIVIDEND", "DISTRIBUTION"):
@@ -105,7 +109,7 @@ def due(txns: list[Txn], found: list[Action], symbols: dict[int, str], portfolio
     out: list[Due] = []
     for a in sorted((a for a in found if a.symbol in assets), key=lambda a: (a.day, a.symbol, _ORDER.get(a.kind, 2))):
         for aid in assets[a.symbol]:
-            near = [t for t in mine if t.asset in group[aid]]
+            near = mine[id(group[aid])]
             held = engine.run((t for t in near if t.date < a.day), None).held(aid)[0]
             if held <= 0:
                 continue
@@ -113,11 +117,12 @@ def due(txns: list[Txn], found: list[Action], symbols: dict[int, str], portfolio
                 for t in near:
                     if t.asset == aid and t.date == a.day and t.kind == "SPLIT" and t.ratio:
                         held *= t.ratio
-            d = _one(a, aid, held, near, used, portfolio, {day for s, day in paid if s == a.symbol}, whole[a.symbol, a.day])
+            d = _one(a, aid, held, near, used, portfolio, days[a.symbol, "INCOME" if a.kind in ("DIVIDEND", "DISTRIBUTION") else a.kind], whole[a.symbol, a.day])
             out.append(d)
             if d.state == "new" and not skip(d.key):
-                extra = Txn(10 ** 9 + len(mine), a.day, d.kind, aid, d.qty, ZERO, d.amount, ratio=d.ratio)
-                mine.append(extra)
+                extra = Txn(10 ** 9 + len(out), a.day, d.kind, aid, d.qty, ZERO, d.amount, ratio=d.ratio)
+                near.append(extra)
+                used.add(extra.id)      # it is this action, and cannot stand for the next
                 if d.kind == "MERGER":  # what it turned into may be new to the record: here it only has to be gone
                     extra.qty = held
     return out
@@ -129,7 +134,7 @@ def _one(a: Action, aid: int, held: Decimal, near: list[Txn], used: set[int], po
     here = [t for t in near if t.asset == aid and t.id not in used and a.day - timedelta(days=3) <= t.date <= a.day + _LATE]
 
     def stands(kinds: set[str]) -> Txn | None:
-        got = min((t for t in here if t.kind in kinds), key=lambda t: abs((t.date - a.day).days), default=None)
+        got = min((t for t in here if t.kind in kinds and (t.date == a.day or t.date not in paid)), key=lambda t: abs((t.date - a.day).days), default=None)
         if got:
             used.add(got.id)
         return got
@@ -152,7 +157,9 @@ def _one(a: Action, aid: int, held: Decimal, near: list[Txn], used: set[int], po
         return replace(d, state="here" if abs(same.amount - amount) < 1 else "differs", there=same.amount)
     if a.kind == "SPLIT":
         d = replace(d, ratio=a.value, qty=ZERO)
-        return replace(d, state="here") if stands({"SPLIT"}) else d
+        same = stands({"SPLIT"})
+        return d if same is None else replace(d, state="differs", there=held * same.ratio) if same.ratio and abs(same.ratio - a.value) > _PAISA / 100 else (
+            replace(d, state="here"))
     got = (held * a.value).to_integral_value(ROUND_FLOOR)
     d = replace(d, qty=got, other=a.other, ratio=a.kept if a.kind == "DEMERGER" else None)
     if same := stands({a.kind}):
