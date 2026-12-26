@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.0.1] - 2026-12-26
+A second audit of the new frame.
+### Fixed
+- **Choosing a portfolio and then opening a place seen before went back to the portfolio chosen when it was last seen.** Opening a place was
+  taken for the browser's Back. The two are now told apart for certain, and the choice holds everywhere until it is changed.
+- Back, pressed a second or two after opening a share, was passed over: the address changed and the page did not.
+### Changed
+- The browser's tab and its history name the place, so that they can be told apart.
+
 ## [v4.0.0] - 2026-12-26
 A new frame: where everything stands, and how one thing leads to the next. The first of five stages set out in [EXPERIENCE.md](docs/EXPERIENCE.md).
 No calculation, record or right is changed.

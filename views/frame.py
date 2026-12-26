@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from contextlib import nullcontext
 from html import escape
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import quote, urlencode
 
 import streamlit as st
 from streamlit.components.v1 import html as components_html
@@ -75,13 +75,10 @@ def arrive(desk: Desk, url_path: str) -> str:
         s["_arrived"] = True
     elif place != s["_place"]:
         if not sent:
-            # The browser's own address has already changed when Back or Forward was pressed; not yet when a link was.
-            if place_of(urlsplit(st.context.url or "").path.rstrip("/").rpartition("/")[2]) == place and place in s.get("_seen", {}):
-                _read(place, s["_seen"][place])
-            else:
-                s["holding"] = None
+            # Every step the reader takes in the app goes through ``_go`` and is marked; what is not marked is Back or Forward.
+            _read(place, s.get("_seen", {}).get(place) or asked)
         s["_arrived"] = True
-    elif asked and asked != s.get("_address") and not (asked == s.get("_before") and time.monotonic() - s["_left"] < 2):
+    elif asked and asked != s.get("_address") and not (asked == s.get("_before") and time.monotonic() - s["_left"] < 0.8):
         # Back, within the place. The browser may also send the address of a moment ago, before it has taken the new one.
         _read(place, asked)
         s["_address"] = asked
@@ -137,14 +134,18 @@ def _slot():
     return st.container() if st.session_state.get("_menu", 0) % 2 else nullcontext()
 
 
-def _link(made: dict, place: str, now: str, where: str) -> None:
+def _open(place: str, here: bool) -> None:
+    st.session_state["holding"] = None                  # the whole list, also when pressed while a share is open
+    if not here:
+        st.session_state["_go"] = place
+    _shut()
+
+
+def _link(place: str, now: str, where: str) -> None:
     title, icon = PLACES[place]
     with st.container(key=f"{where}-{place}{'-on' if place == now else ''}"):
-        if place != now:
-            st.page_link(made[place], label=title, icon=f":material/{icon}:", width="stretch")
-        elif st.button(title, key=f"{where}_{place}", icon=f":material/{icon}:", type="tertiary", width="stretch"):
-            st.session_state["holding"] = None          # pressed while a share is open: back to the whole list
-            st.rerun()
+        # A button, not Streamlit's own link: that says nothing of itself, and could not be told from Back.
+        st.button(title, key=f"{where}_{place}", icon=f":material/{icon}:", type="tertiary", width="stretch", on_click=_open, args=(place, place == now))
 
 
 def _mine(desk: Desk, where: str) -> None:
@@ -165,7 +166,7 @@ def _mine(desk: Desk, where: str) -> None:
         tools.sign_out_everywhere(desk)
 
 
-def rail(desk: Desk, made: dict, now: str) -> None:
+def rail(desk: Desk, now: str) -> None:
     update = may_update(desk)
     with st.sidebar:
         with st.container(key="rail"):
@@ -174,23 +175,23 @@ def rail(desk: Desk, made: dict, now: str) -> None:
                     continue
                 if place == ("update" if update else "settings"):
                     st.markdown('<div class="rail-line"></div>', unsafe_allow_html=True)
-                _link(made, place, now, "rail")
+                _link(place, now, "rail")
         with st.container(key="rail-me"):
             with _slot(), st.popover(desk.email.partition("@")[0], icon=":material/person:", width="stretch"):
                 _mine(desk, "rail")
 
 
-def foot(desk: Desk, made: dict, now: str) -> None:
+def foot(desk: Desk, now: str) -> None:
     """The same places on a phone, under the thumb. The rail is not shown there."""
     first = [p for p in _ON_PHONE if p != "update" or may_update(desk)]
     rest = [p for p in PLACES if p not in _ON_PHONE]
     with st.container(key="foot", horizontal=True, gap=None):
         for place in first:
-            _link(made, place, now, "foot")
+            _link(place, now, "foot")
         with st.container(key=f"foot-more{'-on' if now in rest else ''}"), _slot(), \
                 st.popover("More", icon=":material/more_horiz:", width="stretch"):
             for place in rest:
-                _link(made, place, now, "more")
+                _link(place, now, "more")
             _mine(desk, "foot")
 
 

@@ -1461,8 +1461,9 @@ def _ledger(progress_slot) -> None:
         st.session_state["_sent"] = True
         st.switch_page(made[to])
     place = frame.arrive(desk, page.url_path)
+    st.set_page_config(page_title=f"{frame.PLACES[place][0]} · Samhita")      # so that the browser's tabs and history tell the places apart
     scope = ledger.scope(desk)
-    frame.rail(desk, made, place)
+    frame.rail(desk, place)
 
     # One fetch, for every share this user may see: choosing another portfolio then waits for nothing.
     epoch = _epoch()
@@ -1565,7 +1566,7 @@ def _ledger(progress_slot) -> None:
         else:
             reports.render(desk, scope, pairs, as_of)
     portfolio.dialog(desk, scope)       # asked for on the page
-    frame.foot(desk, made, place)
+    frame.foot(desk, place)
     frame.leave(place, frame.cookie_text(VIEW_COOKIE, _view_state(place)[1]))
     _render_footer()
 

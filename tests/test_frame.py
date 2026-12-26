@@ -24,7 +24,7 @@ class Params(dict):
 @pytest.fixture
 def browser(monkeypatch):
     """A visit: what the session keeps, what the address says, and which page the browser says it is on."""
-    st = SimpleNamespace(session_state={}, query_params=Params(), context=SimpleNamespace(url="http://x/"))
+    st = SimpleNamespace(session_state={}, query_params=Params())
     monkeypatch.setattr(frame, "st", st)
     monkeypatch.setattr(common, "st", st)
     monkeypatch.setattr(frame, "components_html", lambda *a, **k: None)
@@ -35,13 +35,14 @@ DESK = SimpleNamespace(assets=lambda: {7: {"symbol": "ALPHA"}, 8: {"symbol": ""}
 
 
 def visit(st, path, link=True, **asked):
-    """Go to an address. A link is told of before the browser's own address has changed; Back and Forward, after, and without what was open."""
-    if not link or "_place" not in st.session_state:
-        st.context.url = f"http://x/{path}"
+    """Go to an address: by a button of the app's own, which marks the step, or by Back and Forward, which do not."""
+    if link and "_place" in st.session_state:
+        frame._open(path, False)
+        assert st.session_state.pop("_go") == path
+        st.session_state["_sent"] = True
     st.query_params.from_dict(asked)
     place = frame.arrive(DESK, path)
     frame.leave(place, '""')
-    st.context.url = f"http://x/{place}"
     return place
 
 
@@ -83,6 +84,15 @@ def test_a_link_opens_the_list_and_back_opens_the_share(browser):
     visit(browser, "reports")
     visit(browser, "holdings")
     assert browser.session_state["holding"] is None
+
+
+def test_a_place_seen_before_shows_the_portfolio_chosen_since(browser):
+    visit(browser, "holdings", at="portfolio-1")
+    visit(browser, "overview")
+    browser.session_state["scope"] = ("portfolio", 2)
+    frame.leave("overview", '""')
+    visit(browser, "holdings")
+    assert browser.session_state["scope"] == ("portfolio", 2)
 
 
 def test_opening_a_share_is_a_step_that_back_undoes(browser):

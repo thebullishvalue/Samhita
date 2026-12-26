@@ -43,26 +43,19 @@ html body [data-testid="stSidebar"] [data-testid^="stBaseButton"] {
 
 /* The rail: seven places in two parts, and one's own name at its foot. */
 [data-testid="stSidebar"] .st-key-rail { gap: 2px !important; padding-top: 6px; }
-.st-key-rail [data-testid="stPageLink"] > div { transform: none; }
 .st-key-rail [data-testid="stElementContainer"]:has(.rail-line) { height: 21px !important; }
 .rail-line { border-top: 1px solid var(--line); margin: 10px 4px; }
-:is(.st-key-rail, .st-key-foot, [data-testid="stPopoverBody"]) :is([data-testid="stPageLink-NavLink"], [data-testid^="stBaseButton-tertiary"]) {
+:is(.st-key-rail, .st-key-foot, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"] {
     display: flex !important; justify-content: flex-start !important; align-items: center; gap: 0 !important; column-gap: 10px !important; width: 100% !important; min-height: 38px; padding: 7px 10px !important;
     margin: 0 !important; border: 0 !important; border-radius: 6px; background: transparent !important; color: var(--ink-secondary) !important; text-decoration: none !important;
 }
-:is(.st-key-rail, .st-key-foot, [data-testid="stPopoverBody"]) [data-testid="stPageLink-NavLink"] :is(span, div, p) { overflow: visible; }
-:is(.st-key-rail, .st-key-foot, [data-testid="stPopoverBody"]) [data-testid="stPageLink-NavLink"] p {
-    font: 550 13.5px/1.4 Inter, system-ui, sans-serif !important; color: var(--ink-secondary) !important; letter-spacing: 0 !important;
-}
 :is(.st-key-rail, .st-key-foot, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"] :is(div, span) { justify-content: flex-start; }
-:is(.st-key-rail, [data-testid="stPopoverBody"]) :is([data-testid="stPageLink-NavLink"], [data-testid^="stBaseButton-tertiary"]):hover { background: var(--surface-3, var(--surface-2)) !important; color: var(--ink) !important; }
+:is(.st-key-rail, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"]:hover { background: var(--surface-3, var(--surface-2)) !important; color: var(--ink) !important; }
 :is([class*="st-key-rail-"], [class*="st-key-more-"], [class*="st-key-whose-"])[class*="-on"] [data-testid^="stBaseButton-tertiary"] { background: var(--accent-fill) !important; color: var(--accent) !important; }
 :is([class*="st-key-rail-"], [class*="st-key-foot-"], [class*="st-key-more-"])[class*="-on"] [data-testid="stIconMaterial"] { color: var(--accent) !important; }
-.st-key-rail > *, .st-key-rail [data-testid="stElementContainer"], .st-key-rail [data-testid="stPageLink"] > div { width: 100% !important; margin: 0 !important; }
+.st-key-rail > *, .st-key-rail [data-testid="stElementContainer"] { width: 100% !important; margin: 0 !important; }
 :is(.st-key-rail, .st-key-foot, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"] > span { margin: 0 !important; }
 .st-key-foot [data-testid="stElementContainer"], [data-testid="stPopoverBody"] [data-testid="stElementContainer"] { margin: 0 !important; }
-[data-testid="stPopoverBody"] [data-testid="stPageLink-NavLink"] [data-testid="stIconMaterial"] { color: var(--ink-secondary) !important; }
-[data-testid="stPopoverBody"] [data-testid="stPageLink"], [data-testid="stPopoverBody"] [data-testid="stPageLink"] > div { width: 100% !important; margin: 0 !important; }
 [data-testid="stSidebarUserContent"] [data-testid="stLayoutWrapper"]:has(> .st-key-rail-me) { margin-top: auto; }
 .st-key-rail-me { padding: 24px 0 12px; }
 .st-key-rail-me [data-testid="stPopoverButton"] { justify-content: flex-start; min-height: 40px; }
@@ -118,9 +111,8 @@ html body .stApp .st-key-ledger-back button { border: 0 !important; background: 
     .stApp:has(.st-key-foot) [data-testid="stMain"] .block-container { padding-bottom: 96px !important; }
     .st-key-foot { display: flex !important; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; width: 100% !important; flex-wrap: nowrap !important; background: var(--surface-1); border-top: 1px solid var(--line); padding: 4px 4px max(4px, env(safe-area-inset-bottom)); }
     .st-key-foot > * { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
-    .st-key-foot :is([data-testid="stPageLink-NavLink"], [data-testid^="stBaseButton-tertiary"], [data-testid="stPopoverButton"]) { flex-direction: column; justify-content: center !important; gap: 1px !important; min-height: 50px; padding: 4px 0 !important; border: 0 !important; background: transparent !important; width: 100% !important; }
+    .st-key-foot :is([data-testid^="stBaseButton-tertiary"], [data-testid="stPopoverButton"]) { flex-direction: column; justify-content: center !important; gap: 1px !important; min-height: 50px; padding: 4px 0 !important; border: 0 !important; background: transparent !important; width: 100% !important; }
     .st-key-foot :is([data-testid^="stBaseButton-tertiary"], [data-testid="stPopoverButton"]) > div { flex-direction: column; justify-content: center !important; gap: 1px !important; }
-    .st-key-foot [data-testid="stPageLink"], .st-key-foot [data-testid="stPageLink"] > div { margin: 0 !important; transform: none; }
     .st-key-foot [data-testid] p { font-size: 11px !important; line-height: 1.3 !important; text-align: center; letter-spacing: -.01em !important; color: var(--ink-secondary) !important; }
     .st-key-foot [class*="-on"] p { color: var(--accent) !important; }
     .st-key-foot-more [data-testid="stPopoverButton"] > div > svg, .st-key-foot-more [data-testid="stPopoverButton"] [data-testid="stIconMaterial"]:last-child:not(:first-child) { display: none; }
