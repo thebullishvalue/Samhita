@@ -16,7 +16,7 @@ from core.strategy import CHOSEN
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
 from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, REFUSALS, a_year, apart, attempt, count, forget, go, kinds, money, own_days, percent, period, preset, rate, rupees, scope_family, scope_name, signed, today, tabs, title, tone, writable, year_start)
+from views.common import (NONE, REFUSALS, a_year, apart, attempt, count, forget, go, kinds, money, nothing_yet, own_days, percent, period, preset, rate, rupees, scope_family, scope_name, signed, today, tabs, title, tone, writable, year_start)
 
 Quotes = dict[str, tuple[float, float]]
 
@@ -128,9 +128,7 @@ def render(desk: Desk, at: Scope, quotes: Quotes, retry, price) -> None:
         st.session_state["holding"] = None          # not one of these portfolios' shares
     _title(desk, at, held)
     if not desk.register(at):
-        render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or enter a contract note, from <strong>Add</strong>."
-                           if writable(desk) else "Holdings appear here once whoever keeps this portfolio enters them.",
-                           eyebrow=scope_name(desk, at))
+        nothing_yet(desk, at)
         return
     render_notice_rail(notices(held))
     if held and not quotes and any(h.symbol for h in held):
@@ -175,7 +173,7 @@ def _toolbar(desk: Desk, at: Scope, held: list[Holding], gone: list[Holding]) ->
             by = st.selectbox("Group", ways, index=ways.index(now) if now in ways else 0, format_func=_GROUPED.get, key=f"group_{len(ways)}", label_visibility="collapsed", width=170)
             st.session_state["_grouped"] = by       # kept while other pages are open
         if at[0] == "strategy" and may_choose(desk, at) and st.button("Choose what belongs to it"):       # a view of other portfolios: nothing is entered in it
-            go("settings", "Strategies")
+            _ask(kind="set:lines", id=at[1])
         if held:
             st.download_button("Download", _file(desk, at, held), f"Holdings {today():%Y-%m-%d}.xlsx",
                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="holdings_file", on_click="ignore", help="What is held, as an Excel file")
@@ -407,8 +405,7 @@ def render_transactions(desk: Desk, at: Scope) -> None:
     title("Transactions", f"{len(rows):,} for {escape(scope_name(desk, at))}, since {begun:%d %b %Y}." if begun else f"Nothing is recorded for {escape(scope_name(desk, at))} yet.")
     names = {r["asset_id"]: r["asset"] for r in rows}
     if begun is None:
-        render_empty_state("No transactions", "They are on the shares given to this strategy, and none is yet." if at[0] == "strategy" else
-                           "Import a file under Update, or press Add at the top.", eyebrow=scope_name(desk, at))
+        nothing_yet(desk, at)
         return
     own = own_days("reg")
     one, left, middle, *rest = st.columns(3 + 2 * own)
@@ -480,7 +477,10 @@ def dialog(desk: Desk, at: Scope) -> None:
         return
     st.session_state["_form"] = st.session_state.get("_form", 0) + 1
     kind, at = what["kind"], what.get("at", at)
-    if kind == "trade":
+    if kind.startswith("set:"):
+        from views.tools import form
+        form(desk, what)
+    elif kind == "trade":
         st.session_state["note_rows"] = 1
         st.session_state.pop("_note_warn", None)
         _note_form(desk, at, what.get("asset"))
@@ -545,7 +545,7 @@ def _place(desk: Desk, at: Scope, key: str) -> int | None:
     options = writable(desk)
     ids = [p["id"] for p in options]
     if not ids:
-        st.error("There is no portfolio you may write in.")
+        st.error("There is no portfolio you may change.")
         return None
     names = {p["id"]: p["name"] if len(desk.families()) < 2 else f"{p['name']} · {p['family']}" for p in options}
     inside = [i for i in desk.members(at) if i in ids]

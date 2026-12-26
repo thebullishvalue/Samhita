@@ -37,6 +37,7 @@ _NEEDS_QTY = {"BUY", "SELL", "IPO", "RIGHTS", "OPENING", "BONUS", "REINVEST", "B
 _NEEDS_AMOUNT = {"DIVIDEND", "DISTRIBUTION", "INSTALMENT", "CAPITAL_RETURN"}
 #: Changing one side of these alone would lose or invent shares, so they are deleted whole and entered again.
 _PAIRED = {"DEMERGER", "DEMERGER_IN", "MERGER", "MERGER_IN", "TRANSFER_IN", "TRANSFER_OUT"}
+_HEADING = {"firm": "name", "address": "address", "contact": "email or phone"}
 _RENAMED = "renamed here"              # the source of a share's own earlier names, among the aliases
 Scope = tuple[str, int]
 
@@ -157,6 +158,7 @@ class Desk(Marks):
         self.user_id = user_id
         row = self._user(record.con)
         self.email, self.name, self.role = row["email"], row["name"], row["role"]
+        self._inside: sqlite3.Connection | None = None      # the save under way, when several changes make one
 
     # ── rights ───────────────────────────────────────────────────────────────────────────────────────────────────
     def _user(self, con: sqlite3.Connection) -> sqlite3.Row:
@@ -212,7 +214,20 @@ class Desk(Marks):
             memo[key] = work()
         return memo[key]
 
+    def together(self, message: str, work: Callable[[], Any]) -> Any:
+        """Do several changes as one save: all of them or none, and one version of the record."""
+        def change(con):
+            self._inside = con
+            try:
+                return work()
+            finally:
+                self._inside = None
+        return self._save(message, change)
+
     def _save(self, message: str, change: Callable[[sqlite3.Connection], Any]) -> Any:
+        if self._inside is not None:
+            return change(self._inside)
+
         def both(con):
             out = change(con)
             self._put_waiting(con, rows)
@@ -313,7 +328,7 @@ class Desk(Marks):
             self._need_admin(con)
             old = con.execute("SELECT * FROM family WHERE id=?", (fid,)).fetchone()
             con.execute("UPDATE family SET name=? WHERE id=?", (name, fid))
-            self._log(con, "Family renamed", name, before=old)
+            self._log(con, "Family renamed", name, before={"name": old["name"]} if old else None, after={"name": name})
         self._save("family renamed", change)
 
     def delete_family(self, fid: int) -> None:
@@ -351,20 +366,45 @@ class Desk(Marks):
             values = (family, self._named(con, "entity", entity, family_id=family), name, full_name.strip(),
                       self._named(con, "broker", broker), int(trading), int(aside))
             if pid is None:
-                new = con.execute("INSERT INTO portfolio (family_id,entity_id,name,full_name,broker_id,trading,aside) "
-                                  "VALUES (?,?,?,?,?,?,?)", values).lastrowid
+                # Never the number of one that was deleted: the history would tell of that one under this one's name.
+                new = con.execute("INSERT INTO portfolio (id,family_id,entity_id,name,full_name,broker_id,trading,aside) VALUES ("
+                                  "(SELECT 1 + max(ifnull((SELECT max(id) FROM portfolio), 0), ifnull((SELECT max(portfolio_id) FROM audit), 0))),?,?,?,?,?,?,?)", values).lastrowid
                 self._log(con, "Portfolio added", name, new)
                 return new
             self._need(con, pid, "write")
-            old = con.execute("SELECT * FROM portfolio WHERE id=?", (pid,)).fetchone()
+            old, was = con.execute("SELECT * FROM portfolio WHERE id=?", (pid,)).fetchone(), self._as_told(con, pid)
             con.execute("UPDATE portfolio SET family_id=?,entity_id=?,name=?,full_name=?,broker_id=?,trading=?,aside=? WHERE id=?",
                         (*values, pid))
             if old["family_id"] != family:
                 con.execute("DELETE FROM grp_member WHERE portfolio_id=?", (pid,))
                 con.execute("DELETE FROM assignment WHERE txn_id IN (SELECT id FROM txn WHERE portfolio_id=?)", (pid,))
-            self._log(con, "Portfolio changed", name, pid, before=old)
+            if (now := self._as_told(con, pid)) != was:
+                self._log(con, "Portfolio changed", name, pid, before=was, after=now)
             return pid
         return self._save("portfolio saved", change)
+
+    @staticmethod
+    def _as_told(con, pid: int) -> dict:
+        """A portfolio in the words its form has, for the history."""
+        return dict(con.execute("""SELECT p.name "name", p.full_name "full name", ifnull(e.name, '') "person", ifnull(b.name, '') "broker", f.name "family",
+            iif(p.trading, 'yes', 'no') "for trading", iif(p.aside, 'yes', 'no') "left out of the total" FROM portfolio p JOIN family f ON f.id=p.family_id
+            LEFT JOIN entity e ON e.id=p.entity_id LEFT JOIN broker b ON b.id=p.broker_id WHERE p.id=?""", (pid,)).fetchone())
+
+    def set_groups(self, pid: int, groups: Iterable[int]) -> None:
+        """The groups a portfolio stands in, of its own family's."""
+        groups = set(groups)
+
+        def change(con):
+            family = con.execute("SELECT family_id FROM portfolio WHERE id=?", (pid,)).fetchone()["family_id"]
+            if not self._family_right(con, family, "write"):
+                raise AccessError("You do not have the right to do that.")
+            names = {r["id"]: r["name"] for r in con.execute("SELECT id, name FROM grp WHERE family_id=? ORDER BY name", (family,))}
+            had = {r[0] for r in con.execute("SELECT grp_id FROM grp_member WHERE portfolio_id=?", (pid,))}
+            con.execute("DELETE FROM grp_member WHERE portfolio_id=?", (pid,))
+            con.executemany("INSERT INTO grp_member VALUES (?,?)", [(g, pid) for g in groups & set(names)])
+            self._log(con, "Groups set", ", ".join(n for g, n in names.items() if g in groups) or "none", pid,
+                      before={"groups": ", ".join(n for g, n in names.items() if g in had)}, after={"groups": ", ".join(n for g, n in names.items() if g in groups)})
+        self._save("groups set", change)
 
     def lock_portfolio(self, pid: int, locked: bool) -> None:
         def change(con):
@@ -408,8 +448,9 @@ class Desk(Marks):
         def change(con):
             if not self._family_right(con, family, "write"):
                 raise AccessError("You do not have the right to do that.")
+            old = con.execute("SELECT name FROM grp WHERE id=? AND family_id=?", (gid, family)).fetchone()
             con.execute("DELETE FROM grp WHERE id=? AND family_id=?", (gid, family))
-            self._log(con, "Group deleted")
+            self._log(con, "Group deleted", old["name"] if old else "")
         self._save("group deleted", change)
 
     # ── shares ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -467,7 +508,7 @@ class Desk(Marks):
             if old["name"] != name:     # so that a file which still uses the old name finds it
                 con.execute("DELETE FROM alias WHERE source=? AND name=?", (_RENAMED, name))
                 con.execute("INSERT INTO alias VALUES (?,?,?) ON CONFLICT DO UPDATE SET asset_id=excluded.asset_id", (_RENAMED, old["name"], aid))
-            self._log(con, "Share renamed", name, before=old)
+            self._log(con, "Share renamed", name, before={"name": old["name"]}, after={"name": name})
         self._save("share renamed", change)
 
     def twins(self, listed=None) -> list[tuple[dict, dict]]:
@@ -1297,7 +1338,7 @@ class Desk(Marks):
                 got = con.execute("SELECT id FROM asset WHERE name=?", (meant,)).fetchone()
                 if got:
                     con.execute("INSERT INTO alias VALUES (?,?,?) ON CONFLICT DO UPDATE SET asset_id=excluded.asset_id", (kind, said, got["id"]))
-            self._log(con, "Import", f"{file[:200]}: {len(todo)} of {len(rows)} added", pid)
+            self._log(con, "Import", f"{file[:200]}: {len(todo):,} of {len(rows):,} added", pid)
             return iid
         return self._save(f"import: {len(given)} rows read", change)
 
@@ -1334,7 +1375,7 @@ class Desk(Marks):
             con.execute("UPDATE import SET undone_at=? WHERE id=?", (_stamp(), iid))
             con.execute("""DELETE FROM account WHERE portfolio_id=? AND NOT EXISTS (SELECT 1 FROM trade WHERE portfolio_id=account.portfolio_id)
                            """, (row["portfolio_id"],))     # a file undone because it went to the wrong place is not led there again
-            self._log(con, "Import undone", f"{row['file']}: {n} removed", row["portfolio_id"])
+            self._log(con, "Import undone", f"{row['file']}: {n:,} removed", row["portfolio_id"])
             return n
         return self._save("import undone", change)
 
@@ -1511,8 +1552,10 @@ class Desk(Marks):
     def set_settings(self, values: dict[str, str]) -> None:
         def change(con):
             self._need_admin(con)
+            old = {r["key"]: r["value"] for r in con.execute("SELECT * FROM setting")}
             con.executemany("INSERT INTO setting VALUES (?,?) ON CONFLICT DO UPDATE SET value=excluded.value", list(values.items()))
-            self._log(con, "Settings changed", ", ".join(values))
+            if any(old.get(k, "") != v for k, v in values.items()):
+                self._log(con, "Heading of the reports changed", "", before={_HEADING.get(k, k): old.get(k, "") for k in values}, after={_HEADING.get(k, k): v for k, v in values.items()})
         self._save("settings changed", change)
 
     def audit(self, limit: int = 500) -> list[dict]:

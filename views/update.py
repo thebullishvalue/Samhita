@@ -215,7 +215,10 @@ _MENU = [dict(id="do", label="Look"), dict(id="skip", label="It is right as it i
 def _settle(desk: Desk, quotes: dict) -> None:
     lines = to_settle(desk, quotes)
     if shut := [p["name"] for p in desk.portfolios() if p["locked"] and desk.can(p["id"], "write")]:
-        st.caption(f"Not looked through, because {'it is' if len(shut) == 1 else 'they are'} locked: {_md(', '.join(shut))}. A portfolio is unlocked in Settings.")
+        with st.container(key="quiet", horizontal=True, vertical_alignment="center", gap="small"):
+            st.markdown(f'<div class="quiet">Not looked through, because {"it is" if len(shut) == 1 else "they are"} locked: {escape(", ".join(shut))}.</div>', unsafe_allow_html=True)
+            if st.button("Unlock in Settings", key="door", type="tertiary"):
+                go("settings", "Portfolios")
     if not lines:
         found = actions.waiting(desk)
         waits = found and (found.new or found.hand)

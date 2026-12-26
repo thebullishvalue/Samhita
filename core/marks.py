@@ -176,8 +176,9 @@ class Marks:
     def delete_adviser(self, aid: int) -> None:
         def change(con):
             self._need_admin(con)
+            old = con.execute("SELECT name FROM adviser WHERE id=?", (aid,)).fetchone()
             con.execute("DELETE FROM adviser WHERE id=?", (aid,))
-            self._log(con, "Adviser deleted")
+            self._log(con, "Adviser deleted", old["name"] if old else "")
         self._save("adviser deleted", change)
 
     def advised(self) -> dict[tuple[int, int | None], int]:
@@ -201,8 +202,24 @@ class Marks:
                 con.execute("DELETE FROM advised WHERE portfolio_id=? AND asset_id IS ?", (pid, a))
                 if adviser is not None:
                     con.execute("INSERT INTO advised VALUES (?,?,?)", (pid, a, adviser))
-            self._log(con, "Adviser set", f"{'whole portfolio' if assets == [None] else f'{len(assets)} shares'}", pid)
+            who = con.execute("SELECT name FROM adviser WHERE id=?", (adviser,)).fetchone() if adviser is not None else None
+            n = len(assets)
+            self._log(con, "Adviser set", f"{who['name'] if who else 'none'}, for {'the whole portfolio' if assets == [None] else f'{n:,} share' + 's' * (n != 1)}", pid)
         self._save("adviser set", change)
+
+    def advise(self, adviser: int, pid: int, whole: bool, assets: Iterable[int]) -> None:
+        """All that this adviser advised in a portfolio, in place of what stood: on the whole of it, on these shares, or on both."""
+        had = {a for (p, a), v in self.advised().items() if p == pid and v == adviser}
+        want = {*assets, *([None] if whole else [])}
+
+        def work():
+            for some, who in (({a for a in had - want if a}, None), ({a for a in want - had if a}, adviser)):
+                if some:
+                    self.tag(pid, sorted(some), who)
+            if (None in had) != (None in want):
+                self.tag(pid, [], adviser if whole else None)
+        if had != want:
+            self.together("adviser set", work)
 
     # ── benchmarks ───────────────────────────────────────────────────────────────────────────────────────────────
     def blends(self) -> list[dict]:
@@ -238,9 +255,10 @@ class Marks:
     def delete_blend(self, bid: int) -> None:
         def change(con):
             self._need_admin(con)
+            old = con.execute("SELECT name FROM blend WHERE id=?", (bid,)).fetchone()
             con.execute("DELETE FROM blend WHERE id=?", (bid,))
             con.execute("DELETE FROM benchmark WHERE what=?", (f"blend:{bid}",))
-            self._log(con, "Blend deleted")
+            self._log(con, "Blend deleted", old["name"] if old else "")
         self._save("blend deleted", change)
 
     def measures(self) -> dict[str, str]:
@@ -271,7 +289,8 @@ class Marks:
             con.execute("DELETE FROM benchmark WHERE kind=? AND place=?", (kind, place))
             if what:
                 con.execute("INSERT INTO benchmark VALUES (?,?,?)", (kind, place, what))
-            self._log(con, "Benchmark set", what)
+            place_name = {"all": "for everything"}.get(kind) or con.execute(f"SELECT name FROM {'grp' if kind == 'group' else kind} WHERE id=?", (place,)).fetchone()["name"]
+            self._log(con, "Benchmark set", f"{place_name}: {self.measures()[what] if what else 'as the wider one'}", place if kind == "portfolio" else None)
         self._save("benchmark set", change)
 
     def benchmark(self, scope: tuple[str, int], family: int) -> str:

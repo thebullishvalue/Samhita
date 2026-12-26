@@ -167,7 +167,7 @@ Seven places stand at the left, or behind ☰ on a phone:
 | **Transactions** | What was done, and when? |
 | **Reports** | Something to keep, send or file |
 | **Update** | Is the record complete and right? Four sections, to open in any order: *Trades*, *Corporate actions*, *Check with broker*, *To settle*. The number is what waits for you |
-| **Settings** | Portfolios, strategies, advisers, benchmarks, people, the record |
+| **Settings** | Whose, who may see, and how is it kept? |
 
 - **Whose** holdings are shown is chosen at the top left, on every page: the family, a portfolio, a group, a person, a strategy or goal.
 - **Add** at the top right enters anything new. With a share open, that share is already filled in.
@@ -212,7 +212,7 @@ What is left out is not asked again, and stands under *Left out* to be brought b
 
 - **Rights and buybacks** are listed under *Only you can say*: **Enter it** if you took part, or say that it does not apply.
 - **Demergers and mergers** need the company's ratio and split of cost. *Enter one by hand* enters one once, for every portfolio that held the share.
-- **Tax deducted on dividends** is worked out where a portfolio asks for it: *Settings › Portfolios › Change one*. Give all the accounts of one person the same *Person or company* there: the yearly limit is one for them all.
+- **Tax deducted on dividends** is worked out where a portfolio asks for it: open the portfolio in *Settings*. Give all the accounts of one person the same *Person or company* there: the yearly limit is one for them all.
 
 ### Tax reports
 
@@ -250,9 +250,9 @@ tells the same gain by share, portfolio, person, kind of asset or adviser. A ret
 Each figure under *More measures* has its meaning beside it. A move of over 40% in a day is checked against the record and the exchange first: a price source sometimes misses a split.
 
 ### Strategies, advisers and benchmarks
-- **Strategy or goal**: *Settings › Strategies*, then *Assign many*; or a transaction's menu, for one or a part of one. It then stands in the list at the top left.
-- **Adviser**: *Settings › Advisers*. A share's own adviser comes before its portfolio's.
-- **Benchmark**: *Settings › Benchmarks*, for everything, a family, a group or a portfolio. A blend joins two to five indices.
+- **Strategy or goal**: *Settings › Add a strategy or goal*, then choose the purchases and sales that belong to it; or a transaction's menu, for one or a part of one. It then stands in the list at the top left.
+- **Adviser**: *Settings › Add an adviser*, then say what they advised on: whole portfolios, single shares, or both. A share's own adviser comes before its portfolio's.
+- **Benchmark**: in *Settings*, open the portfolio, group or family, or *For everything*. A blend joins two to five indices.
 
 ### How it counts
 
@@ -264,15 +264,23 @@ Each figure under *More measures* has its meaning beside it. A move of over 40% 
 
 ### People
 
-*Settings › People* adds a person and shows a code once. They choose *First time here*, and enter the code and a
-password of their own. *Read* lets them look, *write* add and change, *import* bring in files, each on a whole
+*Settings › People › Add someone* shows a code once. They choose *First time here*, and enter the code and a
+password of their own. *See* lets them look, *Change* add and change, *Import* bring in files, each on a whole
 family or a single portfolio.
+
+### Settings
+
+Every line opens what it names: press a portfolio, a family, a group, a goal, an adviser or a person to change it. The ⋮ beside it holds what else can be done. One *Save* saves the whole form.
+
+- **Lock** a portfolio to keep it as it is; it then opens to *Unlock* alone.
+- **Leave out of the family's total** is for a list that repeats what other portfolios hold.
+- **Reports** holds the name and address printed at the head of every report.
 
 ### If something goes wrong
 
-*Settings › The record* lists every change, and every earlier version of the record. Any version can be downloaded or
-brought back; bringing one back is itself a save, so nothing is lost by it. Users, their passwords and rights, and
-the audit trail stay as they are now.
+*Settings › The record* lists every change, and every earlier version of the record. Any of the latest 30 can be
+brought back, and a copy downloaded to keep; bringing one back is itself a save, so nothing is lost by it. Users, their passwords and rights, and
+the list of changes stay as they are now.
 
 ## Configuration
 

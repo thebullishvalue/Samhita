@@ -214,3 +214,14 @@ html body .stApp .st-key-report-save [data-testid="stPopoverButton"]:is(*, :hove
 
 /* A hint is read, not pressed: it must never stand between the pointer and the button it covers. */
 [data-baseweb="tooltip"], [data-baseweb="tooltip"] *, [data-baseweb="popover"]:has([data-testid="stTooltipContent"]), [data-baseweb="popover"]:has([data-testid="stTooltipContent"]) * { pointer-events: none !important; }
+
+/* Settings, a person: one line for each family and portfolio, with what they may do in it. */
+[class*="st-key-right-"] { border-bottom: 1px solid var(--line); padding: 4px 0; flex-wrap: nowrap !important; align-items: center !important; }
+[class*="st-key-right-"] > [data-testid="stElementContainer"] { height: auto !important; }
+[class*="st-key-right-p"] .right { padding-left: 16px; }
+.right { font: 13.5px/1.4 Inter, system-ui, sans-serif; color: var(--ink); overflow-wrap: anywhere; }
+[class*="st-key-right-"] [data-testid="stMarkdownContainer"] { margin: 0 !important; }
+[class*="st-key-right-"] > [data-testid="stElementContainer"]:first-child { flex: 1 1 0 !important; min-width: 0; }
+[class*="st-key-right-"] > [data-testid="stElementContainer"]:last-child { flex: 0 0 auto !important; width: auto !important; }
+/* What was just saved is said at the foot of a phone: at its head it would lie over the name of the form that opens next. */
+@media (max-width: 768px) { [data-testid="stToastContainer"] { top: auto !important; bottom: 12px !important; } }

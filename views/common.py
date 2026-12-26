@@ -131,6 +131,15 @@ def attempt(work: Callable[[], Any], done: str = "", *, rerun: bool = True, undo
     return out if out is not None else True
 
 
+def delete_box(words: str, say: str, work: Callable[[], Any], done: str, key: str, sure: str = "") -> None:
+    """Folded away at the foot of a form: what goes with it is said before it can be pressed. ``sure``: the name to be typed first."""
+    with st.expander(words):
+        st.caption(say)
+        typed = st.text_input("Type its name to confirm", key=key + "sure") if sure else ""
+        if st.button("Delete", key=key + "delete", disabled=typed.strip() != sure):
+            attempt(lambda: work() or True, done)
+
+
 def _stand() -> tuple:
     return st.session_state.get("_place"), st.session_state.get("holding")
 
@@ -213,7 +222,7 @@ def writable(desk: Desk, right: str = "write") -> list[dict]:
 
 #: The views within a place, and of an open share. The first is what it opens on.
 TABS = {"share": ("Overview", "Transactions"), "performance": ("Return", "What brought it", "Risk"), "update": ("Trades", "Corporate actions", "Check with broker", "To settle"),
-        "settings": ("Portfolios", "Strategies", "Advisers", "Benchmarks", "People", "Reports", "The record")}
+        "settings": ("Portfolios", "People", "Reports", "The record")}
 
 
 def tab_now(place: str) -> str:
@@ -238,6 +247,24 @@ def tabs(place: str, only: Iterable[str] | None = None) -> str:
 def title(name: str, answer: str = "") -> None:
     """The head of every page: its name, and one sentence in the record's own figures. ``answer`` is markup; names in it are escaped by the caller."""
     st.markdown(f'<div class="page-title"><h1>{escape(name)}</h1>{f"<p>{answer}</p>" if answer else ""}</div>', unsafe_allow_html=True)
+
+
+def nothing_yet(desk: Desk, at: Scope) -> None:
+    """For any page about a portfolio, a group or a strategy that holds no transaction: why, and the button that fills it."""
+    from ui.components import render_empty_state
+    name = scope_name(desk, at)
+    if at[0] == "strategy":
+        may = desk.can_family(scope_family(desk, at), "write")
+        render_empty_state("Nothing belongs to it yet", "It shows the purchases and sales that are chosen for it, and the dividends, bonuses and splits that follow them."
+                           if may else "It fills once whoever keeps this family chooses what belongs to it.", eyebrow=name)
+        if may and st.button("Choose what belongs to it", type="primary", key="begin"):
+            st.session_state["_dialog"] = {"kind": "set:lines", "id": at[1]}
+        return
+    may = bool(writable(desk, "import"))
+    render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or a broker's trade file; or press <strong>Add</strong> to enter one by hand. "
+                       "What is held, what it cost and what it earned all follow from it." if may else "It fills once whoever keeps this portfolio enters its transactions.", eyebrow=name)
+    if may and st.button("Import files", type="primary", key="begin"):
+        go("update", "Trades")
 
 
 def go(to: str, tab: str = "", **state: Any) -> None:

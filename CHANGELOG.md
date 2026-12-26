@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.7.0] - 2026-12-27
+### Changed
+- **Settings** has four parts: *Portfolios*, *People*, *Reports* and *The record*. Portfolios, families, groups, strategies and goals, advisers and benchmarks each have a table on one page, and every line opens what it names. No button is left that asks *which one?*
+- A portfolio's form holds all that is about it: its groups, benchmark and adviser too, each saying what it comes to when none is chosen. One *Save* saves the whole form, as one version of the record.
+- A new goal goes straight on to what belongs to it, and a new adviser to what they advised, shown as it stands. An empty goal has the button on every page.
+- Deleting says first what goes with it.
+- *Read* and *Write* are called *See* and *Change*. The people's form has one line for each portfolio.
+- The list of changes is searched, tells a portfolio's, a person's and a share's change from what to what, and names what was deleted. Earlier versions are listed at once, each with *Bring back*.
+- An empty page says the same everywhere, with the button that fills it. *To settle* leads to the locked portfolio it skipped.
+### Fixed
+- A new portfolio could take the number of one that was deleted, and the list of changes then told of the old one under the new name.
+
 ## [v4.6.2] - 2026-12-27
 ### Changed
 - *Transactions* leads with the share, and its name opens it. The days are chosen from the same list as in Performance and Reports, stand in the address, and are kept with the share and the kind while other pages are open.

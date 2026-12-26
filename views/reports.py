@@ -20,7 +20,7 @@ from core import performance as pf
 from core.statements import EARNED, KINDS_OF, PRICED, TAXED, Report, build
 from ui.components import panel, render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, a_year, attempt, count, forget, go, own_days, percent, period, preset, quiet, quotes_on, scope_family, scope_name, signed, slug, tax_choice, teller, title, today, tone,
+from views.common import (NONE, a_year, attempt, count, forget, go, nothing_yet, own_days, percent, period, preset, quiet, quotes_on, scope_family, scope_name, signed, slug, tax_choice, teller, title, today, tone,
                           unpriced, unread, when)
 from views.portfolio import Quotes
 
@@ -432,6 +432,8 @@ def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
     if done.unread:
         render_notice_rail(unread(done.unread))
     quiet(desk, *_notes(desk, at, kind, ask, done))
+    if _empty(r) and not any(desk.txns(p) for p in desk.members(at)):
+        return nothing_yet(desk, at)
     if _empty(r):
         render_empty_state("Nothing to report", _why_empty(desk, at, kind, ask), eyebrow=shown(kind))
         return
@@ -452,10 +454,8 @@ def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
 def _why_empty(desk: Desk, at: Scope, kind: str, ask: Asked) -> str:
     """Why there is no line, and what would give one."""
     if kind == "Stock in trade" and not any(desk.portfolio(p)["trading"] for p in desk.members(at)):
-        return "It is for portfolios kept for trading, and none of these is. A portfolio is marked so under Settings, Portfolios."
-    begun = min((t.date for p in desk.members(at) for t in desk.txns(p)), default=None)
-    if begun is None:
-        return "Nothing is recorded here yet. Import or enter transactions first."
+        return "It is for portfolios kept for trading, and none of these is. A portfolio is marked so in Settings: open it there."
+    begun = min(t.date for p in desk.members(at) for t in desk.txns(p))
     if ask.until < begun:
         return f"The record begins on {begun:%d %b %Y}. Choose later days."
     what = {"Contract notes": "Nothing was bought or sold in these days.",

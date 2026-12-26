@@ -14,7 +14,7 @@ from core.engine import ZERO
 from core.ledger import Desk, Scope
 from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, a_year, go, measure, money, percent, period, preset, quiet, rupees, scope_family, scope_name, signed, teller, today, title, tone, unpriced, unread)
+from views.common import (NONE, a_year, go, measure, money, nothing_yet, percent, period, preset, quiet, rupees, scope_family, scope_name, signed, teller, today, title, tone, unpriced, unread)
 
 _MOST = 5
 _COLUMNS = [dict(k="name", label="Name"), dict(k="opening", label="Opening value", num=True), dict(k="inflow", label="Put in", num=True),
@@ -52,8 +52,7 @@ def render(desk: Desk, at: Scope, quotes: dict, bar, view: str) -> None:
     if begun is None:
         with bar:
             title("Performance")
-        render_empty_state("Nothing is recorded here yet", "Give it purchases and sales from the list of transactions." if at[0] == "strategy" else
-                           "Performance is worked out from the transactions. Import or enter them first.", eyebrow=name)
+        nothing_yet(desk, at)
         return
     with st.container(key="perf-controls"):
         a, b, c, d, e = st.columns([1.5, 1.1, 1.1, 1.3, 1.2], vertical_alignment="bottom")
@@ -126,7 +125,7 @@ def _return(desk: Desk, at: Scope, x: pf.Line, since: date, until: date, begun: 
         def choose() -> None:
             with st.popover("Choose indices"):
                 st.multiselect("Set beside", list(desk.measures()), format_func=desk.measures().get, max_selections=_MOST, key=f"perf_beside_{desk.benchmark(at, scope_family(desk, at))}",
-                               placeholder="Up to five indices or blends", help="Which is this portfolio's own benchmark is chosen under Settings, Benchmarks. Blends are made there too.")
+                               placeholder="Up to five indices or blends", help="Which is this portfolio's own benchmark is chosen in Settings: open the portfolio there. Blends are made there too.")
         with panel("perf-index", "The same money in an index", context=context, actions=choose):
             _indices(x, lines, rate, how)
         said = f" {', '.join(silent)}: no history for these days, or its source did not answer." if silent else ""

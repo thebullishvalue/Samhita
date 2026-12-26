@@ -272,7 +272,7 @@ def _whose(desk: Desk, at: Scope, quotes: dict) -> None:
     for f in families:
         fid = f["id"]
         listed = [("", [(("family", fid), scope_name(desk, ("family", fid)), "")]),
-                  ("Portfolios", [(("portfolio", p["id"]), p["name"], "locked" if p["locked"] else "set aside" if p["aside"] else "") for p in desk.portfolios(fid)]),
+                  ("Portfolios", [(("portfolio", p["id"]), p["name"], "locked" if p["locked"] else "not in the total" if p["aside"] else "") for p in desk.portfolios(fid)]),
                   ("Groups", [(("group", g["id"]), g["name"], "") for g in desk.groups(fid)]),
                   ("People", [(("entity", e["id"]), e["name"], "") for e in desk.entities(fid)]),
                   ("Strategies and goals", [(("strategy", x["id"]), x["name"], "") for x in desk.strategies(fid)])]

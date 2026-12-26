@@ -239,6 +239,9 @@ not apply, or says is right is remembered and not asked again. Many short sales 
 
 **Your name**, at the foot of the rail: password, Paper or Slate, sign out.
 
+*Learnt in building it:* what a portfolio is set beside, who advised on it and which groups it is in are asked in its own form, not in a form of each. What a thing leads to next is opened by itself: a new goal asks what belongs to it.
+Those who may not change a line see it plain, and its ⋮ still leads to its holdings.
+
 ---
 
 ## 6. The flows

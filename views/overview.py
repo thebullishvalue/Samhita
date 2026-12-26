@@ -10,9 +10,9 @@ import streamlit as st
 
 from core.engine import ZERO
 from core.ledger import Desk, Holding, Scope
-from ui.components import panel, render_empty_state, render_kpi_strip
+from ui.components import panel, render_kpi_strip
 from ui.ledger_table import ledger_table
-from views.common import NONE, a_year, count, go, money, percent, rate, rupees, scope_name, signed, title, today, tone, writable
+from views.common import NONE, a_year, count, go, money, nothing_yet, percent, rate, rupees, scope_name, signed, title, today, tone, writable
 
 _ACCOUNTS = [dict(k="name", label="Portfolio"), dict(k="value", label="Current value", num=True, keep=True, under="today"), dict(k="today", label="Today", num=True),
              dict(k="gain", label="Total gain", num=True), dict(k="xirr", label="XIRR", num=True)]
@@ -142,11 +142,7 @@ def render(desk: Desk, at: Scope, quotes: dict, session: date | None, indices: d
     begun = min((t.date for p in desk.members(at) for t in desk.txns(p)), default=None)
     if begun is None:
         title("Overview", f"Nothing is recorded for {name} yet.")
-        may = at[0] != "strategy" and writable(desk, "import")
-        render_empty_state("Begin with your transactions", "MProfit's transaction export, or a broker's trade file. What is held, what it cost and what it earned all follow from it."
-                           if may else "What is held appears here once its transactions are entered.", eyebrow="Overview")
-        if may and st.button("Import files", type="primary", key="begin"):
-            go("update", "Trades")
+        nothing_yet(desk, at)
         return
     value, cost, change = (sum((getattr(h, k) for h in held), ZERO) for k in ("value", "cost", "today"))
     r, priced = desk.returns(at, value), any(h.source == "market" for h in held)

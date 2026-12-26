@@ -1,199 +1,230 @@
-"""Settings for what is laid over the record: strategies and goals, advisers, benchmarks."""
+"""Settings for what is laid over the record: strategies and goals, advisers, benchmarks. A table for each, whose rows open."""
 
 from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
 
-import pandas as pd
 import streamlit as st
 
 from core import indices
 from core.ledger import Desk
-from ui.components import render_empty_state, render_table_panel
-from views.common import apart, attempt, go, today
+from ui.components import panel
+from ui.ledger_table import ledger_table
+from views.common import apart, attempt, delete_box, today
+
+_HALF = 400                 # two tables stand side by side; one folds as on a phone only when it is narrower than this
+
+
+def _ask(**what) -> None:
+    st.session_state["_dialog"] = what
+
+
+def _s(n: int, word: str) -> str:
+    return f"{n:,} {word}{'' if n == 1 else 's'}"
 
 
 # ── strategies and goals ─────────────────────────────────────────────────────────────────────────────────────────────
-def strategies(desk: Desk) -> None:
-    seen = [f for f in desk.families() if desk.can_family(f["id"], "read")]
-    if not seen:
-        render_empty_state("Strategies belong to a whole family", "They are for those who may see all of it.", eyebrow="Strategies")
-        return
-    st.caption("A strategy or goal is a part of your holdings seen by itself: give it purchases and sales, whole or in part, and choose it at the top of the page. "
-               "Dividends, bonuses, splits and mergers follow the shares. The portfolios beneath do not change.")
-    for f in seen:
-        rows, write = desk.strategies(f["id"]), desk.can_family(f["id"], "write")
+def strategies(desk: Desk, families: list[dict]) -> None:
+    """For those who may see a whole family."""
+    may = {f["id"] for f in families if desk.can_family(f["id"], "write")}
+    rows = [{**s, "family": f["name"]} for f in families for s in desk.strategies(f["id"])]
 
-        def buttons(f=f, rows=rows, write=write) -> None:
-            if write and st.button("Add", key=f"st_add_{f['id']}"):
-                _strategy_form(desk, f["id"], [])
-            if write and rows and st.button("Change one", key=f"st_edit_{f['id']}"):
-                _strategy_form(desk, f["id"], rows)
-            if write and rows and st.button("Assign many", key=f"st_many_{f['id']}"):
-                _assign_form(desk, f["id"], rows)
-        table = pd.DataFrame([{"Name": r["name"], "Kind": "Goal" if r["goal"] else "Strategy", "Purchases and sales": f"{r['lines']:,}"} for r in rows],
-                             columns=["Name", "Kind", "Purchases and sales"])
-        render_table_panel(table, key=f"strategies-{f['id']}", title=f["name"], context="STRATEGIES AND GOALS", meta=str(len(rows)), actions=buttons)
-        if rows:
-            with st.container(key=f"st-go-{f['id']}", horizontal=True, vertical_alignment="bottom"):
-                one = st.selectbox("Look at one", rows, index=None, format_func=lambda r: r["name"], placeholder="Choose one to look at", label_visibility="collapsed", key=f"st_look_{f['id']}")
-                if st.button("Open it", disabled=one is None, key=f"st_open_{f['id']}"):
-                    go("holdings", scope=("strategy", one["id"]), holding=None)
+    def add() -> None:
+        st.button("Add a strategy or goal", key="add_strategy", on_click=_ask, kwargs={"kind": "set:strategy"})
+    with panel("ledger-strategies", "Strategies and goals", meta=str(len(rows)) if rows else "", actions=add if may else None):
+        chosen = ledger_table([dict(k="name", label="Name"), dict(k="lines", label="Trades in it", num=True, keep=True)], [{"id": "all", "label": "", "cells": {}, "rows": [
+            {"id": str(s["id"]), "cells": {"name": [s["name"], " · ".join(["Goal" if s["goal"] else "Strategy", *([s["family"]] if len(families) > 1 else [])])], "lines": f"{s['lines']:,}"},
+             "sort": {"lines": s["lines"]}, "plain": s["family_id"] not in may, "can": ["write"] if s["family_id"] in may else []} for s in rows]}],
+            key="set_strategies", fold=_HALF, menu=[dict(id="lines", label="Choose what belongs to it", when="write"), dict(id="see", label="See its holdings")],
+            empty="A part of the holdings, seen by itself: a goal, or a way of investing. You choose the purchases that belong to it.")
+    if chosen:
+        act, sid = chosen[0], int(chosen[1])
+        if act == "see":
+            from views.common import go
+            go("holdings", scope=("strategy", sid), holding=None)
+        _ask(kind="set:lines" if act == "lines" else "set:strategy", id=sid)
 
 
-@st.dialog("Strategy or goal")
-def _strategy_form(desk: Desk, family: int, rows: list[dict]) -> None:
-    r = st.selectbox("Which", rows, format_func=lambda x: x["name"]) if rows else {}
-    k = f"sf_{r.get('id', 'new')}_"
-    name = st.text_input("Name", r.get("name", ""), key=k + "name")
+def strategy_form(desk: Desk, sid: int | None) -> None:
+    r = desk.strategy(sid) if sid else {}
+    k = f"sf_{sid or 'new'}_"
+    may = {f["id"]: f["name"] for f in desk.families() if desk.can_family(f["id"], "write")}
+    family = r.get("family_id") or (st.selectbox("Family", list(may), format_func=may.get, key=k + "family") if len(may) > 1 else next(iter(may)))
+    name = st.text_input("Name", r.get("name", ""), key=k + "name", placeholder="Such as Retirement")
     kind = st.segmented_control("Kind", ["Strategy", "Goal"], default="Goal" if r.get("goal") else "Strategy", key=k + "kind") or "Strategy"
+    if not r:
+        st.caption("Then choose the purchases and sales that belong to it. Dividends, bonuses and splits follow the shares. The portfolios do not change.")
     if st.button("Save", type="primary", width="stretch"):
-        attempt(lambda: desk.save_strategy(family, name, kind == "Goal", r.get("id")), "Saved")
-    if r and st.button("Delete it", help="The transactions stay where they are."):
-        attempt(lambda: desk.delete_strategy(r["id"]), "Deleted")
+        def work():
+            key = desk.save_strategy(family, name, kind == "Goal", sid)
+            if not sid:                             # nothing belongs to it yet: that comes next
+                _ask(kind="set:lines", id=key)
+            return key
+        attempt(work, f"{kind} saved")
+    if r:
+        delete_box(f"Delete this {'goal' if r['goal'] else 'strategy'}", "Its purchases and sales stay in their portfolios. Which of them belonged to it is forgotten.",
+                   lambda: desk.delete_strategy(sid), "Deleted", k)
 
 
-@st.dialog("Assign many", width="large")
-def _assign_form(desk: Desk, family: int, rows: list[dict]) -> None:
-    s = st.selectbox("Strategy or goal", rows, format_func=lambda x: x["name"], key="sm_which")
-    places = {p["id"]: p["name"] for p in desk.portfolios(family)}
+def lines_form(desk: Desk, sid: int) -> None:
+    s = desk.strategy(sid)
+    st.caption("Its purchases, sales and transfers. Dividends, bonuses and splits follow the shares.")
+    places = {p["id"]: p["name"] for p in desk.portfolios(s["family_id"])}
+    if not places:
+        st.info("This family has no portfolio yet.")
+        return
     pid = st.selectbox("Portfolio", list(places), index=0 if len(places) == 1 else None, format_func=places.get, placeholder="Choose", key="sm_pid")
     if pid is None:
         return
     every = desk.assignable(pid)
+    if not every:
+        st.info("This portfolio has no purchase or sale yet.")
+        return
     names = {r["asset_id"]: r["asset"] for r in every}
-    assets = st.multiselect("Shares", sorted(names, key=lambda a: names[a].casefold()), format_func=names.get, placeholder="Every share", key=f"sm_assets_{pid}")
+    order = sorted(names, key=lambda a: names[a].casefold())
+    assets = st.multiselect("Shares", order, format_func=apart(order, names.get), placeholder="Every share", key=f"sm_assets_{pid}")
     a, b = st.columns(2)
-    first = min((date.fromisoformat(r["date"]) for r in every), default=today())
+    first = min(date.fromisoformat(r["date"]) for r in every)
     since = a.date_input("From", value=first, min_value=date(1950, 1, 1), max_value=today(), key=f"sm_from_{pid}", format="DD/MM/YYYY")
     until = b.date_input("To", value=today(), min_value=date(1950, 1, 1), max_value=today(), key=f"sm_to_{pid}", format="DD/MM/YYYY")
-    got, there = desk.assignable(pid, assets, since.isoformat(), until.isoformat()), desk.assigned(s["id"])
+    got, there = desk.assignable(pid, assets, since.isoformat(), until.isoformat()), desk.assigned(sid)
     new, old = [r["id"] for r in got if there.get(r["id"]) != ""], [r["id"] for r in got if r["id"] in there]
-    st.markdown(f"**{len(got):,}** purchases, sales and transfers; {len(old):,} of them belong to it already.")
+    st.markdown(f"**{_s(len(got), 'trade')}** in these days, of which {len(old):,} {'belongs' if len(old) == 1 else 'belong'} to it.")
     with st.container(horizontal=True):
-        if st.button(f"Give it {len(new):,}, whole", type="primary", disabled=not new):
-            attempt(lambda: desk.assign(s["id"], new), "Assigned")
-        if st.button(f"Take out {len(old):,}", disabled=not old):
-            attempt(lambda: desk.unassign(s["id"], old), "Taken out")
+        if st.button(f"Put in {len(new):,}" if new else "All are in it", type="primary", disabled=not new):
+            attempt(lambda: desk.assign(sid, new), f"{_s(len(new), 'trade')} put in")
+        if old and st.button(f"Take out {len(old):,}"):
+            attempt(lambda: desk.unassign(sid, old), f"{_s(len(old), 'trade')} taken out")
 
 
 # ── advisers ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 def advisers(desk: Desk) -> None:
     rows, tags, assets = desk.advisers(), desk.advised(), desk.assets()
-    who = {a["id"]: a["name"] for a in rows}
     places = {p["id"]: p for p in desk.portfolios()}
-    may = [p for p in places.values() if desk.can(p["id"], "write") and not p["locked"]]
+    may = any(desk.can(p["id"], "write") and not p["locked"] for p in places.values())
 
-    def buttons() -> None:
-        if desk.is_admin and st.button("Add an adviser"):
-            _adviser_form(desk, [])
-        if desk.is_admin and rows and st.button("Change one"):
-            _adviser_form(desk, rows)
-        if rows and may and st.button("Set who advised"):
-            _tag_form(desk, rows, may)
-    if not rows and not desk.is_admin:
-        render_empty_state("No adviser is set", "Whoever manages Samhita adds them.", eyebrow="Advisers")
-        return
-    render_table_panel(pd.DataFrame([{"Name": a["name"], "Email": a["email"] or "—", "Phone": a["phone"] or "—",
-                                      "Whole portfolios": str(sum(v == a["id"] and k[1] is None for k, v in tags.items())),
-                                      "Single shares": str(sum(v == a["id"] and k[1] is not None for k, v in tags.items()))} for a in rows],
-                                    columns=["Name", "Email", "Phone", "Whole portfolios", "Single shares"]),
-                       key="advisers", title="Advisers", context="WHO ADVISED", meta=str(len(rows)), actions=buttons)
-    if tags:
-        render_table_panel(pd.DataFrame([{"Portfolio": places[p]["name"], "Share": assets[a]["name"] if a else "All the rest", "Adviser": who.get(v, "—")}
-                                         for (p, a), v in sorted(tags.items(), key=lambda x: (places[x[0][0]]["name"].casefold(), x[0][1] is None, x[0][1] or 0))]),
-                           key="advised", title="Set so far", context="PORTFOLIOS AND SHARES", meta=str(len(tags)))
-    st.caption("A share's own adviser comes before its portfolio's. Performance, by adviser, then shows what came of the advice.")
+    def said(aid: int) -> tuple[str, list[dict]]:
+        mine = sorted(((places[p]["name"], a) for (p, a), v in tags.items() if v == aid), key=lambda x: (x[0].casefold(), x[1] is not None, assets[x[1]]["name"].casefold() if x[1] else ""))
+        whole, some = sum(a is None for _, a in mine), sum(a is not None for _, a in mine)
+        return " and ".join(x for x in (whole and _s(whole, "portfolio"), some and _s(some, "share")) if x) or "Nothing yet", [
+            {"id": f"{aid}:{i}", "cells": {"name": f"{assets[a]['name']}, in {place}" if a else f"{place}, the whole of it", "on": ""}} for i, (place, a) in enumerate(mine)]
+
+    def add() -> None:
+        st.button("Add an adviser", key="add_adviser", on_click=_ask, kwargs={"kind": "set:adviser"})
+    told = {a["id"]: said(a["id"]) for a in rows}
+    with panel("ledger-advisers", "Advisers", meta=str(len(rows)) if rows else "", actions=add if desk.is_admin else None):
+        chosen = ledger_table([dict(k="name", label="Name"), dict(k="on", label="Advised on", num=True, keep=True)], [{"id": "all", "label": "", "cells": {}, "rows": [
+            {"id": str(a["id"]), "cells": {"name": [a["name"], " · ".join(x for x in (a["email"], a["phone"]) if x)], "on": told[a["id"]][0]}, "kids": told[a["id"]][1],
+             "plain": not desk.is_admin} for a in rows]}],
+            key="set_advisers", fold=_HALF, menu=[dict(id="advised", label="Say what they advised")] if may else [],
+            empty="Who advised on what. Performance can then show what came of each one's advice.")
+    if chosen:
+        _ask(kind="set:advised" if chosen[0] == "advised" else "set:adviser", id=int(chosen[1].partition(":")[0]))
 
 
-@st.dialog("Adviser")
-def _adviser_form(desk: Desk, rows: list[dict]) -> None:
-    r = st.selectbox("Which", rows, format_func=lambda x: x["name"]) if rows else {}
-    k = f"ad_{r.get('id', 'new')}_"
+def adviser_form(desk: Desk, aid: int | None) -> None:
+    r = next((a for a in desk.advisers() if a["id"] == aid), {})
+    k = f"ad_{aid or 'new'}_"
     name = st.text_input("Name", r.get("name", ""), key=k + "name")
     email = st.text_input("Email", r.get("email", ""), key=k + "email", placeholder="Optional")
     phone = st.text_input("Phone", r.get("phone", ""), key=k + "phone", placeholder="Optional")
     if st.button("Save", type="primary", width="stretch"):
-        attempt(lambda: desk.save_adviser(name, email, phone, r.get("id")), "Adviser saved")
-    if r and st.button("Delete", help="What they advised on goes to no adviser."):
-        attempt(lambda: desk.delete_adviser(r["id"]) or True, "Adviser deleted")
+        def work():
+            key = desk.save_adviser(name, email, phone, aid)
+            if not aid and any(desk.can(p["id"], "write") and not p["locked"] for p in desk.portfolios()):
+                _ask(kind="set:advised", id=key)
+            return key
+        attempt(work, "Adviser saved")
+    if r:
+        delete_box("Delete this adviser", "What they advised on then stands under no adviser.", lambda: desk.delete_adviser(aid), "Adviser deleted", k)
 
 
-@st.dialog("Who advised")
-def _tag_form(desk: Desk, rows: list[dict], may: list[dict]) -> None:
-    p = st.selectbox("Portfolio", may, index=0 if len(may) == 1 else None, format_func=apart(may, lambda x: x["name"], lambda x: x["family"]), placeholder="Choose")
+def advised_form(desk: Desk, aid: int) -> None:
+    """All that one adviser advised in a portfolio, shown as it stands and changed there."""
+    st.caption("A share's own adviser comes before the whole portfolio's.")
+    may = [p for p in desk.portfolios() if desk.can(p["id"], "write") and not p["locked"]]
+    p = st.selectbox("Portfolio", may, index=0 if len(may) == 1 else None, format_func=apart(may, lambda x: x["name"], lambda x: x["family"]), placeholder="Choose", key=f"av_{aid}")
     if p is None:
         return
-    assets, tags = desk.assets(), desk.advised()
-    held = sorted({t.asset for t in desk.txns(p["id"])}, key=lambda a: assets[a]["name"].casefold())
-    if st.checkbox("Only shares not set yet", key="tag_only"):
-        held = [a for a in held if (p["id"], a) not in tags]
-    chosen = st.multiselect("Shares", held, format_func=lambda a: assets[a]["name"], placeholder="The whole portfolio", key=f"tag_{p['id']}")
-    who = st.selectbox("Adviser", [None, *rows], format_func=lambda a: a["name"] if a else "No adviser", key="tag_who")
+    assets, tags, names = desk.assets(), desk.advised(), {a["id"]: a["name"] for a in desk.advisers()}
+    k = f"av_{aid}_{p['id']}_"
+    before = tags.get((p["id"], None))
+    whole = st.checkbox("The whole portfolio", before == aid, key=k + "whole")
+    if whole and before not in (None, aid):
+        st.caption(f"In place of {names.get(before, 'another')}.")
+    had = sorted({t.asset for t in desk.txns(p["id"])}, key=lambda a: assets[a]["name"].casefold())
+    other = {a: v for (q, a), v in tags.items() if q == p["id"] and a and v != aid}
+    label = apart(had, lambda a: assets[a]["name"] + (f" ({names.get(other[a], 'another')})" if a in other else ""))
+    chosen = st.multiselect("These shares", had, default=[a for a in had if tags.get((p["id"], a)) == aid], format_func=label, placeholder="None by itself", key=k + "some")
     if st.button("Save", type="primary", width="stretch"):
-        attempt(lambda: desk.tag(p["id"], chosen, who["id"] if who else None) or True, "Set")
+        attempt(lambda: desk.advise(aid, p["id"], whole, chosen) or True, "Saved")
 
 
 # ── benchmarks ───────────────────────────────────────────────────────────────────────────────────────────────────────
-def benchmarks(desk: Desk) -> None:
-    names, got, blends = desk.measures(), desk.benchmarks(), desk.blends()
-    rows, places = [], []
-
-    def add(kind: str, key: int, what: str, name: str, may: bool) -> None:
-        mine = got.get((kind, key))
-        scope = (kind, key) if kind != "all" else None
-        used = names[mine] if mine in names else names[desk.benchmark(scope, family)] if scope else names[indices.FIRST]
-        rows.append({"For": name, "Kind": what, "Benchmark": used, "Chosen": "Here" if mine in names else "By the one above it" if scope else "To begin with"})
-        if may:
-            places.append({"kind": kind, "place": key, "name": f"{name} · {what.lower()}" if scope else name, "family": of, "now": mine or ""})
-    family, of = 0, ""
-    add("all", 0, "Everything", "Everything", desk.is_admin)
-    for f in desk.families():
-        family, of = f["id"], f["name"]
-        whole = desk.can_family(family, "write")
-        add("family", family, "Family", f["name"], whole)
-        for g in desk.groups(family):
-            add("group", g["id"], "Group", g["name"], whole)
-        for p in desk.portfolios(family):
-            add("portfolio", p["id"], "Portfolio", p["name"], desk.can(p["id"], "write") and not p["locked"])
-
-    def buttons() -> None:
-        if places and st.button("Choose one"):
-            _benchmark_form(desk, places, names)
-    render_table_panel(pd.DataFrame(rows), key="benchmarks", title="Benchmarks", context="WHAT EACH IS SET BESIDE", meta=str(len(rows)), actions=buttons)
-
-    def blend_buttons() -> None:
-        if desk.is_admin and st.button("Add a blend"):
-            _blend_form(desk, [])
-        if desk.is_admin and blends and st.button("Change a blend"):
-            _blend_form(desk, blends)
-    render_table_panel(pd.DataFrame([{"Name": b["name"], "Made of": ", ".join(f"{v.normalize():f}% {indices.NAMES.get(k, k)}" for k, v in b["parts"].items())} for b in blends],
-                                    columns=["Name", "Made of"]), key="blends", title="Blends", context="SEVERAL INDICES AS ONE", meta=str(len(blends)), actions=blend_buttons)
-    st.caption("A portfolio takes its own benchmark, else its group's, else its family's, else the one for everything.")
+def standing(desk: Desk, kind: str, place: int, family: int) -> tuple[str, str]:
+    """The benchmark of a portfolio, a group or a family, and where it comes from."""
+    got, names = desk.benchmarks(), desk.measures()
+    if got.get((kind, place)) in names:
+        return names[got[kind, place]], "its own"
+    return wider(desk, kind, place, family)
 
 
-@st.dialog("Benchmark")
-def _benchmark_form(desk: Desk, places: list[dict], names: dict[str, str]) -> None:
-    p = st.selectbox("For", places, format_func=apart(places, lambda x: x["name"], lambda x: x["family"]))
+def wider(desk: Desk, kind: str, place: int, family: int) -> tuple[str, str]:
+    """What it is set beside when it has no benchmark of its own."""
+    got, names, way = desk.benchmarks(), desk.measures(), []
+    if kind == "portfolio":
+        way = [(("group", g["id"]), f"from {g['name']}") for g in desk.groups(family) if place in g["members"]]
+    if kind != "family":
+        way.append((("family", family), "from the family"))
+    return next(((names[got[k]], said) for k, said in (*way, (("all", 0), "")) if got.get(k) in names), (names[indices.FIRST], ""))
+
+
+def benchmark_box(desk: Desk, kind: str, place: int, family: int, key: str) -> str:
+    """Choose one; the empty choice says what it comes to."""
+    now, names = desk.benchmarks().get((kind, place), ""), desk.measures()
     options = ["", *names]
-    what = st.selectbox("Benchmark", options, index=options.index(p["now"]) if p["now"] in options else 0,
-                        format_func=lambda k: names.get(k, "Nifty 50, to begin with" if p["kind"] == "all" else "The one above it"), key=f"bm_{p['kind']}_{p['place']}")
+    rest = "Nifty 50, to begin with" if kind == "all" else " · ".join(x for x in wider(desk, kind, place, family) if x)
+    return st.selectbox("Benchmark", options, index=options.index(now) if now in options else 0, format_func=lambda x: names.get(x, rest), key=key,
+                        help="What its returns are set beside")
+
+
+def benchmarks(desk: Desk) -> None:
+    blends, got, names = desk.blends(), desk.benchmarks(), desk.measures()
+    if not blends and not desk.is_admin:
+        return
+    first = names.get(got.get(("all", 0), ""), names[indices.FIRST])
+
+    def add() -> None:
+        st.button("Add a blend", key="add_blend", on_click=_ask, kwargs={"kind": "set:blend"})
+    rows = [{"id": "all", "cells": {"name": ["For everything", "Unless another is chosen"], "of": first}, "plain": not desk.is_admin},
+            *({"id": str(b["id"]), "cells": {"name": [b["name"], "A blend"], "of": ", ".join(f"{v.normalize():f}% {indices.NAMES.get(c, c)}" for c, v in b["parts"].items())}, "plain": not desk.is_admin}
+              for b in blends)]
+    with panel("ledger-benchmarks", "Benchmarks", meta=f"{len(names) - len(blends)} indices" + (f" and {_s(len(blends), 'blend')}" if blends else ""), actions=add if desk.is_admin else None):
+        chosen = ledger_table([dict(k="name", label="Name"), dict(k="of", label="Is", num=True, wrap=True, keep=True)], [{"id": "all", "label": "", "cells": {}, "rows": rows}],
+                              key="set_benchmarks", fixed=True)
+    if chosen:
+        _ask(kind="set:first") if chosen[1] == "all" else _ask(kind="set:blend", id=int(chosen[1]))
+
+
+def first_form(desk: Desk) -> None:
+    what = benchmark_box(desk, "all", 0, 0, "bm_all")
     if st.button("Save", type="primary", width="stretch"):
-        attempt(lambda: desk.set_benchmark(p["kind"], p["place"], what) or True, "Benchmark set")
+        attempt(lambda: desk.set_benchmark("all", 0, what) or True, "Benchmark set")
 
 
-@st.dialog("Blend")
-def _blend_form(desk: Desk, rows: list[dict]) -> None:
-    r = st.selectbox("Which", rows, format_func=lambda x: x["name"]) if rows else {"parts": {}}
-    k = f"bl_{r.get('id', 'new')}_"
+def blend_form(desk: Desk, bid: int | None) -> None:
+    r = next((b for b in desk.blends() if b["id"] == bid), {"parts": {}})
+    k = f"bl_{bid or 'new'}_"
     name = st.text_input("Name", r.get("name", ""), key=k + "name", placeholder="Such as 70% shares, 30% gold")
     chosen = st.multiselect("Indices", list(indices.NAMES), default=list(r["parts"]), format_func=indices.NAMES.get, max_selections=5, key=k + "of", placeholder="Two to five")
     parts = {c: st.number_input(f"{indices.NAMES[c]}, %", 0.0, 100.0, float(r["parts"].get(c, 0)), 5.0, key=f"{k}{c}") for c in chosen}
     total = sum((Decimal(str(v)) for v in parts.values()), Decimal(0))
     if chosen:
-        st.caption(f"In all {total.normalize():f}%. " + ("" if total == 100 else "It must make 100%."))
+        st.caption(f"In all {total.normalize():f}%." + ("" if total == 100 else " It must make 100%.") + (" Choose at least two." if len(chosen) < 2 else ""))
     if st.button("Save", type="primary", width="stretch", disabled=total != 100 or len(chosen) < 2):
-        attempt(lambda: desk.save_blend(name, parts, r.get("id")), "Blend saved")
-    if rows and st.button("Delete it", help="Whatever used it goes back to the wider benchmark."):
-        attempt(lambda: desk.delete_blend(r["id"]) or True, "Blend deleted")
+        attempt(lambda: desk.save_blend(name, parts, bid), "Blend saved")
+    if bid:
+        used = sum(v == f"blend:{bid}" for v in desk.benchmarks().values())
+        delete_box("Delete this blend", f"It is the benchmark in {_s(used, 'place')}, which then go{'es' if used == 1 else ''} back to the wider one." if used else "Nothing uses it.",
+                   lambda: desk.delete_blend(bid), "Blend deleted", k)
