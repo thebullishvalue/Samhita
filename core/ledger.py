@@ -553,7 +553,7 @@ class Desk(Marks):
         pids = [p for p in self.members(scope)]
         if not pids:
             return []
-        if scope[0] == "strategy":      # the same lines, in the quantity that belongs to it
+        if pids[0] < 0:                  # a strategy: the same lines, in the quantity that belongs to it
             part = {t.id: (t, p) for p in pids for t in self.txns(p)}
             out = []
             for r in self.register_of([self.real(p) for p in pids], names, asset):
@@ -861,6 +861,9 @@ class Desk(Marks):
             con.execute("UPDATE txn SET date=?,qty=?,price=?,amount=?,note=?,tds=?,ratio=? WHERE id=?",
                         (day.isoformat(), text(dec(qty)), text(dec(price)), text(dec(amount)), note.strip(), text(taken),
                          text(new_ratio) if new_ratio is not None else None, tid))
+            for a in con.execute("SELECT * FROM assignment WHERE txn_id=? AND qty<>''", (tid,)).fetchall():
+                if dec(a["qty"]) >= dec(qty):       # a strategy's part is no more than the whole
+                    con.execute("UPDATE assignment SET qty='' WHERE strategy_id=? AND txn_id=?", (a["strategy_id"], tid))
             self._log(con, "Transaction changed", "", old["portfolio_id"], before=old,
                       after=con.execute("SELECT * FROM txn WHERE id=?", (tid,)).fetchone())
         self._save("transaction changed", change)

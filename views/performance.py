@@ -13,7 +13,7 @@ from core import performance as pf
 from core.ledger import Desk, Scope
 from ui.components import panel, render_chart_panel, render_empty_state, render_kpi_strip, render_notice_rail, render_table_panel, render_top_bar
 from ui.ledger_table import ledger_table
-from views.common import (NONE, go, measure, money, percent, period, preset, rupees, scope_family, scope_name, signed, teller, today, tone, unpriced)
+from views.common import (NONE, go, measure, money, percent, period, preset, rupees, scope_family, scope_name, signed, teller, today, tone, unpriced, unread)
 
 _MOST = 5
 _COLUMNS = [dict(k="name", label="Name"), dict(k="opening", label="Opening value", num=True), dict(k="inflow", label="Put in", num=True),
@@ -75,7 +75,7 @@ def render(desk: Desk, at: Scope, quotes: dict, as_of: str) -> None:
     with bar:
         render_top_bar(eyebrow="Performance", target=name.upper(), price=f"₹{money(x.closing)}", status_label="ALL TO DATE" if since == begun and until >= today() else "PERIOD",
                        meta_items=[("From", f"{since:%d %b %Y}"), ("To", as_of if until >= today() else f"{until:%d %b %Y}")])
-    notes = []
+    notes = unread(told.unread)
     if blank := unpriced(told, days):
         notes.append({"kind": "info", "title": "No price", "body": f"{len(blank)} stand{'s' if len(blank) == 1 else ''} at cost on one of these days: the NSE has no price for "
                       f"{'it' if len(blank) == 1 else 'them'} then, or no symbol is set."})

@@ -81,6 +81,14 @@ CREATE TABLE saved (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, report TEX
     UNIQUE (user_id, report, name));
 CREATE TABLE made (id INTEGER PRIMARY KEY, at TEXT NOT NULL, user_id INTEGER NOT NULL, report TEXT NOT NULL, place TEXT NOT NULL, days TEXT NOT NULL,
     choices TEXT NOT NULL);
+""", """
+DELETE FROM benchmark WHERE (kind='portfolio' AND place NOT IN (SELECT id FROM portfolio)) OR (kind='group' AND place NOT IN (SELECT id FROM grp)) OR (kind='family' AND place NOT IN (SELECT id FROM family));
+CREATE TRIGGER benchmark_portfolio AFTER DELETE ON portfolio BEGIN DELETE FROM benchmark WHERE kind='portfolio' AND place=old.id; END;
+CREATE TRIGGER benchmark_group AFTER DELETE ON grp BEGIN DELETE FROM benchmark WHERE kind='group' AND place=old.id; END;
+CREATE TRIGGER benchmark_family AFTER DELETE ON family BEGIN DELETE FROM benchmark WHERE kind='family' AND place=old.id; END;
+INSERT OR IGNORE INTO assignment SELECT a.strategy_id, u.id, a.qty FROM assignment a JOIN strategy s ON s.id=a.strategy_id JOIN txn t ON t.id=a.txn_id
+    JOIN txn u ON u.pair=t.pair AND u.id<>t.id JOIN portfolio p ON p.id=u.portfolio_id AND p.family_id=s.family_id
+    WHERE t.kind IN ('TRANSFER_IN','TRANSFER_OUT');
 """]
 
 

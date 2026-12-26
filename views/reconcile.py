@@ -12,7 +12,7 @@ from core.importers import broker
 from core.ledger import Desk, EntryError
 from core.reports import excel
 from ui.components import render_empty_state, render_notice_rail, render_table_panel
-from views.common import count, go, today
+from views.common import apart, count, go, today
 from views.portfolio import listed
 
 _HEAD = ["Asset name", "ISIN", "Quantity in Samhita", "Quantity in file", "Difference", "State"]
@@ -45,7 +45,7 @@ def render(desk: Desk) -> None:
     f = a.file_uploader("Holding statement", type=["csv", "xlsx"], key="rec_file",
                         help="From the broker or the depository: a sheet with each share's ISIN, symbol or name, and its quantity.")
     names = {p["id"]: p["name"] for p in portfolios}
-    pid = b.selectbox("Portfolio", list(names), format_func=names.get, index=0 if len(names) == 1 else None, placeholder="Choose", key="rec_pid")
+    pid = b.selectbox("Portfolio", list(names), format_func=apart(names, names.get, {p["id"]: p["family"] for p in portfolios}.get), index=0 if len(names) == 1 else None, placeholder="Choose", key="rec_pid")
     on = c.date_input("Statement of", value=today(), max_value=today(), min_value=date(1950, 1, 1), key="rec_on", format="DD/MM/YYYY")
     if not f or pid is None:
         st.caption("Upload what the broker says is held. Samhita sets it beside what the transactions give, share by share.")

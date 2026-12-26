@@ -11,7 +11,7 @@ import streamlit as st
 from core import indices
 from core.ledger import Desk
 from ui.components import render_empty_state, render_table_panel
-from views.common import attempt, go, today
+from views.common import apart, attempt, go, today
 
 
 # ── strategies and goals ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -122,7 +122,7 @@ def _adviser_form(desk: Desk, rows: list[dict]) -> None:
 
 @st.dialog("Who advised")
 def _tag_form(desk: Desk, rows: list[dict], may: list[dict]) -> None:
-    p = st.selectbox("Portfolio", may, index=0 if len(may) == 1 else None, format_func=lambda x: x["name"], placeholder="Choose")
+    p = st.selectbox("Portfolio", may, index=0 if len(may) == 1 else None, format_func=apart(may, lambda x: x["name"], lambda x: x["family"]), placeholder="Choose")
     if p is None:
         return
     assets, tags = desk.assets(), desk.advised()
@@ -146,11 +146,11 @@ def benchmarks(desk: Desk) -> None:
         used = names[mine] if mine in names else names[desk.benchmark(scope, family)] if scope else names[indices.FIRST]
         rows.append({"For": name, "Kind": what, "Benchmark": used, "Chosen": "Here" if mine in names else "By the one above it" if scope else "To begin with"})
         if may:
-            places.append({"kind": kind, "place": key, "name": f"{name} · {what.lower()}" if scope else name, "now": mine or ""})
-    family = 0
+            places.append({"kind": kind, "place": key, "name": f"{name} · {what.lower()}" if scope else name, "family": of, "now": mine or ""})
+    family, of = 0, ""
     add("all", 0, "Everything", "Everything", desk.is_admin)
     for f in desk.families():
-        family = f["id"]
+        family, of = f["id"], f["name"]
         whole = desk.can_family(family, "write")
         add("family", family, "Family", f["name"], whole)
         for g in desk.groups(family):
@@ -175,7 +175,7 @@ def benchmarks(desk: Desk) -> None:
 
 @st.dialog("Benchmark")
 def _benchmark_form(desk: Desk, places: list[dict], names: dict[str, str]) -> None:
-    p = st.selectbox("For", places, format_func=lambda x: x["name"])
+    p = st.selectbox("For", places, format_func=apart(places, lambda x: x["name"], lambda x: x["family"]))
     options = ["", *names]
     what = st.selectbox("Benchmark", options, index=options.index(p["now"]) if p["now"] in options else 0,
                         format_func=lambda k: names.get(k, "Nifty 50, to begin with" if p["kind"] == "all" else "The one above it"), key=f"bm_{p['kind']}_{p['place']}")

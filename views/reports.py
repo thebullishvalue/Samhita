@@ -19,7 +19,7 @@ from core.reports import excel, indian, pdf
 from core import performance as pf
 from core.statements import EARNED, GROUPS, KINDS_OF, PRICED, TAXED, Report, build
 from ui.components import render_empty_state, render_notice_rail, render_table_panel, render_top_bar
-from views.common import (NONE, attempt, count, period, preset, quotes_on, scope_family, scope_name, signed, tax_choice, teller, today, unpriced, when)
+from views.common import (NONE, attempt, count, period, preset, quotes_on, scope_family, scope_name, signed, tax_choice, teller, today, unpriced, unread, when)
 from views.portfolio import Quotes
 
 _SOON = 300                             # lines a PDF is made of at once; a longer one is made when asked for
@@ -47,7 +47,7 @@ def _cell(v, places: int) -> str:
         return f"{v:%d/%m/%Y}"
     if isinstance(v, str):
         return f"'{v}" if v[0] in "=+-@\t\r" else v
-    return f"{v:.{places}f}" if places else text(v) if isinstance(v, Decimal) else str(v)
+    return f"{v:z.{places}f}" if places else text(v) if isinstance(v, Decimal) else str(v)
 
 
 def as_csv(r: Report) -> bytes:
@@ -92,6 +92,7 @@ class Done:
     of: str = "Stocks & ETFs"
     blank: list[str] = field(default_factory=list)
     others: int = 0
+    unread: list[date] = field(default_factory=list)
 
 
 # ── choosing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -156,24 +157,26 @@ def _make(desk: Desk, at: Scope, kind: str, ask: Asked, quotes: Quotes, as_of: s
              "Annualised return (XIRR)": lambda: pf.yearly_returns(desk, at, until, told, ask.every)}[kind]()
         if KINDS_OF[kind] == "spans":
             ask.since, ask.until = since, until
-        return Done(r, as_of if until >= today() else f"{until:%d %b %Y}", blank=unpriced(told, days))
+        return Done(r, as_of if until >= today() else f"{until:%d %b %Y}", blank=unpriced(told, days), unread=told.unread)
     past, how, others, kinds = ask.until < today(), None, 0, {}
     if kind in TAXED:
         how, kinds = tax_choice(desk, at, ask.of == _FUNDS[0], ask.stripping)
     blank: list[str] = []
+    lost: list[date] = []
     if kind in PRICED:
         if past:
             quotes, on = quotes_on(desk, at, ask.until)
             as_of = f"{ask.until:%d %b %Y}" + ("" if on is None else " · close" if on == ask.until else f" · close of {on:%d %b}")
+            lost = [ask.until] if on is None else []
         held = desk.holdings(at, quotes, ask.until if past else None)
-        blank = [h.name for h in held if h.source == "cost"]
+        blank = [h.name for h in held if h.source == "cost"] if not lost else []
     else:
         held, as_of = [], f"{ask.until:%d %b %Y}"
     r = build(kind, desk, at, ask.since, ask.until, held, how)
     if how and how.equity and kind != "Schedule 112A":
         others = len({m.asset for p in desk.members(at) for m in desk.book(p, ask.until).matches if m.sold >= ask.since and kinds.get(m.asset) != "EQUITY"}
                      if KINDS_OF[kind] == "period" else {h.asset for h in held if kinds.get(h.asset) != "EQUITY"})
-    return Done(r, as_of, "Stocks & ETFs" if how is None else "Shares and equity funds" if how.equity else "Gold, silver, debt and overseas funds", blank, others)
+    return Done(r, as_of, "Stocks & ETFs" if how is None else "Shares and equity funds" if how.equity else "Gold, silver, debt and overseas funds", blank, others, lost)
 
 
 def _empty(r: Report) -> bool:
@@ -279,6 +282,8 @@ def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
         st.caption(f"{', '.join(trading)}: kept for trading, so its profit is business income and is not here.")
     done = _make(desk, at, kind, ask, quotes, as_of)
     r, others = done.report, done.others
+    if done.unread:
+        render_notice_rail(unread(done.unread))
     if done.blank:
         render_notice_rail([{"kind": "info", "title": "No price", "body": f"{len(done.blank)} stand at cost: the NSE has no price for them on that day, "
                              "or they have no symbol."}])

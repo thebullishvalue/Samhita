@@ -205,7 +205,8 @@ portfolio and the statement's date. Pledged shares are counted as held.
 ### Reports
 
 Choose the report, then its period or date. Excel, PDF and CSV are made from what is on the screen. For a past date
-the prices are the NSE's closing prices of that day; a share it has no price for stands at cost, and the page says so.
+the prices are the NSE's closing prices of that day; a share not traded that day has its last close of the week
+before, and one with none stands at cost, and the page says so.
 
 Choices can be kept under *Saved settings*. *Report log* lists what you downloaded, to make again. With several portfolios in view, *Batch* makes
 the report for each of them, in one zip.

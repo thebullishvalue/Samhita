@@ -289,3 +289,126 @@ def test_one_zip_for_every_portfolio(owner, two):  # noqa: F811
     made, n = reports._batch(owner, ("family", two[0]), "Transactions", reports.Asked(date(2000, 1, 1), date(2026, 1, 1)), {}, "")
     names = zipfile.ZipFile(io.BytesIO(made)).namelist()
     assert n == 2 and names == [f"{x}/Transactions.{k}" for x in (f"P1 {two[1]}", f"Second one {q}") for k in ("xlsx", "pdf")]
+
+
+def test_a_transfer_between_portfolios_stays_in_the_strategy(owner, two):  # noqa: F811
+    p, q = two[1], owner.save_portfolio(two[0], "Second")
+    buy(owner, p, day=date(2023, 1, 2), qty=10, price=10)
+    owner.add(p, "TRANSFER_OUT", "Alpha", date(2023, 6, 1), qty=5, to=q)
+    bought, out = ([r["id"] for r in owner.assignable(p) if (r["kind"] == "BUY") == b] for b in (True, False))
+    came = [r["id"] for r in owner.assignable(q)]
+    prices = {"Alpha": [(date(2023, 1, 1), 10), (date(2023, 6, 1), 20), (date(2024, 1, 1), 30)]}
+
+    def told_of(name, tids):
+        sid = owner.save_strategy(two[0], name)
+        owner.assign(sid, tids)
+        at, a, z = ("strategy", sid), date(2023, 1, 2), date(2024, 3, 1)
+        x = pf.together(pf.whole(owner, at, a, z, told(owner, at, prices)), a, z)
+        return sid, sum(h.qty for h in owner.holdings(at, {})), x.inflow, x.gain, len(owner.unmatched(at))
+    sid, *got = told_of("Both", bought + out)
+    assert got == [10, 100, 200, 0]                     # one half is given: the other follows it
+    assert told_of("What came", came)[1:] == (5, 50, 100, 0)       # never its own before: what it cost is money put in
+    owner.unassign(sid, came)
+    assert set(owner.assigned(sid)) == set(bought)
+
+
+def test_a_strategys_part_is_never_more_than_the_whole(owner, two):  # noqa: F811
+    buy(owner, two[1], day=date(2023, 1, 2), qty=10, price=10)
+    tid = owner.assignable(two[1])[0]["id"]
+    sid = owner.save_strategy(two[0], "S")
+    owner.assign(sid, [tid], 8)
+    owner.edit(tid, day=date(2023, 1, 2), qty=9, price=10, amount=90)
+    assert owner.assigned(sid) == {tid: "8"}
+    owner.edit(tid, day=date(2023, 1, 2), qty=6, price=10, amount=60)
+    assert owner.assigned(sid) == {tid: ""}
+
+
+def test_one_portfolio_of_a_strategy_shows_its_own_quantities(owner, two):  # noqa: F811
+    buy(owner, two[1], day=date(2023, 1, 2), qty=10, price=10)
+    sid = owner.save_strategy(two[0], "S")
+    owner.assign(sid, [owner.assignable(two[1])[0]["id"]], 4)
+    code = owner.members(("strategy", sid))[0]
+    assert [r["qty"] for r in owner.register(("portfolio", code))] == ["4"]
+
+
+def test_a_benchmark_goes_with_its_portfolio(owner, two):  # noqa: F811
+    q = owner.save_portfolio(two[0], "Short lived")
+    owner.set_benchmark("portfolio", q, "^BSESN")
+    g = owner.save_group(two[0], "G", [two[1]])
+    owner.set_benchmark("group", g, "^BSESN")
+    owner.delete_portfolio(q)
+    owner.delete_group(two[0], g)
+    assert owner.benchmarks() == {}
+
+
+def test_a_blend_needs_numbers_and_a_name_of_its_own(owner):  # noqa: F811
+    for bad in ("nan", "inf", "a lot"):
+        with pytest.raises(EntryError):
+            owner.save_blend("B", {"^NSEI": bad, "^BSESN": 50})
+    owner.save_blend("Nifty 50", {"^NSEI": 50, "^BSESN": 50})
+    names = list(owner.measures().values())
+    assert len(names) == len(set(names))
+    with pytest.raises(EntryError):
+        owner.save_adviser("No adviser")
+
+
+def test_no_two_choices_read_the_same():
+    from views.common import apart
+    rows = [{"id": 1, "n": "Main", "f": "One"}, {"id": 2, "n": "Main", "f": "Two"}, {"id": 3, "n": "Other", "f": "Two"}]
+    assert list(map(apart(rows, lambda r: r["n"], lambda r: r["f"]), rows)) == ["Main · One", "Main · Two", "Other"]
+    assert list(map(apart(rows, lambda r: r["n"]), rows)) == ["Main (1)", "Main (2)", "Other"]
+
+
+def _files(monkeypatch, files):
+    """The exchange's files of some days: day → [(symbol, ISIN, close)]."""
+    import pandas as pd
+
+    from core import market
+    from views import common, portfolio
+
+    def last(d, *_):
+        for back in range(8):
+            if got := files.get(d - timedelta(days=back)):
+                return d - timedelta(days=back), pd.DataFrame([(s, i, c, c) for s, i, c in got], columns=["SYMBOL", "ISIN", "CLOSE", "PREV"])
+        return None, pd.DataFrame()
+    monkeypatch.setattr(market, "last_session", last)
+    monkeypatch.setattr(portfolio, "listed", lambda: pd.DataFrame(columns=["SYMBOL", "NAME", "ISIN", "INDEX"]))
+    common._closes().clear()
+    return common
+
+
+def test_a_share_not_traded_that_day_has_its_last_close(monkeypatch, owner, two):  # noqa: F811
+    p, at = two[1], ("portfolio", two[1])
+    for name, symbol, isin in (("Alpha", "ALPHA", "INE111A01011"), ("Beta", "NEWBETA", "INE222A01029"), ("Gamma", "GAMMA", "INE333A01017")):
+        buy(owner, p, asset=name, day=date(2023, 1, 2), qty=10, price=10)
+        owner.set_symbols({aid(owner, name): (symbol, isin)})
+    owner.add(p, "SPLIT", "Gamma", date(2023, 3, 31), ratio=5)
+    common = _files(monkeypatch, {date(2023, 3, 30): [("ALPHA", "INE111A01011", 15.0), ("GAMMA", "INE333A01017", 50.0)],
+                                  date(2023, 3, 31): [("BETA", "INE222A01011", 12.0)]})
+    day = date(2023, 3, 31)
+    t = common.teller(owner, at, {}, [day])
+    got = {h.name: (h.price, h.source == "cost") for h in t.held(day)}
+    assert got["Alpha"] == (15, False)                  # the day before's
+    assert got["Beta"] == (12, False)                   # by its issuer: symbol and ISIN have both changed since
+    assert got["Gamma"][1]                              # the day before's is from before the split
+    assert not t.unread and common.unpriced(t, [day]) == ["Gamma"]
+
+
+def test_a_day_that_could_not_be_read_is_said(monkeypatch, owner, two):  # noqa: F811
+    buy(owner, two[1], day=date(2023, 1, 2), qty=10, price=10)
+    common = _files(monkeypatch, {})
+    t = common.teller(owner, ("portfolio", two[1]), {}, [date(2023, 3, 31)])
+    assert t.unread == [date(2023, 3, 31)] and common.unpriced(t, t.unread) == [] and common.unread(t.unread)[0]["kind"] == "warning"
+
+
+def test_no_day_asked_for_is_dropped_from_the_kept_ones(monkeypatch):
+    start = date(2020, 1, 1)
+    common = _files(monkeypatch, {start + timedelta(days=i): [("A", "", 1.0)] for i in range(420)})
+    common.closes([start + timedelta(days=i) for i in range(300)])
+    wanted = [start, *(start + timedelta(days=i) for i in range(300, 400))]
+    assert set(common.closes(wanted)) == set(wanted) and len(common._closes()) <= 300
+
+
+def test_initials_are_one_word():
+    from core.listing import key
+    assert key("T.V.Today Network") == key("TV Today Network Limited") and key("A B C Tools") == "abc tools"

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v3.3.1] - 2026-12-26
+A second reading of 3.3, against returns worked out a second time by separate code.
+### Changed
+- A share that did not trade on a past day stands at its last close of the week before, not at its cost; and one that has since changed both its
+  symbol and its ISIN is still found by its issuer. Initials are read as one word: *T.V. Today* is *TV Today*.
+- A transfer between two portfolios of a family goes into a strategy, and comes out of it, with both its halves.
+### Fixed
+- Two portfolios of the same name in different families, two like imports, sales, tasks or saved versions read the same in a list, and choosing one
+  could take the other. No two choices read the same now.
+- A strategy given only a transfer overstated its gain: what the shares cost was not counted as put in.
+- When the exchange's prices of a day cannot be read, Performance and the Prime reports say that their returns are not right.
+- A benchmark goes when its portfolio, group or family is deleted; a new portfolio could take over an old one's.
+- Lowering a transaction's quantity below a strategy's part of it brings the part down too.
+- A batch of *Transactions* for a strategy came out empty.
+- Many past days at once: none of those asked for is dropped to make room.
+- On a phone, empty date boxes no longer leave a gap above the figures.
+- A blend with something that is no number is refused in words. A file for a sheet writes no minus before a nought.
+
 ## [v3.3.0] - 2026-12-26
 Analytics and performance: the fourth release of the ledger.
 ### Added

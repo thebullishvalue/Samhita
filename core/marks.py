@@ -101,6 +101,12 @@ class Marks:
         assets = set(assets)
         return [r for r in self.register(("portfolio", pid)) if r["kind"] in CHOSEN and since <= r["date"] <= until and (not assets or r["asset_id"] in assets)]
 
+    @staticmethod
+    def _legs(con, tid: int, family: int) -> list[int]:
+        """A transfer inside the family is one thing with two halves: without both, a strategy would lose the shares, or find them."""
+        return [tid, *(r[0] for r in con.execute("""SELECT u.id FROM txn t JOIN txn u ON u.pair=t.pair AND u.id<>t.id JOIN portfolio p ON p.id=u.portfolio_id
+            WHERE t.id=? AND p.family_id=? AND t.kind IN ('TRANSFER_IN','TRANSFER_OUT')""", (tid, family)))]
+
     def assign(self, sid: int, tids: Iterable[int], qty: object = None) -> int:
         """Give a strategy these transactions, whole, or ``qty`` shares of a single one."""
         from core.strategy import CHOSEN
@@ -121,7 +127,8 @@ class Marks:
                 if part is not None and not (part.is_finite() and 0 < part <= Decimal(t["qty"])):
                     raise EntryError(f"Between one share and the whole {t['qty']}.")
                 whole = part is None or part == Decimal(t["qty"])
-                con.execute("INSERT INTO assignment VALUES (?,?,?) ON CONFLICT DO UPDATE SET qty=excluded.qty", (sid, tid, "" if whole else f"{part:f}"))
+                for leg in self._legs(con, tid, row["family_id"]):
+                    con.execute("INSERT INTO assignment VALUES (?,?,?) ON CONFLICT DO UPDATE SET qty=excluded.qty", (sid, leg, "" if whole else f"{part:f}"))
             self._log(con, "Assigned to strategy", f"{row['name']}: {len(tids)}")
             return len(tids)
         if not tids:
@@ -131,7 +138,8 @@ class Marks:
     def unassign(self, sid: int, tids: Iterable[int]) -> int:
         def change(con):
             row = self._strategy(con, sid)
-            n = sum(con.execute("DELETE FROM assignment WHERE strategy_id=? AND txn_id=?", (sid, t)).rowcount for t in tids)
+            n = sum(con.execute("DELETE FROM assignment WHERE strategy_id=? AND txn_id=?", (sid, leg)).rowcount
+                    for t in tids for leg in self._legs(con, t, row["family_id"]))
             self._log(con, "Taken from strategy", f"{row['name']}: {n}")
             return n
         return self._save("strategy changed", change)
@@ -151,6 +159,8 @@ class Marks:
 
     def save_adviser(self, name: str, email: str = "", phone: str = "", aid: int | None = None) -> int:
         name = clean(name, "adviser")
+        if name.casefold() == "no adviser":
+            raise EntryError("That is what stands where there is none. Choose another name.")
 
         def change(con):
             self._need_admin(con)
@@ -201,7 +211,13 @@ class Marks:
 
     def save_blend(self, name: str, parts: dict[str, object], bid: int | None = None) -> int:
         name = clean(name, "blend")
-        got = {k: Decimal(str(v)) for k, v in parts.items() if Decimal(str(v or 0))}
+        try:
+            got = {k: Decimal(str(v)) for k, v in parts.items() if str(v).strip() not in ("", "None")}
+        except InvalidOperation:
+            raise EntryError("A percentage is not a number.") from None
+        if not all(v.is_finite() for v in got.values()):
+            raise EntryError("A percentage is not a number.")
+        got = {k: v for k, v in got.items() if v}
         if not 2 <= len(got) <= 5 or any(k not in indices.NAMES or v < 0 for k, v in got.items()):
             raise EntryError("Choose two to five indices, each with its percentage.")
         if sum(got.values()) != 100:
@@ -229,7 +245,7 @@ class Marks:
 
     def measures(self) -> dict[str, str]:
         """Every index and blend that can be a benchmark: its key → its name."""
-        return {**indices.NAMES, **{f"blend:{b['id']}": b["name"] for b in self.blends()}}
+        return {**indices.NAMES, **{f"blend:{b['id']}": f"{b['name']} (blend)" if b["name"] in indices.NAMES.values() else b["name"] for b in self.blends()}}
 
     def weights(self, what: str) -> dict[str, Decimal]:
         """Index → its part of 100."""

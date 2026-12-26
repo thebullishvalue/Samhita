@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
@@ -80,6 +80,17 @@ def when(stamp: str) -> str:
 
 def percent(v: float | Decimal | None) -> str:
     return NONE if v is None else f"{signed(v)}%"
+
+
+def apart(options: Iterable, label: Callable[[Any], str], more: Callable[[Any], str] | None = None) -> Callable[[Any], str]:
+    """Labels for a box to choose from, no two alike. The box knows a choice by its label, so of two that read the same it would always give the last:
+    those are told apart by ``more``, and if that is the same too, by number."""
+    options = list(options)
+    words = [label(o) for o in options]
+    if more:
+        words = [f"{w} · {more(o)}" if words.count(w) > 1 else w for w, o in zip(words, options)]
+    said = {repr(o): f"{w} ({words[:i].count(w) + 1})" if words.count(w) > 1 else w for i, (w, o) in enumerate(zip(words, options))}
+    return lambda o: said.get(repr(o)) or label(o)
 
 
 def count(v: Decimal) -> str:
@@ -252,8 +263,9 @@ def closes(days: list[date]) -> dict:
         for d, got in zip(wanted, pool.map(read, wanted)):
             if got:
                 kept[d] = got
-    while len(kept) > 200:
-        kept.pop(next(iter(kept)))
+    asked = set(days)
+    for d in [d for d in kept if d not in asked][:max(0, len(kept) - 300)]:
+        kept.pop(d, None)
     return {d: kept[d][:2] for d in days if d in kept}
 
 
@@ -304,6 +316,7 @@ def quotes_on(desk: Desk, at: Scope, d: date) -> tuple[dict[str, tuple[float, fl
     """The exchange's closing prices on a past day, as they were, so they agree with the quantities held then."""
     with st.spinner("Reading that day's prices"):
         got = Past(desk, [d])
+        got.fill(desk, at, d)
     return got.quotes(d), got.on(d)
 
 
@@ -332,17 +345,53 @@ class Past:
             f = self.days[d][1]
             by_symbol = {s: (c, p) for s, c, p in zip(f["SYMBOL"], f["CLOSE"], f["PREV"])}
             by_isin = {i: (c, p) for i, c, p in zip(f["ISIN"], f["CLOSE"], f["PREV"]) if i}
+            by_issuer: dict[str, tuple | None] = {}     # one that has since changed both its symbol and, in a split, its ISIN
+            for i, cp in by_isin.items():
+                if k := self.issuer(i):
+                    by_issuer[k] = None if k in by_issuer else cp
             out = {}
             for a in self._assets.values():
                 symbol, isin = (a["symbol"], a["isin"]) if a["symbol"] else self._meant.get(a["name"], ("", ""))
-                if got := by_isin.get(isin) or by_symbol.get(symbol):
+                if got := by_isin.get(isin) or by_symbol.get(symbol) or by_issuer.get(self.issuer(isin)):
                     out[self.key(a)] = got
             self._made[d] = out
         return self._made[d]
 
+    @staticmethod
+    def issuer(isin: str) -> str:
+        """The part of an ordinary share's ISIN that a split or a new name leaves as it was."""
+        return isin[:9] if isin.startswith("INE") and isin[7:9] == "01" else ""
+
+    def fill(self, desk: Desk, at: Scope, d: date) -> None:
+        """A share that did not trade on the day stands at its last close of the week before, as the exchange itself has it."""
+        if d not in self.days:
+            return
+        got, want = self.quotes(d), []
+        places = desk.members(at)
+        held = {a for p in places for a, (qty, _) in desk.book(p, d).holdings().items() if qty}
+        if all(self.key(self._assets[k]) in got for k in held):
+            return
+        changed: dict[int, date] = {}       # a close from before a split or bonus is not this share's price any more
+        for p in places:
+            for t in desk.txns(p):
+                if t.kind in ("SPLIT", "BONUS") and t.date <= d:
+                    changed[t.asset] = max(changed.get(t.asset, t.date), t.date)
+        for k in held:
+            a = self._assets[k]
+            symbol, isin = (a["symbol"], a["isin"]) if a["symbol"] else self._meant.get(a["name"], ("", ""))
+            if symbol and self.key(a) not in got:
+                want.append((self.key(a), symbol, isin, changed.get(k, date.min)))
+        if not want:
+            return
+        before = [self.days[d][0] - timedelta(days=n) for n in range(1, 8)]
+        for on, f in closes(before).values():
+            for key, symbol, isin, since in want:
+                if key not in got and on >= since and len(row := f[(f["SYMBOL"] == symbol) | ((f["ISIN"] == isin) & (isin != ""))]):
+                    got[key] = (float(row["CLOSE"].iloc[0]), float(row["CLOSE"].iloc[0]))
+
 
 # ── earnings ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-@st.cache_data(show_spinner=False, max_entries=16, ttl=21600)
+@st.cache_data(show_spinner=False, max_entries=16, ttl=1800)
 def _index(symbol: str, day: date):
     from core import indices
     got = indices.history(symbol)
@@ -383,15 +432,24 @@ def teller(desk: Desk, at: Scope, quotes: dict, days: list[date], what: str = ""
 
     def held(d: date) -> list:
         if d not in made:
+            if d < today():
+                past.fill(desk, at, d)
             made[d] = desk.holdings(at, quotes) if d >= today() else desk.holdings(at, past.quotes(d), d)
         return made[d]
 
     def worth(asset: int, d: date) -> Decimal | None:
         got = (quotes if d >= today() else past.quotes(d)).get(past.key(assets[asset]))
         return Decimal(str(got[0])) if got and got[0] == got[0] else None
-    return Told(held, worth, kinds.get, measure(desk, what) if what else None, **how)
+    return Told(held, worth, kinds.get, measure(desk, what) if what else None, unread=[d for d in days if d < today() and past.on(d) is None], **how)
+
+
+def unread(days: list[date]) -> list[dict]:
+    """What is said when the exchange's prices of a day could not be had: the returns are then wrong, not merely rough."""
+    return [{"kind": "warning", "title": "Prices missing", "body": f"The exchange's prices for {', '.join(f'{d:%d %b %Y}' for d in days[:4])}"
+             f"{' and other days' if len(days) > 4 else ''} could not be read, so everything stands at cost there and these returns are not right. "
+             "Try again in a minute."}] if days else []
 
 
 def unpriced(told, days: list[date]) -> list[str]:
     """Shares that stand at cost on one of these days, for want of a price."""
-    return sorted({h.name for d in days for h in told.held(d) if h.source == "cost"}, key=str.casefold)
+    return sorted({h.name for d in days for h in told.held(d) if h.source == "cost" and d not in told.unread}, key=str.casefold)

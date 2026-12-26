@@ -15,7 +15,7 @@ from core.corporate import Due
 from core.engine import ZERO
 from core.ledger import KINDS, Desk, EntryError, Scope, dec, text
 from ui.components import render_empty_state, render_notice_rail, render_table_panel, render_top_bar
-from views.common import NONE, attempt, count, go, money, scope_name, symbol_changes, symbols_of, today, when, writable
+from views.common import NONE, apart, attempt, count, go, money, scope_name, symbol_changes, symbols_of, today, when, writable
 from views.importing import match_symbols
 from views.portfolio import _md, _pick
 
@@ -249,6 +249,6 @@ def _before(desk: Desk, at: Scope) -> None:
                        key="ca-tasks", title="Added before", context="LATEST FIRST", meta=str(len(rows)))
     names = {r["id"]: f"{r['what']} · {when(r['at'])}" for r in rows}
     a, b = st.columns([3, 1], vertical_alignment="bottom")
-    pick = a.selectbox("Undo", list(names), format_func=names.get, index=None, placeholder="Choose what to take out", key="ca_undo")
+    pick = a.selectbox("Undo", list(names), format_func=apart(names, names.get), index=None, placeholder="Choose what to take out", key="ca_undo")
     if b.button("Undo task", disabled=pick is None, width="stretch"):
         attempt(lambda: desk.undo_task(pick), "Undone")

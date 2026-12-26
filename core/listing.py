@@ -33,7 +33,9 @@ def _words(name: str) -> list[str]:
 
 
 def key(name: str) -> str:
-    return " ".join(w for w in _words(name) if w not in _PLAIN)
+    """A company by the words that tell it from others. Initials are one word however they are written: T.V. Today, TV Today."""
+    words = " ".join(w for w in _words(name) if w not in _PLAIN)
+    return re.sub(r"\b\w(?: \w\b)+", lambda m: m[0].replace(" ", ""), words)
 
 
 def _index_key(name: str) -> str:

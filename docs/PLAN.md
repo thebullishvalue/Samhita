@@ -132,8 +132,8 @@ dividends equal those MProfit had added.
 | Dividends of an index | Not in it: the exchange's total-return service no longer answers. Every screen says so |
 | Which benchmark | The portfolio's own, else its group's, its family's, the one for everything, and at last the Nifty 50 |
 | Bad closes in an index's history | One that stands a quarter off both its neighbours is dropped |
-| Strategy or goal | Purchases, sales and transfers are given to it, whole or in part. The rest follows in the part of the holding it had the day before. Tax is worked out on whole accounts, so tax reports are not made for it. No targets: nothing here plans |
+| Strategy or goal | Purchases, sales and transfers are given to it, whole or in part. A transfer between two portfolios of the family comes with both halves; shares that were never the strategy's own are money put in where they arrive. The rest follows in the part of the holding it had the day before. Tax is worked out on whole accounts, so tax reports are not made for it. No targets: nothing here plans |
 | Who sees a strategy | Whoever may see the whole family; whoever may change the family may change it. The same as groups |
 | The report log | Goes in with the next change saved, since a download is not worth a version of the record |
-| A share with no price on a day | Stands at cost, and the page says how many do |
+| A share with no price on a day | Its last close of the week before, unless a split or bonus came between; else it stands at cost, and the page says how many do |
 | Waiting for 3.4 | Custom categories, equity exposure and the global reports |

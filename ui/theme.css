@@ -3676,3 +3676,8 @@ html body [data-testid="stPopoverBody"], html body [data-testid="stPopoverBody"]
 html body [data-testid="stPopoverBody"] { border: 1px solid var(--line-strong); border-radius: var(--r-md); max-width: min(560px, 94vw); }
 html body [data-testid="stPopoverBody"] [data-testid^="stBaseButton"] { height: auto; text-align: left; }
 html body [data-testid="stPopoverBody"] [data-testid^="stBaseButton"] p { white-space: normal; }
+
+/* On a phone the columns stand one under another: one with nothing in it would leave a gap. */
+@media (max-width: 640px) {
+  [data-testid="stMain"] [data-testid="stColumn"]:not(:has([data-testid="stElementContainer"])) { display: none; }
+}

@@ -15,7 +15,7 @@ from core.strategy import CHOSEN
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
 from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail, render_top_bar
 from ui.ledger_table import ledger_table
-from views.common import (NONE, REFUSALS, attempt, count, go, money, percent, period, rate, rupees, scope_name, signed, today, tone, writable, year_start)
+from views.common import (NONE, REFUSALS, apart, attempt, count, go, money, percent, period, rate, rupees, scope_name, signed, today, tone, writable, year_start)
 
 Quotes = dict[str, tuple[float, float]]
 
@@ -263,7 +263,7 @@ def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding]) -> None:
         if st.button("All holdings"):
             st.session_state.pop("holding", None)
             st.rerun()
-        if writable(desk):
+        if writable(desk) and at[0] != "strategy":
             if st.button("Buy or sell", type="primary"):
                 _ask(kind="trade", asset=aid)
             if st.button("Other transaction"):
@@ -368,7 +368,8 @@ def _strategy_form(desk: Desk, at: Scope, tid: int) -> None:
         if st.button("Take it out"):
             attempt(lambda: desk.unassign(have[name], [tid]), "Taken out")
     if st.button("Save", type="primary", width="stretch", disabled=not name):
-        attempt(lambda: desk.assign(have[name] if name in have else desk.save_strategy(family, name), [tid], qty), "Added")
+        there = next((k for n, k in have.items() if n.casefold() == " ".join(name.split()).casefold()), None)
+        attempt(lambda: desk.assign(there or desk.save_strategy(family, name), [tid], qty), "Added")
 
 
 def _place(desk: Desk, at: Scope, key: str) -> int | None:
@@ -499,8 +500,8 @@ def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None) -> None:
     elif kind == "TRANSFER_OUT":
         given = {"qty": st.text_input("Quantity", key="oth_qty")}
         others = [p for p in writable(desk) if p["id"] != pid]
-        names = {p["id"]: p["name"] for p in others}
-        given["to"] = st.selectbox("To", [*names, None], format_func=lambda x: names.get(x, "Someone outside Samhita, or a gift"), key="oth_to",
+        names, families = {p["id"]: p["name"] for p in others}, {p["id"]: p["family"] for p in others}
+        given["to"] = st.selectbox("To", [*names, None], format_func=apart([*names, None], lambda x: names.get(x, "Someone outside Samhita, or a gift"), lambda x: families.get(x, "")), key="oth_to",
                                    help="The shares keep their first purchase dates and cost.")
     if kind in ("DEMERGER", "MERGER"):
         given["other"] = _pick(desk, "New share", "oth_other")
@@ -531,7 +532,8 @@ def _missing_form(desk: Desk, at: Scope) -> None:
     if not rows:
         st.write("Every sale has its purchase.")
         return
-    i = st.selectbox("Sale", range(len(rows)), format_func=lambda n: f"{rows[n]['asset']}: {count(rows[n]['qty'])} sold {rows[n]['date']:%d %b %Y}")
+    i = st.selectbox("Sale", range(len(rows)), format_func=apart(range(len(rows)), lambda n: f"{rows[n]['asset']}: {count(rows[n]['qty'])} sold {rows[n]['date']:%d %b %Y}",
+                                                                      lambda n: rows[n]["portfolio"]))
     m = rows[i]
     st.caption(f"{m['portfolio']} · sold for ₹{money(m['proceeds'])}")
     kind = st.selectbox("How they came", ["IPO", "OPENING", "RIGHTS"], format_func=lambda k: {"OPENING": "Bought before the record begins"}.get(k, KINDS[k]))

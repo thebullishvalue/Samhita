@@ -10,7 +10,7 @@ import streamlit as st
 from core.ledger import Desk
 from ui.components import panel, render_empty_state, render_table_panel, render_top_bar
 from views import gate, marks, reconcile
-from views.common import attempt, today, when
+from views.common import apart, attempt, today, when
 from views.portfolio import _md
 
 
@@ -255,7 +255,7 @@ def _history(desk: Desk) -> None:
             if st.button("Show earlier versions"):
                 st.session_state["_versions"] = desk.versions()
             if old := st.session_state.get("_versions"):
-                pick = st.selectbox("Version", old, index=None, placeholder="Choose", format_func=lambda v: f"{when(v['at'])} · {v['what']}")
+                pick = st.selectbox("Version", old, index=None, placeholder="Choose", format_func=apart(old, lambda v: f"{when(v['at'])} · {v['what']}"))
                 sure = st.checkbox("Bring this version back for everyone")
                 if st.button("Bring it back", disabled=not (pick and sure)):
                     st.session_state.pop("_versions")

@@ -11,7 +11,7 @@ from core import importers, listing
 from core.importers import broker, mprofit
 from core.ledger import KINDS, Aside, Desk, NothingNew, Plan, Row
 from ui.components import panel, render_data_table, render_empty_state, render_notice_rail, render_table_panel, render_top_bar
-from views.common import REFUSALS, attempt, count, go, money, scope, scope_family, today, when, writable
+from views.common import REFUSALS, apart, attempt, count, go, money, scope, scope_family, today, when, writable
 from views.portfolio import JOIN_NOTE, _md, isin_of, join, listed, symbol_box
 
 
@@ -493,6 +493,6 @@ def _log(desk: Desk) -> None:
     if live:
         with st.container(key="import-undo", horizontal=True, vertical_alignment="bottom"):
             pick = st.selectbox("Undo an import", live, index=None, placeholder="Choose the import to undo", label_visibility="collapsed",
-                                format_func=lambda r: f"{r['portfolio']} · {r['added']:,} added · {r['file']}")
+                                format_func=apart(live, lambda r: f"{r['portfolio']} · {r['added']:,} added · {r['file']}", lambda r: when(r["at"])))
             if st.button("Undo it", disabled=pick is None):
                 attempt(lambda: desk.undo_import(pick["id"]), "Import undone")

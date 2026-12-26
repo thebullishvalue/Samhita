@@ -251,6 +251,7 @@ class Told:
     by: str = "Share"
     split: bool = False                                 # open each line to the next
     yearly: bool = False
+    unread: list[date] = field(default_factory=list)    # days whose prices could not be had at all
 
 
 def named(desk: Desk, by: str, kind: Callable[[int], str]) -> Callable[[Piece], str]:

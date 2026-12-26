@@ -69,4 +69,19 @@ def _one(whole: list[Txn], chosen: dict[int, Decimal | None]) -> list[Txn]:
             cost = held(False, t.asset, t.date)[1]
             ratio = t.amount / cost if cost else Decimal(1)
         mine.append(replace(t, qty=t.qty if f == 1 else (t.qty * f).quantize(_SIX), amount=t.amount * f, tds=t.tds * f, ratio=ratio))
+    return _moved(mine)
+
+
+def _moved(mine: list[Txn]) -> list[Txn]:
+    """A transfer takes out of a strategy only what the strategy had there: the rest was never its own, and where it arrives it is money put in."""
+    for t in [t for t in mine if t.kind == "TRANSFER_OUT"]:
+        if not any(s.asset == t.asset and s.sold == t.date for s in engine.run(mine).shorts):
+            continue
+        later = {u.id for u in mine if u.kind == "TRANSFER_OUT" and (u.date, u.id) >= (t.date, t.id)}
+        had = engine.run(u for u in mine if u.date <= t.date and u.id not in later).held(t.asset)[0]
+        i = next(i for i, u in enumerate(mine) if u.id == t.id)
+        if had <= 0:
+            mine.pop(i)
+        elif had < t.qty:
+            mine[i] = replace(t, qty=had, amount=t.amount * had / t.qty)
     return mine
