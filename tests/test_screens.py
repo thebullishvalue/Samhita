@@ -2,7 +2,6 @@
 
 import io
 import sys
-from datetime import date
 from pathlib import Path
 
 import openpyxl
@@ -13,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from core import reports                                                     # noqa: E402
-from core.ledger import Desk, create_owner                                    # noqa: E402
+from core.ledger import create_owner                                    # noqa: E402
 from core.schema import migrate                                               # noqa: E402
 from core.store import FileStore, Record                                      # noqa: E402
 
