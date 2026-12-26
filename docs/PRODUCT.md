@@ -297,7 +297,7 @@ Import                                                    Import log   [search t
 | Template | Release |
 |---|---|
 | **MProfit's own transaction export**, several files at once, one for each portfolio | **3.0** |
-| Opening balances, date-wise, by Excel: for stocks and ETFs, bonds, NCDs | 3.0 |
+| Opening balances, date-wise, by Excel: for stocks and ETFs | 3.0 |
 | Zerodha tradebook · Trade History Cash, the two files supplied | 3.1 |
 | Samhita transactions, by Excel, for every asset class | 3.1 |
 | Any other broker, by matching its columns once and keeping it as a template | 3.1 |
@@ -467,6 +467,8 @@ It rests on each fund's published monthly holdings (22.3).
 
 ## 17. Bonds and NCDs
 
+**Kept out for now, by the owner's decision.** Release 3.0 holds stocks and ETFs. NCD rows in an imported file are set aside and counted; importing the file again later brings them in.
+
 *Your answer 6: these come with the first release, beside stocks and ETFs.* MProfit keeps them apart because they behave apart, and so does Samhita.
 
 | | **Traded bonds** (BND) | **NCD / debentures** (NCD) |
@@ -495,7 +497,7 @@ All of MProfit's tabs are in scope. The order follows what the family owns.
 | Class | Fields beyond date and amount | Valued by | Release |
 |---|---|---|---|
 | **Stocks & ETFs** | Broker, quantity, price, charges | Market | 3.0 |
-| **Traded bonds · NCD** | Section 17 | Exchange, or by hand | 3.0 |
+| **Traded bonds · NCD** | Section 17 | Exchange, or by hand | Later, when the owner asks |
 | **REITs, InvITs** | As stocks; income split; return of debt | Market | 3.2 |
 | **Mutual funds: equity, debt** (and SIF) | Folio, units, price; dividend paid or reinvested; switch; scheme merger | AMFI's daily price | 3.4 |
 | **FDs, recurring deposits, post office, deposits and loans** | Rate, cumulative or payout, frequency, maturity, lock-in; renewal | Principal and interest | 3.5 |
@@ -700,7 +702,8 @@ Everything in MProfit's menus, and when it arrives.
 | Users, admins, custom access, sharing | 3.0 |
 | Families, entities, portfolios, groups, brokers, `(+)` everywhere | 3.0 |
 | Working screen, tabs, net worth, asset menu, transactions, contract note, off-market, transfers, gifts | 3.0 |
-| Traded bonds, NCDs, set current and historical prices | 3.0 |
+| Set current and historical prices | 3.0 |
+| Traded bonds, NCDs | Later, when the owner asks |
 | Import mapping, preview, duplicates, log, undo | 3.0 |
 | Broker templates | 3.1 |
 | Firm's name, address and email on every report | 3.0 |

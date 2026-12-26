@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v3.0.0] - 2026-12-26
+Samhita keeps the record itself: transactions in, everything else worked out from them. For stocks and ETFs.
+It is switched on by a private store ([how](docs/GUIDE.md#the-ledger)); without one the app runs as before.
+### Added
+- **Portfolio**, the working screen: holdings with cost, today's change, gains and XIRR, for a family, a group or
+  one portfolio. Each holding opens onto its transactions, and has a menu for what can be done to it.
+- **Transactions**: contract notes of many lines with charges; IPO allotments, bonuses, splits, dividends,
+  demergers, mergers and transfers. Any entry can be corrected or removed.
+- **Import** of MProfit's transaction export, and of a list of holdings. It shows what will be added, what is
+  set aside and why, and what looks wrong. The same file twice adds nothing, and an import can be undone.
+- **Users**: an owner, admins, and people who may only read, write or import, on the portfolios you choose.
+- **Reports**: the portfolio summary as Excel and PDF.
+- **An audit trail**, and every earlier version of the record, any of which can be brought back.
+- **Sales with no purchase** are named on the screen, with a form to enter the purchase.
+### Changed
+- Dashboard, Analytics and Position follow the portfolio chosen in the rail.
+### Fixed
+- Detailed Statistics no longer prints "+nan%" as an annualised return for a window under a year.
+
+---
+
 ## [v2.2.0] - 2026-12-25
 ### Changed
 - **Turning an iPad leaves no blank.** A row of figures that did not fit left the page empty beside it. It now

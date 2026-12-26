@@ -6,7 +6,7 @@
 
 Portfolio Tracker · Live Prices · Performance · Risk
 
-[![Version](https://img.shields.io/badge/version-2.2.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-3.0.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -15,8 +15,17 @@ Portfolio Tracker · Live Prices · Performance · Risk
 
 ## Overview
 
-SAMHITA (संहिता) is a portfolio tracker built with Streamlit. It reads holdings from
-`Summary Report.xlsx`, prices them live and renders the book three ways:
+SAMHITA (संहिता) is a portfolio ledger and tracker for stocks and ETFs, built with Streamlit. With a private
+store set up, it keeps every transaction of every family member and works the rest out from them:
+
+- **Portfolio**: holdings, cost, today's change, gains, dividends and XIRR, for a family, a group or one portfolio.
+- **Transactions**: every entry, to search, correct or remove; contract notes, bonuses, splits, demergers and more.
+- **Import**: MProfit's transaction export, or a list of holdings. Shown before it is saved; any import can be undone.
+- **Reports**: the portfolio summary, as Excel or PDF, under your own heading.
+- **Tools**: families, portfolios, groups, users and what each may see, the audit trail and earlier versions.
+
+[Setting it up](docs/GUIDE.md#the-ledger) takes a few minutes. Without a store, Samhita reads
+`Summary Report.xlsx` as it always has. Either way it reads the book three more ways:
 
 - **Dashboard**: what the latest session did to the portfolio, holding by holding, then performance,
   concentration and composition.
@@ -97,6 +106,8 @@ Put your holdings in `Summary Report.xlsx` beside `samhita.py` (the columns are 
 
 ```
 samhita.py          the app: data layer (the four price tiers), metrics, the three pages
+core/               the ledger: calculations, records, rights, private store, importers, reports
+views/              its screens: sign-in, portfolio, import, reports, tools
 logger_config.py    the family console
 tests/              the engine's tests (pytest -q)
 ui/                 theme.css + theme.py (the family design system), components
@@ -110,6 +121,8 @@ Summary Report.xlsx the portfolio's holdings (the app's input)
 |---|---|
 | [Guide](docs/GUIDE.md) | Architecture and data flow, using each mode, the input file, configuration, dependencies, requirements |
 | [Vision](docs/VISION.md) | The questions the app answers, the principles behind it, what it leaves out |
+| [Product](docs/PRODUCT.md) | What Samhita is becoming, function by function |
+| [Plan](docs/PLAN.md) | How release 3.0 was built |
 | [Changelog](CHANGELOG.md) | Every release, newest first |
 
 ## The Pragyam Family

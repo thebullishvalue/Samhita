@@ -1,0 +1,33 @@
+"""The working screen's table: grouped rows, two-line figures, search, sorting and a menu on every row.
+
+It is drawn in the browser and answers with what was chosen, so it can do what the plain table cannot. Everything it
+shows is given to it as text; it calculates nothing.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import streamlit as st
+import streamlit.components.v1 as components
+
+from ui.components import _table_tokens
+
+_draw = components.declare_component("samhita_ledger_table", path=str(Path(__file__).resolve().parent))
+
+
+def ledger_table(columns: list[dict], groups: list[dict], *, key: str, foot: dict | None = None, menu: list[dict] | None = None,
+                 search: str = "", empty: str = "Nothing to show.", tall: int = 640) -> tuple[str, str] | None:
+    """Draw it; returns ``(what was chosen, on which row)`` once for each press, else None.
+
+    ``columns``: ``k`` its key, ``label``, ``sub`` a second line for the heading, ``num`` right-aligned, ``keep`` stays on a phone.
+    ``groups``: ``label``, ``cells``, ``rows``. A row: ``id``, ``cells`` {k: [first line, second line]}, ``sort`` {k: number},
+    ``tone`` {k: 1 or -1}, ``tip`` {k: text}, ``kids`` rows that open beneath it. ``menu``: ``id`` and ``label``, or ``label`` alone for a heading.
+    """
+    got: Any = _draw(columns=columns, groups=groups, foot=foot, menu=menu or [], search=search, empty=empty, tall=tall,
+                     tokens=_table_tokens(), light=st.session_state.get("theme") == "light", key=key, default=None)
+    if not got or got.get("n") == st.session_state.get(f"_{key}_n"):
+        return None
+    st.session_state[f"_{key}_n"] = got["n"]
+    return str(got["act"]), str(got["row"])

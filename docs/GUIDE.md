@@ -131,6 +131,57 @@ A row without a symbol, a quantity or a price (a total, a note) is left out and 
 
 **Note**: The `CURRENT PRICE` column is fetched automatically at runtime — Yahoo Finance first, then NSE/BSE secondary sources for any gaps. The symbol convention is unchanged: bare symbols resolve on NSE, `.BO` symbols on BSE.
 
+## The ledger
+
+With a private store, Samhita keeps the transactions itself. Without one it reads `Summary Report.xlsx`.
+
+### Setting it up, once
+
+1. **Make a private repository** on GitHub to hold the record, with a README so that it is not empty.
+2. **Make a key for that repository alone.** GitHub → Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → Generate new token. *Repository access*: Only select repositories, and choose that one.
+   *Permissions* → Repository permissions → **Contents: Read and write**. Nothing else. Copy the key, and note the
+   day it expires: on that day the app says the store cannot be reached until you put a new one in.
+3. **Give it to the app.** Streamlit Community Cloud → the app → Settings → Secrets:
+
+   ```toml
+   [store]
+   repo = "owner/private-repository"
+   token = "the key"
+   setup_code = "a phrase of your own, 8 characters or more"
+   ```
+4. **Open the app.** It asks for the set-up phrase, your email and a password, and makes you the owner. After that
+   the phrase does nothing.
+
+Never put the key in a file of this repository, or send it to anyone.
+
+### Bringing in MProfit's record
+
+In MProfit open one portfolio's transactions, choose all dates and export. Then **Import** in Samhita. Choose the
+family and portfolio, or type new names, read the preview, and import. Do the same for each portfolio.
+
+- Rows that are not stocks or ETFs, such as NCDs and deposits, are set aside and counted.
+- Importing a file again adds only what is new. **Undo** takes a whole import back out.
+- *Sales with no purchase* are most often shares allotted in an IPO. **Enter missing purchases** adds them.
+
+### How it counts
+
+- Sales are matched to the oldest purchase first, after purchases of the same day.
+- Cost includes brokerage and charges. A bonus share costs nothing, and a split changes no cost.
+- XIRR uses the dates and amounts of every purchase, sale and dividend, and today's value.
+- A share without a symbol or a price of its own stands at cost, and the screen says so.
+
+### People
+
+**Tools → Users** adds a person and shows a code once. They choose *First time here*, and enter the code and a
+password of their own. *Read* lets them look, *write* add and change, *import* bring in files, each on a whole
+family or a single portfolio.
+
+### If something goes wrong
+
+**Tools → History** lists every change, and every earlier version of the record. Any version can be downloaded or
+brought back; bringing one back is itself a save, so nothing is lost by it.
+
 ## Configuration
 
 ### Constants
@@ -164,6 +215,8 @@ Defined in `samhita.py` (the version lives in `ui/theme.py`):
 | **jugaad-data** (≥0.33.1) | Secondary source — NSE EOD bhavcopy (fallback backstop) |
 | **bse** | Secondary source — live BSE quotes and BSE EOD bhavcopy (fallback) |
 | **openpyxl** | Excel file reading (input) and writing (export) |
+| **reportlab** | PDF reports |
+| **requests** | The private store, on GitHub |
 
 All dependencies are listed in `requirements.txt`. Install with `pip install -r requirements.txt`.
 

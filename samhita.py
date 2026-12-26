@@ -30,6 +30,8 @@ import yfinance as yf
 from plotly.subplots import make_subplots
 from streamlit.components.v1 import html as components_html
 
+from views import common as ledger
+from views import gate, importing, portfolio, rail, reports, tools
 from ui.theme import (
     _zero_unsigned,
     COMPANY,
@@ -1173,6 +1175,9 @@ def _restore_from_url() -> None:
         st.session_state[_THEME_CHOICE] = mode
     if (window := asked.get("window", "").upper()) in TIMEFRAMES:
         st.session_state["tf_selected"] = window
+    kind, _, number = asked.get("at", "").partition("-")
+    if kind in ("family", "group", "entity", "portfolio") and number.isdigit():
+        st.session_state["scope"] = (kind, int(number[:9]))  # whether it is open to this user is checked where it is used
     if symbol := asked.get("symbol", ""):
         st.session_state["position"] = symbol.upper()      # checked against the book where it is used
     try:
@@ -1195,12 +1200,14 @@ def _view_state(page: str) -> tuple[dict[str, str], dict[str, str]]:
         every["from"] = anchor.isoformat()
     if symbol := st.session_state.get("position"):
         every["symbol"] = symbol
-    shown = {"dashboard": {"theme"}, "position": {"theme", "window", "symbol"},
-             "analytics": {"theme", "from" if "from" in every else "window"}}[page]
+    if at := st.session_state.get("scope"):
+        every["at"] = f"{at[0]}-{at[1]}"
+    shown = {"position": {"theme", "at", "window", "symbol"},
+             "analytics": {"theme", "at", "from" if "from" in every else "window"}}.get(page, {"theme", "at"})
     return {k: v for k, v in every.items() if k in shown}, every
 
 
-def _save_view(page: str) -> None:
+def _save_view(page: str, home: str = "dashboard") -> None:
     """Write the choices to the address and to a cookie, last thing on the page.
 
     By script, not st.query_params: that adds a step to the browser's history at each write, so
@@ -1214,8 +1221,8 @@ def _save_view(page: str) -> None:
     components_html(f"""<script>/* sidebar-popover-guard · {page} */(function(){{try{{
         var w = window.parent, l = w.location, at = l.pathname.replace(/\\/+$/, '');
         w.document.cookie = {cookie};
-        var here = /\\/(analytics|position)$/.exec(at);
-        if ((here ? here[1] : 'dashboard') === '{page}' && l.search !== {address})
+        var here = /\\/(portfolio|transactions|import|reports|dashboard|analytics|position|tools)$/.exec(at);
+        if ((here ? here[1] : '{home}') === '{page}' && l.search !== {address})
             w.history.replaceState(w.history.state, '', l.pathname + {address} + l.hash);
     }}catch(e){{}}}})();</script>""", height=0)
 
@@ -1392,20 +1399,56 @@ def main() -> None:
     # progress_bar() call; cleared when the run ends.
     progress_slot = st.empty()
 
+    # With a private store set, Samhita opens the ledger, to whoever has signed in. Without one it shows the
+    # portfolio file, as it always has.
+    desk = None
+    if ledger.configured():
+        st.markdown(f"<style>{(Path(__file__).resolve().parent / 'ui' / 'ledger.css').read_text('utf-8')}</style>", unsafe_allow_html=True)
+        with st.sidebar:
+            render_nav_brand()
+        desk = gate.desk()
+        if desk is None:
+            # Every address is still a page, so a link opened before signing in leads where it should afterwards.
+            st.navigation([st.Page(lambda: None, title=p.title(), url_path=p, default=p == "portfolio") for p in (
+                "portfolio", "transactions", "import", "reports", "dashboard", "analytics", "position", "tools")], position="hidden")
+            with st.sidebar:
+                _render_appearance_control()
+            _render_footer()
+            return
+        ledger.say()
+
     # Real pages, not a radio. The rail's navigation is the app's own
     # structure — Streamlit pins it to the top of the sidebar and gives each
     # page a URL of its own, so a view can be linked to and returned to. A
     # radio posing as navigation gives up both and reads as a setting.
     # Resolved before the rail, so a control that acts on one page is drawn on that page only.
+    own = {} if desk is None else {
+        "portfolio": st.Page(lambda: portfolio.render(desk, scope, _pairs(), _is_live(), _as_of(), _retry_button), title="Portfolio",
+                             icon=":material/account_balance_wallet:", url_path="portfolio", default=True),
+        "transactions": st.Page(lambda: portfolio.render_transactions(desk, scope), title="Transactions",
+                                icon=":material/receipt_long:", url_path="transactions"),
+        "import": st.Page(lambda: importing.render(desk), title="Import", icon=":material/upload_file:", url_path="import"),
+        "reports": st.Page(lambda: reports.render(desk, scope, _pairs(), _as_of()), title="Reports", icon=":material/description:",
+                           url_path="reports"),
+    }
+    if desk is not None and not desk.is_admin and not ledger.writable(desk, "import"):
+        own.pop("import")
+    tools_page = [] if desk is None else [st.Page(lambda: tools.render(desk), title="Tools", icon=":material/settings:", url_path="tools")]
+    home = "dashboard" if desk is None else "portfolio"
     page = st.navigation([
+        *own.values(),
         st.Page(lambda: _page_dashboard(), title="Dashboard",
-                icon=":material/dashboard:", url_path="dashboard", default=True),
+                icon=":material/dashboard:", url_path="dashboard", default=desk is None),
         st.Page(lambda: _page_analytics(), title="Analytics",
                 icon=":material/monitoring:", url_path="analytics"),
         st.Page(lambda: _page_position(), title="Position",
                 icon=":material/candlestick_chart:", url_path="position"),
+        *tools_page,
     ], position="sidebar")
-    page_name = page.url_path or "dashboard"
+    page_name = page.url_path or home
+    if (to := st.session_state.pop("_go", None)) in own and to != page_name:
+        st.switch_page(own[to])
+    scope = ledger.scope(desk) if desk else None
 
     # ─── The control rail ──────────────────────────────────────────────────
     # Everything GLOBAL lives here — what to do with the session, what to look
@@ -1419,7 +1462,10 @@ def main() -> None:
         # The mark, always at the very top. Streamlit pins its own page-nav to
         # the top of the sidebar and nothing emitted from Python can precede it
         # in the DOM, so the brand is lifted above it by CSS.
-        render_nav_brand()
+        if desk is None:
+            render_nav_brand()
+        elif scope and page_name not in ("import", "tools"):
+            rail.render(desk)
 
         st.markdown('<div class="sidebar-title">Session</div>', unsafe_allow_html=True)
         if st.button("Refresh Prices", width="stretch",
@@ -1428,6 +1474,7 @@ def main() -> None:
             # Re-arm the progress cards: the next run is a real (slow) cache
             # miss, so show loading feedback for both surfaces.
             st.session_state.pop('_samhita_epoch', None)
+            st.session_state.pop('_ledger_epoch', None)
             st.session_state.pop('_samhita_an_key', None)
             st.toast("Price cache cleared")
             st.rerun()
@@ -1436,8 +1483,55 @@ def main() -> None:
 
         _render_appearance_control()
 
-    # Load data
-    df = load_data()
+    # ─── The ledger's own screens ──────────────────────────────────────────
+    epoch = _epoch()
+    if desk is not None:
+        quotes, fetched = {}, None
+        ledger_page = page_name in own or page_name == "tools"
+        if ledger_page and scope and page_name in ("portfolio", "reports"):
+            symbols = desk.symbols(scope)
+            if symbols:
+                if st.session_state.get("_ledger_epoch") != (epoch, symbols):
+                    progress_bar(progress_slot, 20, "Resolving Market Data", f"tiered sources · {len(symbols)} holdings")
+                quotes, fetched = resolve_quotes(symbols)
+                progress_slot.empty()
+                st.session_state["_ledger_epoch"] = (epoch, symbols)
+                _keep_current(epoch, symbols, False)
+
+        def _pairs() -> dict[str, tuple[float, float]]:
+            """Symbol → last price and previous close. A price from an earlier session than the rest has no move today."""
+            days = [q.asof or fetched.date() for q in quotes.values()]
+            return {s: (q.last, q.prev_close if q.asof is None or q.asof >= max(days) else float("nan")) for s, q in quotes.items()}
+
+        def _is_live() -> bool:
+            return any(q.live for q in quotes.values())
+
+        def _as_of() -> str:
+            if not quotes:
+                return f"{_now_ist():%d %b %Y}"
+            if _is_live():
+                return f"{fetched:%d %b %Y · %H:%M} IST"
+            return f"{max(q.asof or fetched.date() for q in quotes.values()):%d %b %Y} · close"
+
+        if ledger_page:
+            if scope is None and page_name not in ("import", "tools"):
+                render_top_bar(target="PORTFOLIO", status_label="EMPTY", status_tone="neutral")
+                render_empty_state("Nothing is here yet" if desk.is_admin else "Nothing is open to you yet",
+                                   "Start with <strong>Import</strong>: MProfit's transaction export, one file for each portfolio."
+                                   if desk.is_admin else "Whoever added you chooses which portfolios you may see.", eyebrow="Samhita")
+            else:
+                page.run()
+            _save_view(page_name, home)
+            _render_footer()
+            return
+
+    # Load data: what the chosen portfolios hold, or the portfolio file.
+    df = load_data() if desk is None else ledger.frame(desk, scope)
+    if desk is not None and df.empty:
+        render_empty_state("Nothing is held here", "Choose another portfolio in the rail, or import one.", eyebrow=page.title)
+        _save_view(page_name, home)
+        _render_footer()
+        return
     if df is None:
         render_empty_state(
             "No portfolio file found",
@@ -1480,7 +1574,6 @@ def main() -> None:
 
     # Themed progress card — shown whenever quotes are due to be fetched; between fetches they
     # are cached, so cosmetic reruns stay instant and quiet.
-    epoch = _epoch()
     _show_prog = st.session_state.get('_samhita_epoch') != epoch
 
     def _dash_progress(pct: int, label: str, sub: str = "") -> None:
@@ -1524,7 +1617,7 @@ def main() -> None:
         else:
             _status, _tone = f"PARTIAL {_priced}/{_n}", "warning"
         render_top_bar(
-            target="PORTFOLIO",
+            target="PORTFOLIO" if desk is None else ledger.scope_name(desk, scope).upper(),
             price=format_currency(metrics['Total Current Value']),
             change_pct=float(metrics['Today Return %']) if _priced else None,
             status_label=_status,
@@ -1600,7 +1693,7 @@ def main() -> None:
         _safe_render("Position", lambda: _render_position(df, progress_slot=progress_slot))
 
     page.run()
-    _save_view(page_name)
+    _save_view(page_name, home)
 
     _render_footer()
 
@@ -3416,7 +3509,7 @@ def render_analysis_mode(
             render_rail_readout([
                 ("Total Return", f"{_tr:+.2f}%", "long" if _tr >= 0 else "short"),
                 ("CAGR" if m['annualised'] else "Annualised",
-                 f"{_cg:+.2f}%", "long" if _cg >= 0 else "short"),
+                 _stat(_cg, "+.2f", "%"), "" if not m['annualised'] else "long" if _cg >= 0 else "short"),
                 ("Best Day", _stat(m['best_day'], "+.2f", "%"), "long"),
                 ("Worst Day", _stat(m['worst_day'], ".2f", "%"), "short"),
                 ("Win Rate", _stat(m['win_rate'], ".1f", "%"), ""),

@@ -1,0 +1,39 @@
+/* The ledger's screens: native controls the family's stylesheet has never met, and the insides of panels that hold forms. */
+
+/* File uploader. It paints itself from Streamlit's own dark theme, so on Paper it was a black slab. */
+[data-testid="stFileUploaderDropzone"] { background: var(--surface-1) !important; border: 1px dashed var(--line-strong, var(--line)) !important; border-radius: 8px !important; }
+[data-testid="stFileUploaderDropzone"]:hover { border-color: var(--accent) !important; }
+[data-testid="stFileUploaderDropzone"] :is(span, small, div) { color: var(--ink-secondary) !important; }
+[data-testid="stFileUploaderDropzone"] svg, [data-testid="stFileUploaderFile"] svg { color: var(--ink-tertiary) !important; }
+[data-testid="stFileUploaderFile"], [data-testid="stFileUploaderFileName"] { color: var(--ink) !important; font-size: 13px !important; }
+[data-testid="stFileUploaderFile"] small, [data-testid="stFileUploaderPagination"] small { color: var(--ink-tertiary) !important; }
+[data-testid="stTextInput"] button[aria-label*="password"] svg { color: var(--ink-tertiary) !important; }
+[data-testid="stMultiSelect"] [data-baseweb="select"] > div > div:first-child > div { color: var(--ink-secondary) !important; }
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color: var(--ink-tertiary) !important; opacity: 1 !important; }
+
+[data-testid="stCode"], [data-testid="stCode"] pre { background: var(--surface-2) !important; border-radius: 6px !important; }
+[data-testid="stCode"] code, [data-testid="stCode"] code * { color: var(--ink) !important; }
+
+/* Dialogs paint themselves from Streamlit's dark theme too. */
+[data-testid="stDialog"] [role="dialog"] { background: var(--surface-1) !important; color: var(--ink) !important; border: 1px solid var(--line) !important; }
+[data-testid="stDialog"] [role="dialog"] :is(h1, h2, h3), [data-testid="stDialog"] [role="dialog"] > div:first-child { color: var(--ink) !important; font-family: Inter, sans-serif !important; }
+[data-testid="stDialog"] [role="dialog"] h2, [data-testid="stDialog"] [role="dialog"] > div:first-child { font-size: 18px !important; }
+[data-testid="stDialog"] button[aria-label="Close"] svg { color: var(--ink-secondary) !important; }
+[data-testid="stDialog"] [data-testid="stButtonGroup"] { background: transparent !important; }
+
+/* A panel that holds controls needs an inside. One that holds a table does not: its rows run to the edge. */
+.stApp [class*="st-key-panel-"] :is([class*="st-key-import-body-"], .st-key-import-symbols-body, .st-key-user-code-body, .st-key-versions-body) { padding: 30px 16px 16px !important; }   /* the header overlaps its panel by 16px */
+.st-key-ledger-toolbar { margin: 2px 0 6px; }
+.st-key-ledger-toolbar button { width: auto !important; }
+
+/* The rail's list of portfolios: names, read down. */
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] { gap: 2px !important; max-height: 38vh; overflow-y: auto; }
+[data-testid="stSidebar"] [data-testid="stRadio"] label[data-baseweb="radio"] { padding: 5px 0 !important; align-items: flex-start; }
+[data-testid="stSidebar"] [data-testid="stRadio"] label[data-baseweb="radio"] p { overflow-wrap: anywhere; }
+
+/* Forms in a dialog: a line of a contract note stays one line on a desk and folds in two on a phone. */
+@media (max-width: 640px) {
+    [class*="st-key-note-line-"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; gap: 8px !important; }
+    [class*="st-key-note-line-"] [data-testid="stHorizontalBlock"]:last-child > [data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 28% !important; }
+    .st-key-ledger-toolbar button, [data-testid="stFileUploaderDropzone"] button { min-height: 40px; }
+}

@@ -582,6 +582,7 @@ def render_top_bar(
     meta: str = "",
     meta_items: "list[tuple[str, str]] | None" = None,
     open_strip: bool = False,
+    eyebrow: str = "Instrument",
 ) -> None:
     """Render the command bar — the first element on every page.
 
@@ -607,7 +608,7 @@ def render_top_bar(
     if target:
         instrument_html = (
             f'<div class="cb-instrument">'
-            f'<span class="eyebrow">Instrument</span>'
+            f'<span class="eyebrow">{html_mod.escape(eyebrow)}</span>'
             f'<span class="sym">{html_mod.escape(target)}</span>'
             f'</div>'
         )

@@ -33,6 +33,8 @@ plotly
 numpy
 yfinance
 openpyxl
+reportlab          # the ledger's PDF reports
+requests
 # Secondary data sources (fallback when yfinance is non-responsive)
 NseKit
 jugaad-data>=0.33.1

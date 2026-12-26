@@ -1,0 +1,113 @@
+"""Reports as files. Each is given its rows already worked out, so the file and the screen cannot differ."""
+
+from __future__ import annotations
+
+import io
+from datetime import datetime
+from xml.sax.saxutils import escape
+
+Table = tuple[list[str], list[list]]                    # headings; rows, the last of them the total
+
+
+def indian(value, places: int = 2) -> str:
+    """A number in lakhs and crores: 12,34,567.89, with a proper minus."""
+    s = f"{abs(value):.{places}f}"
+    whole, dot, part = s.partition(".")
+    if len(whole) > 3:
+        head, tail = whole[:-3], whole[-3:]
+        groups = []
+        while head:
+            groups.insert(0, head[-2:])
+            head = head[:-2]
+        whole = ",".join([*groups, tail])
+    minus = "\u2212" if value < 0 and any(c in "123456789" for c in s) else ""
+    return f"{minus}{whole}{dot}{part}"
+
+
+def excel(title: str, about: list[str], firm: dict[str, str], table: Table, formats: list[str]) -> bytes:
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = title[:31]
+    ws.sheet_view.showGridLines = False
+    n = 1
+    for text, bold in [(firm.get("firm", ""), True), (firm.get("address", ""), False), (firm.get("contact", ""), False),
+                       (title, True), *((a, False) for a in about)]:
+        if text:
+            c = ws.cell(n, 1, text)
+            c.data_type = "s"
+            c.font = Font(bold=bold, size=14 if text == title else 10)
+            n += 1
+    n += 1
+    head, rows = table
+    rule = Side(style="thin", color="C9D0DA")
+    for i, h in enumerate(head, 1):
+        c = ws.cell(n, i, h)
+        c.font, c.fill = Font(bold=True, size=9), PatternFill("solid", fgColor="EEF1F5")
+        c.alignment = Alignment(horizontal="left" if i == 1 else "right", wrap_text=True, vertical="top")
+        c.border = Border(bottom=rule)
+    ws.freeze_panes = ws.cell(n + 1, 2)
+    for r, row in enumerate(rows, n + 1):
+        last = r == n + len(rows)
+        for i, v in enumerate(row, 1):
+            c = ws.cell(r, i, v if v is None or isinstance(v, str) else float(v))
+            if isinstance(v, str):
+                c.data_type = "s"               # a name that begins like a formula stays a name
+            c.number_format, c.font = formats[i - 1], Font(bold=last, size=10)
+            if last:
+                c.border = Border(top=rule)
+    ws.column_dimensions["A"].width = 46
+    for i in range(2, len(head) + 1):
+        ws.column_dimensions[get_column_letter(i)].width = 15
+    ws.page_setup.orientation, ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = "landscape", 1, 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def pdf(title: str, about: list[str], firm: dict[str, str], table: Table, places: list[int]) -> bytes:
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, TableStyle
+    from reportlab.platypus import Table as Grid
+
+    ink, dim = colors.HexColor("#141920"), colors.HexColor("#5E6979")
+    base = ParagraphStyle("b", fontName="Helvetica", fontSize=8, leading=10.5, textColor=ink)
+    right, bold = ParagraphStyle("r", base, alignment=2), ParagraphStyle("h", base, fontName="Helvetica-Bold")
+    story = [Paragraph(escape(firm[k]), bold if k == "firm" else base) for k in ("firm", "address", "contact") if firm.get(k)]
+    story += [Spacer(1, 4 * mm), Paragraph(escape(title), ParagraphStyle("t", bold, fontSize=14, leading=18))]
+    story += [Paragraph(escape(a), ParagraphStyle("a", base, textColor=dim)) for a in about] + [Spacer(1, 4 * mm)]
+    head, rows = table
+
+    def show(v, i, last):
+        if i == 0 or isinstance(v, str):
+            return Paragraph(escape(str(v or "")), bold if last else base)
+        text = "" if v is None else indian(v, places[i]).replace("\u2212", "-")
+        return Paragraph(f"<b>{text}</b>" if last else text, right)
+
+    data = [[Paragraph(f"<b>{escape(h)}</b>", right if i else base) for i, h in enumerate(head)]]
+    data += [[show(v, i, n == len(rows)) for i, v in enumerate(row)] for n, row in enumerate(rows, 1)]
+    width = landscape(A4)[0] - 24 * mm
+    first = width * 0.28
+    grid = Grid(data, colWidths=[first, *[(width - first) / (len(head) - 1)] * (len(head) - 1)], repeatRows=1)
+    grid.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EEF1F5")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                              ("LINEBELOW", (0, 0), (-1, -2), 0.25, colors.HexColor("#DDE2E9")), ("LINEABOVE", (0, -1), (-1, -1), 0.8, dim),
+                              ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
+    story.append(grid)
+
+    def foot(canvas, doc):
+        canvas.setFont("Helvetica", 7)
+        canvas.setFillColor(dim)
+        canvas.drawString(12 * mm, 8 * mm, f"Samhita · {datetime.now():%d %b %Y}")
+        canvas.drawRightString(landscape(A4)[0] - 12 * mm, 8 * mm, f"Page {doc.page}")
+
+    out = io.BytesIO()
+    SimpleDocTemplate(out, pagesize=landscape(A4), leftMargin=12 * mm, rightMargin=12 * mm, topMargin=12 * mm, bottomMargin=14 * mm,
+                      title=title, author="Samhita").build(story, onFirstPage=foot, onLaterPages=foot)
+    return out.getvalue()

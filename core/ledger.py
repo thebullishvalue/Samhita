@@ -426,7 +426,10 @@ class Desk:
                 self._need_asset(con, aid)
                 old = con.execute("SELECT * FROM asset WHERE id=?", (aid,)).fetchone()
                 con.execute("UPDATE asset SET symbol=?, isin=? WHERE id=?", (symbol.strip().upper(), isin.strip().upper(), aid))
-                self._log(con, "Symbol set", f"{old['name']}: {symbol}", before=old)
+                if len(found) < 4:
+                    self._log(con, "Symbol set", f"{old['name']}: {symbol}", before=old)
+            if len(found) >= 4:
+                self._log(con, "Symbols set", f"{len(found)} shares, by name")
         self._save("symbols set", change)
 
     def rename_asset(self, aid: int, name: str) -> None:

@@ -2,6 +2,9 @@
 
 The first release of [`PRODUCT.md`](PRODUCT.md). At its end the family's holdings, built from their real history, sit on MProfit's working screen, for several users, in a private store.
 
+**Stocks and ETFs only, by the owner's decision.** Bonds, NCDs and deposits found in a file are set aside and counted, not lost: importing the same file again, once they are supported, brings them in. Where this plan
+speaks of NCDs it describes that later step.
+
 ## What changes in the order
 
 **MProfit's transaction export comes in with this release.** It was tested on a real portfolio, and holdings, gains and income rebuilt from it agree with MProfit's own reports. It holds the whole history, so opening
@@ -13,12 +16,12 @@ Each step ends in something that can be checked, on the working branch. The live
 
 | | Step | Contents | Done when |
 |---|---|---|---|
-| 1 | **The engine** | Transactions in, holdings and matched sales out. Intraday then oldest first; bonus, split, merger, demerger, transfer; NCD repayment; any date | The private MProfit check passes; every rule has a small invented case; ten years of 50,000 rows in under two seconds |
+| 1 | **The engine** | Transactions in, holdings and matched sales out. Intraday then oldest first; bonus, split, merger, demerger, transfer; any date | The private MProfit check passes; every rule has a small invented case; ten years of 50,000 rows in under two seconds |
 | 2 | **The store** | SQLite in `samhita-data`; read at start, saved as a version; queue, clash and retry; audit; restore | Two saves at once lose nothing. Storage down: nothing opens empty |
 | 3 | **Users** | First owner by set-up code; sign-in; owner, admin, custom access; read, write, import | A user cannot reach another family by link, export or search |
 | 4 | **Masters** | Family, entity, portfolio, group; brokers; assets with ISIN, symbol and class; `(+)` in every list; firm's name for reports | A family is set up without leaving the import |
-| 5 | **Import** | MProfit's export, many files; opening balances; mapping, preview, duplicates, log, undo; the workbook as *Consolidated* | Each file twice adds nothing. Undo returns the exact state before |
-| 6 | **The working screen** | Rail, toolbar, tabs, table, net worth, asset menu, transactions, contract note, off-market, NCD form, prices by hand | Matches MProfit's portfolio summary. Usable at 320 pixels and by keyboard |
+| 5 | **Import** | MProfit's export, many files; opening balances; mapping, preview, duplicates, log, undo | Each file twice adds nothing. Undo returns the exact state before |
+| 6 | **The working screen** | Rail, toolbar, tabs, table, net worth, asset menu, transactions, contract note, off-market, prices by hand | Matches MProfit's portfolio summary. Usable at 320 pixels and by keyboard |
 | 7 | **Report and release** | Portfolio summary in Excel and PDF; guide, changelog; every page checked in all themes and widths | The owner compares it with MProfit and approves |
 
 ## How it is put together
@@ -30,9 +33,10 @@ Each step ends in something that can be checked, on the working branch. The live
 | `core/ledger.py` | Records, audit, checks before saving | Draw |
 | `core/access.py` | Users, passwords, rights. Every read and write passes through it | |
 | `core/importers/` | One reader for each file kind, giving the same rows | Save |
-| `core/prices.py` | Today's four sources, moved from `samhita.py`; prices by hand | |
+| `core/listing.py` | Finds each share's symbol by name, and only when certain | Guess |
+| `core/reports.py` | Excel and PDF | Calculate |
 | `views/` | One file for each screen | Calculate |
-| `samhita.py` | Start, sign-in, navigation | |
+| `samhita.py` | Start, navigation, today's four price sources, and today's pages | |
 
 Today's pages keep running from their present code until replaced; Analytics stays, as Risk.
 
@@ -65,4 +69,4 @@ is kept.
 |---|---|
 | Any time | Export each other portfolio's transactions from MProfit |
 | At step 2 | Nothing. It is tested with a throwaway store |
-| At step 7 | Make the key, put it and a set-up code into Streamlit's secrets (steps will be given), sign in, import, compare |
+| At step 7 | Make the key, put it and a set-up code into Streamlit's secrets ([steps](GUIDE.md#the-ledger)), sign in, import, compare |
