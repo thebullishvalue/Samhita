@@ -1,0 +1,206 @@
+"""Where the family's record lives: one SQLite file in a private GitHub repository.
+
+Streamlit Community Cloud keeps no files, so the app holds the record in memory and the repository holds it for good.
+
+A save is a function that changes a database. It is applied to a copy; the copy is sent to the repository; only when the
+repository has taken it does the copy become the record. So a save is either stored or it did not happen, and the person
+who made it is told which. If the stored file changed meanwhile (a second server during a redeploy), the newer file is
+fetched and the same function applied to that: two saves at once lose nothing.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import sqlite3
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, TypeVar
+
+import requests
+
+API = "https://api.github.com"
+_TIMEOUT = 25
+T = TypeVar("T")
+
+
+class StoreError(Exception):
+    """The store could not be read or written. The message is for the reader."""
+
+
+class StoreConflict(StoreError):
+    """The stored file is not the one this save began from."""
+
+
+def blob_sha(data: bytes) -> str:
+    """Git's own name for a file with this content."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+@dataclass
+class GitHubStore:
+    repo: str                           # "owner/name"; must be private
+    token: str = field(repr=False)      # for this repository alone, Contents: read and write
+    path: str = "ledger.db"
+    http: Any = field(default=requests, repr=False)
+
+    def _call(self, method: str, url: str, accept: str = "application/vnd.github+json", **kw) -> Any:
+        try:
+            return self.http.request(method, f"{API}/repos/{self.repo}{url}", timeout=_TIMEOUT, headers={
+                "Authorization": f"Bearer {self.token}", "Accept": accept,
+                "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "samhita"}, **kw)
+        except requests.RequestException as e:
+            raise StoreError("The private store could not be reached.") from e
+
+    def check(self) -> None:
+        """Refuse a store that is not private: the record holds a family's money."""
+        r = self._call("GET", "")
+        if r.status_code in (401, 403, 404):
+            raise StoreError("The private store refused the key, or the key does not cover it.")
+        if r.status_code != 200:
+            raise StoreError(f"The private store answered {r.status_code}.")
+        if not r.json().get("private"):
+            raise StoreError("The store's repository is public. Make it private, then start again.")
+
+    def fetch(self, ref: str | None = None) -> bytes | None:
+        """The stored file, or None when nothing has been stored yet."""
+        r = self._call("GET", f"/contents/{self.path}", "application/vnd.github.raw", params={"ref": ref} if ref else None)
+        if r.status_code == 404:
+            return None
+        if r.status_code != 200:
+            raise StoreError(f"The private store answered {r.status_code}.")
+        return r.content
+
+    def put(self, data: bytes, before: bytes | None, message: str) -> None:
+        body = {"message": message, "content": base64.b64encode(data).decode("ascii")}
+        if before is not None:
+            body["sha"] = blob_sha(before)
+        try:
+            r = self._call("PUT", f"/contents/{self.path}", json=body)
+        except StoreError:
+            if self.fetch() == data:            # it was stored, and only the answer was lost
+                return
+            raise
+        if r.status_code in (409, 422):
+            raise StoreConflict("The record changed elsewhere.")
+        if r.status_code not in (200, 201):
+            raise StoreError(f"The private store answered {r.status_code}. Nothing was saved.")
+
+    def versions(self, limit: int = 30) -> list[dict]:
+        r = self._call("GET", "/commits", params={"path": self.path, "per_page": limit})
+        if r.status_code != 200:
+            return []
+        return [{"ref": c["sha"], "at": c["commit"]["committer"]["date"], "what": c["commit"]["message"]} for c in r.json()]
+
+
+@dataclass
+class FileStore:
+    """A file on this computer, for development and tests."""
+    file: Path
+
+    def check(self) -> None:
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+
+    def fetch(self, ref: str | None = None) -> bytes | None:
+        return self.file.read_bytes() if self.file.exists() else None
+
+    def put(self, data: bytes, before: bytes | None, message: str) -> None:
+        if self.fetch() != before:
+            raise StoreConflict("The record changed elsewhere.")
+        self.file.write_bytes(data)
+
+    def versions(self, limit: int = 30) -> list[dict]:
+        return []
+
+
+def _open(data: bytes | None) -> sqlite3.Connection:
+    con = sqlite3.connect(":memory:", check_same_thread=False, isolation_level=None)
+    if data:
+        source = sqlite3.connect(":memory:")
+        source.deserialize(data)
+        source.backup(con)              # a copy this connection owns, free to grow
+        source.close()
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys=ON")
+    return con
+
+
+class Record:
+    """The record in memory and its link to the store. One for the whole server."""
+
+    def __init__(self, store: GitHubStore | FileStore, migrate: Callable[[sqlite3.Connection], None]):
+        self.store = store
+        self._migrate = migrate
+        self._saving = threading.RLock()
+        self._data: bytes | None = None
+        self._con: sqlite3.Connection | None = None
+        self.version = 0                # changes with every save; what was worked out from the record is kept by it
+        self.memo: dict = {}
+
+    def open(self) -> None:
+        """Load the stored record. On failure nothing is opened, so an empty record can never replace the real one."""
+        with self._saving:
+            if self._con is None:
+                self.store.check()
+                self._publish(self.store.fetch())
+
+    def _publish(self, data: bytes | None) -> None:
+        con = _open(data)
+        self._migrate(con)              # on the copy in memory; stored with the next save
+        con.execute("PRAGMA query_only=ON")
+        self._data, self._con = data, con
+        self.version += 1
+        self.memo = {}
+
+    @property
+    def con(self) -> sqlite3.Connection:
+        """For reading only."""
+        if self._con is None:
+            raise StoreError("The record is not open.")
+        return self._con
+
+    def save(self, change: Callable[[sqlite3.Connection], T], message: str) -> T:
+        """Apply ``change`` and store the result. If this raises, nothing was saved."""
+        with self._saving:
+            for _ in range(4):
+                con = _open(self._data)
+                self._migrate(con)
+                con.execute("BEGIN")
+                try:
+                    result = change(con)
+                    con.execute("COMMIT")
+                except BaseException:
+                    con.close()
+                    raise
+                data = con.serialize()
+                con.close()
+                try:
+                    self.store.put(data, self._data, message)
+                except StoreConflict:
+                    self._publish(self.store.fetch())
+                    continue
+                self._publish(data)
+                return result
+            raise StoreError("The record is being changed elsewhere. Nothing was saved. Try again.")
+
+    def restore(self, ref: str, message: str, after: Callable[[sqlite3.Connection], None]) -> None:
+        """Bring back an earlier version, as a new save. The one it replaces stays in the history."""
+        old = self.store.fetch(ref)
+        if not old:
+            raise StoreError("That version could not be read.")
+
+        def swap(con: sqlite3.Connection) -> None:
+            con.execute("COMMIT")
+            earlier = _open(old)
+            earlier.backup(con)
+            earlier.close()
+            self._migrate(con)
+            con.execute("BEGIN")
+            after(con)
+
+        self.save(swap, message)
+
+    def copy(self) -> bytes:
+        return self.con.serialize()

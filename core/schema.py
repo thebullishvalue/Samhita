@@ -1,0 +1,61 @@
+"""The record's tables. Changes to them are numbered steps, applied in order when a record is opened.
+
+Money and quantities are stored as text, exactly as they were given; never as floating numbers.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+
+_STEPS = ["""
+CREATE TABLE user (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL CHECK (role IN ('owner','admin','user')), password TEXT, invite TEXT, invite_until TEXT,
+    session_key TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE family (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE);
+CREATE TABLE entity (id INTEGER PRIMARY KEY, family_id INTEGER NOT NULL REFERENCES family(id) ON DELETE CASCADE,
+    name TEXT NOT NULL COLLATE NOCASE, UNIQUE (family_id, name));
+CREATE TABLE broker (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE);
+CREATE TABLE portfolio (id INTEGER PRIMARY KEY, family_id INTEGER NOT NULL REFERENCES family(id),
+    entity_id INTEGER REFERENCES entity(id) ON DELETE SET NULL, name TEXT NOT NULL COLLATE NOCASE,
+    full_name TEXT NOT NULL DEFAULT '', broker_id INTEGER REFERENCES broker(id), trading INTEGER NOT NULL DEFAULT 0,
+    aside INTEGER NOT NULL DEFAULT 0, locked INTEGER NOT NULL DEFAULT 0, UNIQUE (family_id, name));
+CREATE TABLE grp (id INTEGER PRIMARY KEY, family_id INTEGER NOT NULL REFERENCES family(id) ON DELETE CASCADE,
+    name TEXT NOT NULL COLLATE NOCASE, UNIQUE (family_id, name));
+CREATE TABLE grp_member (grp_id INTEGER NOT NULL REFERENCES grp(id) ON DELETE CASCADE,
+    portfolio_id INTEGER NOT NULL REFERENCES portfolio(id) ON DELETE CASCADE, PRIMARY KEY (grp_id, portfolio_id));
+CREATE TABLE access (user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    family_id INTEGER REFERENCES family(id) ON DELETE CASCADE, portfolio_id INTEGER REFERENCES portfolio(id) ON DELETE CASCADE,
+    can_read INTEGER NOT NULL DEFAULT 0, can_write INTEGER NOT NULL DEFAULT 0, can_import INTEGER NOT NULL DEFAULT 0,
+    CHECK ((family_id IS NULL) <> (portfolio_id IS NULL)));
+CREATE TABLE import (id INTEGER PRIMARY KEY, portfolio_id INTEGER NOT NULL REFERENCES portfolio(id) ON DELETE CASCADE,
+    file TEXT NOT NULL, kind TEXT NOT NULL, rows INTEGER NOT NULL, added INTEGER NOT NULL, aside INTEGER NOT NULL DEFAULT 0,
+    at TEXT NOT NULL, user_id INTEGER NOT NULL, undone_at TEXT);
+CREATE TABLE asset (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, cls TEXT NOT NULL DEFAULT 'EQ',
+    symbol TEXT NOT NULL DEFAULT '', isin TEXT NOT NULL DEFAULT '', import_id INTEGER);
+CREATE TABLE txn (id INTEGER PRIMARY KEY, portfolio_id INTEGER NOT NULL REFERENCES portfolio(id) ON DELETE CASCADE,
+    asset_id INTEGER NOT NULL REFERENCES asset(id), date TEXT NOT NULL, kind TEXT NOT NULL, qty TEXT NOT NULL DEFAULT '0',
+    price TEXT NOT NULL DEFAULT '0', brokerage TEXT NOT NULL DEFAULT '0', charges TEXT NOT NULL DEFAULT '0',
+    amount TEXT NOT NULL DEFAULT '0', acquired TEXT, link INTEGER REFERENCES asset(id), ratio TEXT,
+    broker_id INTEGER REFERENCES broker(id), contract TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+    pair INTEGER, fp TEXT, import_id INTEGER REFERENCES import(id));
+CREATE INDEX txn_place ON txn (portfolio_id, date, id);
+CREATE UNIQUE INDEX txn_once ON txn (portfolio_id, fp) WHERE fp IS NOT NULL;
+CREATE TABLE price (asset_id INTEGER NOT NULL REFERENCES asset(id) ON DELETE CASCADE, date TEXT NOT NULL,
+    price TEXT NOT NULL, PRIMARY KEY (asset_id, date));
+CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, user_id INTEGER, action TEXT NOT NULL,
+    what TEXT NOT NULL DEFAULT '', portfolio_id INTEGER, before TEXT, after TEXT);
+"""]
+
+
+class NewerRecord(Exception):
+    """The record was written by a later version of the app than this one."""
+
+
+def migrate(con: sqlite3.Connection) -> None:
+    have = con.execute("PRAGMA user_version").fetchone()[0]
+    if have > len(_STEPS):
+        raise NewerRecord("The record was saved by a newer version of Samhita. Update the app to open it.")
+    for n, step in enumerate(_STEPS[have:], have + 1):
+        con.executescript(step)
+        con.execute(f"PRAGMA user_version={n}")

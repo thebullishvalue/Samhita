@@ -1,0 +1,280 @@
+"""Every calculation on transactions: what is held, what each sale was matched with, and the yearly return.
+
+One portfolio at a time, because tax law matches sales to purchases inside one account. Money and quantities are
+exact decimals throughout; only the yearly return, which is found by search, uses ordinary numbers.
+
+The order within a day: corporate actions, then the day's purchases against the day's sales (intraday), then sales
+against the oldest purchase, then what is left of the day's purchases joins the holding. This order was checked against
+MProfit's own reports.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+
+ZERO = Decimal(0)
+
+#: Adds shares at a cost, on its own date.
+PURCHASES = {"BUY", "IPO", "RIGHTS", "OPENING", "REINVEST"}
+#: Takes shares away for money.
+SALES = {"SELL", "BUYBACK", "WRITE_OFF"}
+INCOME = {"DIVIDEND"}
+#: Only these two meet each other on one day; an allotment or an opening balance is never an intraday trade.
+_DAY_TRADES = {"BUY": "SELL"}
+
+
+@dataclass(slots=True)
+class Txn:
+    id: int
+    date: date
+    kind: str
+    asset: int
+    qty: Decimal = ZERO
+    price: Decimal = ZERO
+    amount: Decimal = ZERO              # what the transaction cost or brought, charges included
+    acquired: date | None = None        # for shares moved in: when they were first bought
+    link: int | None = None             # the other share in a merger or demerger
+    ratio: Decimal | None = None        # split: new shares for each old one. Demerger: share of cost kept, 0 to 1
+
+
+@dataclass(slots=True)
+class Lot:
+    acquired: date
+    qty: Decimal
+    cost: Decimal                       # of all of qty, not of one
+    txn: int
+    bonus: bool = False
+
+
+@dataclass(slots=True)
+class Match:
+    """Part of one sale, with the purchase it was matched to."""
+    sold: date
+    asset: int
+    acquired: date
+    qty: Decimal
+    proceeds: Decimal
+    cost: Decimal
+    sale_id: int
+    buy_id: int
+    intraday: bool
+
+    @property
+    def gain(self) -> Decimal:
+        return self.proceeds - self.cost
+
+
+@dataclass(slots=True)
+class Short:
+    """Part of a sale with no purchase behind it. Its gain is not guessed."""
+    sold: date
+    asset: int
+    qty: Decimal
+    proceeds: Decimal
+    sale_id: int
+
+
+@dataclass
+class Book:
+    lots: dict[int, list[Lot]] = field(default_factory=dict)
+    matches: list[Match] = field(default_factory=list)
+    shorts: list[Short] = field(default_factory=list)
+    carried: list[tuple[date, int, int, Decimal]] = field(default_factory=list)     # day, from, to, cost: no money moved
+
+    def held(self, asset: int) -> tuple[Decimal, Decimal]:
+        """Quantity and cost of what is still held."""
+        lots = self.lots.get(asset, ())
+        return sum((x.qty for x in lots), ZERO), sum((x.cost for x in lots), ZERO)
+
+    def holdings(self) -> dict[int, tuple[Decimal, Decimal]]:
+        return {a: self.held(a) for a, lots in self.lots.items() if lots}
+
+
+def _take(lots: list[Lot], want: Decimal) -> tuple[list[Lot], Decimal]:
+    """Take ``want`` shares from the front of ``lots``; returns the pieces and what could not be found."""
+    out: list[Lot] = []
+    used = 0
+    for lot in lots:
+        if want <= 0:
+            break
+        if lot.qty <= want:
+            out.append(lot)
+            want -= lot.qty
+            used += 1
+        else:
+            part = lot.cost * want / lot.qty
+            out.append(Lot(lot.acquired, want, part, lot.txn, lot.bonus))
+            lot.qty -= want
+            lot.cost -= part
+            want = ZERO
+    del lots[:used]
+    return out, want
+
+
+def _corporate(book: Book, t: Txn, day: list[Txn]) -> None:
+    lots = book.lots.setdefault(t.asset, [])
+    total = sum((x.cost for x in lots), ZERO)
+    count = sum((x.qty for x in lots), ZERO)
+    if t.kind == "BONUS":
+        lots.append(Lot(t.date, t.qty, ZERO, t.id, True))
+    elif t.kind == "SPLIT" and t.ratio:
+        for x in lots:
+            x.qty *= t.ratio
+    elif t.kind == "INSTALMENT" and count:
+        for x in lots:
+            x.cost += t.amount * x.qty / count
+    elif t.kind == "CAPITAL_RETURN" and count:
+        for x in lots:
+            x.cost = max(ZERO, x.cost - t.amount * x.qty / count)
+    elif t.kind == "DEMERGER" and total:
+        # The old share keeps part of its cost: as a share of it, or as the amount MProfit's export restates it at.
+        keep = t.ratio if t.ratio is not None else t.amount / total
+        new = next((n for n in day if n.kind == "DEMERGER_IN" and n.link == t.asset), None)
+        if new is not None and count:
+            given = new.amount if t.ratio is None else total * (1 - keep)
+            book.lots.setdefault(new.asset, []).extend(
+                Lot(x.acquired, new.qty * x.qty / count, given * x.cost / total, new.id) for x in lots)
+            book.carried.append((t.date, t.asset, new.asset, given))
+        for x in lots:
+            x.cost *= keep
+    elif t.kind == "MERGER":
+        new = next((n for n in day if n.kind == "MERGER_IN" and n.link == t.asset), None)
+        if new is not None and count:
+            into = book.lots.setdefault(new.asset, [])
+            into.extend(Lot(x.acquired, new.qty * x.qty / count, x.cost, new.id) for x in lots)
+            into.sort(key=lambda x: x.acquired)
+            book.carried.append((t.date, t.asset, new.asset, total))
+        lots.clear()
+    elif t.kind == "TRANSFER_IN":
+        lots.append(Lot(t.acquired or t.date, t.qty, t.amount, t.id))
+        lots.sort(key=lambda x: x.acquired)
+    elif t.kind == "TRANSFER_OUT":
+        _, short = _take(lots, t.qty)
+        if short:
+            book.shorts.append(Short(t.date, t.asset, short, ZERO, t.id))
+
+
+#: A new share's own row says how many came; the old share's row does the work.
+_FOLLOWS = {"DEMERGER_IN", "MERGER_IN"}
+
+
+def run(txns: Iterable[Txn], upto: date | None = None, intraday: bool = True) -> Book:
+    """Replay transactions, in date order, up to and including ``upto``."""
+    book = Book()
+    days: dict[date, list[Txn]] = defaultdict(list)
+    for t in txns:
+        if upto is None or t.date <= upto:
+            days[t.date].append(t)
+    for d in sorted(days):
+        day = sorted(days[d], key=lambda t: t.id)
+        trades: dict[int, tuple[list[Lot], list[Txn]]] = {}
+        for t in day:
+            if t.kind in PURCHASES or t.kind in SALES:
+                buys, sales = trades.setdefault(t.asset, ([], []))
+                if t.kind in SALES:
+                    sales.append(t)
+                elif t.qty > 0:
+                    buys.append(Lot(t.date, t.qty, t.amount, t.id))
+            elif t.kind not in INCOME and t.kind not in _FOLLOWS:
+                _corporate(book, t, day)
+        kinds = {t.id: t.kind for t in day}
+        for asset, (buys, sales) in trades.items():
+            held = book.lots.setdefault(asset, [])
+            left = {s.id: s.qty for s in sales}
+
+            def match(source: list[Lot], sale: Txn, same_day: bool) -> None:
+                if left[sale.id] <= 0 or not source:
+                    return
+                pieces, left[sale.id] = _take(source, left[sale.id])
+                book.matches.extend(
+                    Match(sale.date, asset, p.acquired, p.qty, sale.amount * p.qty / sale.qty, p.cost, sale.id, p.txn,
+                          same_day) for p in pieces)
+
+            if intraday:
+                day_buys = [b for b in buys if kinds[b.txn] in _DAY_TRADES]
+                for s in sales:
+                    if s.kind == "SELL":
+                        match(day_buys, s, True)
+                keep = {id(b) for b in day_buys}
+                buys = [b for b in buys if kinds[b.txn] not in _DAY_TRADES or id(b) in keep]
+            for s in sales:
+                match(held, s, False)
+            held.extend(buys)
+            for s in sales:
+                match(held, s, False)           # an allotment recorded on the day it was sold
+                if left[s.id] > 0:
+                    book.shorts.append(Short(s.date, asset, left[s.id], s.amount * left[s.id] / s.qty, s.id))
+    book.lots = {a: lots for a, lots in book.lots.items() if lots}
+    return book
+
+
+def flows(txns: Iterable[Txn], book: Book, asset: int | None = None, upto: date | None = None) -> list[tuple[date, Decimal]]:
+    """Money put in (minus) and taken out (plus), for one share or for all.
+
+    What came from a sale with no purchase behind it is left out: counted alone, it would read as pure profit.
+    """
+    out = []
+    for t in txns:
+        if (upto is not None and t.date > upto) or (asset is not None and t.asset != asset):
+            continue
+        if t.kind in PURCHASES | {"INSTALMENT", "TRANSFER_IN"} and t.kind != "REINVEST":
+            out.append((t.date, -t.amount))
+        elif t.kind in SALES | INCOME | {"CAPITAL_RETURN", "TRANSFER_OUT"}:
+            out.append((t.date, t.amount))
+    out += [(s.sold, -s.proceeds) for s in book.shorts if asset is None or s.asset == asset]
+    if asset is not None:
+        for d, old, new, cost in book.carried:
+            if asset in (old, new):
+                out.append((d, cost if asset == old else -cost))
+    return out
+
+
+def xirr(cash: Iterable[tuple[date, Decimal | float]]) -> float | None:
+    """The yearly rate at which every flow nets to nothing, or None when there is no such single answer."""
+    rows = [(d, float(a)) for d, a in cash if a]
+    if not rows or min(a for _, a in rows) >= 0 or max(a for _, a in rows) <= 0:
+        return None
+    start = min(d for d, _ in rows)
+    if max(d for d, _ in rows) == start:
+        return None
+    pts = [((d - start).days / 365.0, a) for d, a in rows]
+
+    def npv(rate: float) -> float:
+        return sum(a / (1 + rate) ** t for t, a in pts)
+
+    lo, hi = -0.9999, 1.0
+    f_lo = npv(lo)
+    while npv(hi) * f_lo > 0:
+        hi *= 4
+        if hi > 1e6:
+            return None
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        f = npv(mid)
+        if abs(hi - lo) < 1e-10 or f == 0:
+            break
+        if f * f_lo > 0:
+            lo, f_lo = mid, f
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def share_out(total: Decimal, weights: list[Decimal]) -> list[Decimal]:
+    """Divide ``total`` by weight, to the paisa, so that the parts add up to it exactly."""
+    paisa = Decimal("0.01")
+    whole = sum(weights, ZERO)
+    if not whole:
+        return [ZERO] * len(weights)
+    exact = [total * w / whole for w in weights]
+    parts = [x.quantize(paisa) for x in exact]
+    short = total - sum(parts, ZERO)
+    step = paisa if short > 0 else -paisa
+    by_need = sorted(range(len(parts)), key=lambda i: (exact[i] - parts[i]) * step, reverse=True)
+    for i in by_need[:int(abs(short) / paisa)]:
+        parts[i] += step
+    return parts
