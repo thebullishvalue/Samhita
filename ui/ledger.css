@@ -178,3 +178,4 @@ iframe[srcdoc*="sidebar-popover-guard"] { visibility: hidden; }
     [class*="st-key-panelrow-"] [data-testid="stButtonGroup"] button { padding: 0 1px !important; min-width: 0 !important; }
     [class*="st-key-panelrow-"] [data-testid="stButtonGroup"] button p { font-size: 11px !important; letter-spacing: 0 !important; overflow: visible !important; text-overflow: clip !important; }
 }
+.st-key-undo [data-testid="stElementContainer"]:has(.undo) { height: auto !important; align-self: center !important; }

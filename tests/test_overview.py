@@ -43,3 +43,10 @@ def test_one_share_at_cost_opens_its_price_and_several_the_list():
 def test_nothing_is_asked_of_one_who_may_not_do_it():
     assert overview.needs(desk(SALES, write=False), ("family", 1), [held(1, source="cost")]) == []
     assert overview.needs(desk(SALES), ("strategy", 1), []) == []
+
+
+def test_a_sale_in_a_locked_portfolio_is_not_counted_with_what_can_be_settled():
+    d = desk([*SALES, dict(portfolio_id=2, asset="Shut", date=1, proceeds=D(900))])
+    words = overview.needs(d, ("family", 1), [held(1)])[0][0]
+    assert "3 shares" in words and "₹2,000" in words and "1 more is in a portfolio that is locked" in words and "Shut" not in words
+    assert overview.needs(desk([dict(portfolio_id=2, asset="Shut", date=1, proceeds=D(900))]), ("family", 1), [held(1)]) == []

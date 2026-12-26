@@ -110,3 +110,49 @@ def test_a_locked_portfolio_offers_nothing_new(desk, monkeypatch, locked):
     held = desk.holdings(("portfolio", 1), {"ALPHA": (12.0, 11.0)})
     portfolio.table(desk, held, [], ("portfolio", 1))
     assert ["write" in r["can"] for g in seen for r in g["rows"]] == [not locked]
+
+
+def test_a_strategy_given_since_is_not_lost(desk):
+    desk.edit(1, day=DAY, qty=90, price=10, amount=900)
+    step = desk.step
+    desk.save_strategy(1, "Second", False)
+    desk.assign(2, [1])
+    with pytest.raises(EntryError):
+        desk.take_back(step, "edit")
+    assert len(whole(desk)["assignment"]) == 2
+
+
+def test_a_line_that_came_in_again_is_not_doubled(desk):
+    rows = [Row(1, DAY, "BUY", "Alpha", D(100), D(10), D(1000), symbol="ALPHA")]
+    desk.delete([1])
+    step = desk.step
+    desk.import_rows(1, rows, "a.csv", "t")
+    with pytest.raises(EntryError):
+        desk.take_back(step, "delete")
+
+
+def test_a_name_that_was_there_before_stays(desk):
+    desk.delete([1, 2])
+    desk.add(1, "IPO", "Gamma", DAY, qty=5, price=100)
+    gamma = next(r["id"] for r in desk.register(("portfolio", 1)))
+    desk.delete([gamma])
+    before = whole(desk)
+    desk.add(1, "IPO", "Gamma", DAY, qty=5, price=100)
+    desk.take_back(desk.step, "add")
+    assert whole(desk) == before
+
+
+def test_a_file_with_a_name_that_cannot_be_is_refused_before_anything_is_made(desk):
+    rows = [Row(7, DAY, "BUY", "L" * 300, D(1), D(1), D(1))]
+    with pytest.raises(EntryError, match="Line 7"):
+        desk.plan(None, rows)
+
+
+def test_files_are_read_however_excel_wrote_them():
+    from core.importers import broker, trades
+    text = "Symbol,Trade Date,Trade Type,Quantity,Price\nALPHA,2026-01-05,buy,10,100\n"
+    for how in ("utf-8", "utf-8-sig", "utf-16"):
+        assert [r.qty for r in broker.read(trades("a.csv", text.encode(how))).rows] == [10]
+    assert broker._day(46027) == DAY                    # a day in a cell not marked as one
+    with pytest.raises(EntryError):
+        broker._day(12)

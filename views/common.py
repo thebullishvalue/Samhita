@@ -145,7 +145,9 @@ def undo(desk: Desk) -> None:
         return
     with st.container(key="undo", horizontal=True, vertical_alignment="center", gap="small"):
         st.markdown(f'<span class="undo">{escape(done)}</span>', unsafe_allow_html=True)
-        if st.button("Undo", key="undo_step"):
+        pressed = st.button("Undo", key="undo_step")
+    if pressed:
+        with st.container(key="undo-said"):
             attempt(lambda: desk.take_back(step, done), "Undone")
 
 

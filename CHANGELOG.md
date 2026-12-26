@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.5.2] - 2026-12-26
+### Changed
+- *Needs you* counts only the sales you can settle, as *To settle* does, and says how many more stand in a locked portfolio. *To settle* names the portfolios it leaves out because they are locked.
+- When the private store refuses its key, the message says that keys run out and who renews them.
+- Files saved by Excel as *Unicode text*, and days Excel left as bare numbers, are read.
+### Fixed
+- *Undo* on an edited transaction could drop a strategy it was given afterwards. It is refused then, as it is when a deleted line has come in again from its file.
+- *Undo* on a new transaction took away the name of a share that was there before and had no transactions left.
+- A file with a share's name that is too long was refused only after its portfolio had been made, which stayed behind empty. It is refused in the preview, with its line.
+- What *Undo* could not do is said under it, not squeezed beside it.
+
 ## [v4.5.1] - 2026-12-26
 ### Added
 - **Undo**: whatever is entered, edited or deleted says so at the top of the page, with *Undo* beside it until the page is left. It puts everything back as it was, both halves of a transfer or merger

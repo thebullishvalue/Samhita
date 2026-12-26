@@ -976,13 +976,20 @@ class Desk(Marks):
         def both(con):
             def stand():
                 return {r["id"]: dict(r) for r in con.execute("SELECT * FROM txn")}
-            was = stand()
-            beside = {t: [dict(r) for r in con.execute(f"SELECT * FROM {t}")] for t in self._BESIDE}
+            def hung():
+                return {t: [dict(r) for r in con.execute(f"SELECT * FROM {t}")] for t in self._BESIDE}
+            was, beside = stand(), hung()
+            names = {r["id"] for r in con.execute("SELECT id FROM asset")}
             out = change(con)
-            now = stand()
-            gone = {k for k, r in was.items() if now.get(k) != r}
-            self.step = {"was": [was[k] for k in gone], "now": [r for k, r in now.items() if was.get(k) != r],
-                         "beside": {t: [r for r in rows if r["txn_id"] in gone] for t, rows in beside.items()}}
+            now, after = stand(), hung()
+            moved = {k for k in {*was, *now} if was.get(k) != now.get(k)} | {r["txn_id"] for t in self._BESIDE for r in (*beside[t], *after[t])
+                                                                            if (r in beside[t]) != (r in after[t])}
+            def of(there):
+                return [there[k] for k in sorted(moved) if k in there]
+            def near(there):
+                return {t: [r for r in rows if r["txn_id"] in moved] for t, rows in there.items()}
+            self.step = {"was": of(was), "now": of(now), "beside": near(beside), "after": near(after),
+                         "names": [r["id"] for r in con.execute("SELECT id FROM asset") if r["id"] not in names]}
             return out
         return both
 
@@ -994,7 +1001,14 @@ class Desk(Marks):
                 there = con.execute("SELECT * FROM txn WHERE id=?", (k,)).fetchone()
                 if (dict(there) if there else None) != now.get(k):
                     raise EntryError("It has been changed since, so it cannot be undone from here.")
+            order = lambda rows: sorted(map(str, rows))                                                               # noqa: E731
+            for table, rows in step["after"].items():
+                there = [dict(r) for k in now for r in con.execute(f"SELECT * FROM {table} WHERE txn_id=?", (k,))]
+                if order(there) != order(rows):
+                    raise EntryError("Its strategy or its file has changed since, so it cannot be undone from here.")
             for r in was.values():
+                if r["fp"] and r["id"] not in now and con.execute("SELECT 1 FROM txn WHERE portfolio_id=? AND fp=?", (r["portfolio_id"], r["fp"])).fetchone():
+                    raise EntryError("It has come in again from its file since, so there is nothing to bring back.")
                 for table, key in (("import", r["import_id"]), ("task", r["task_id"])):
                     if key and (row := con.execute(f"SELECT undone_at FROM {table} WHERE id=?", (key,)).fetchone()) and row[0]:
                         raise EntryError("What it came with has been undone since, so it cannot be brought back from here.")
@@ -1009,7 +1023,7 @@ class Desk(Marks):
                 for r in rows:
                     if table != "assignment" or con.execute("SELECT 1 FROM strategy WHERE id=?", (r["strategy_id"],)).fetchone():
                         con.execute(f"INSERT OR REPLACE INTO {table} ({','.join(r)}) VALUES ({','.join('?' * len(r))})", tuple(r.values()))
-            for aid in {r["asset_id"] for r in now.values()} - {r["asset_id"] for r in was.values()}:     # a name that came with the step, and has nothing else
+            for aid in step["names"]:     # a name that came with the step, and has nothing else
                 con.execute("""DELETE FROM asset WHERE id=? AND symbol='' AND NOT EXISTS (SELECT 1 FROM txn WHERE asset_id=asset.id OR link=asset.id)
                                AND NOT EXISTS (SELECT 1 FROM price WHERE asset_id=asset.id) AND NOT EXISTS (SELECT 1 FROM alias WHERE asset_id=asset.id)""", (aid,))
             self._log(con, "Undone", what)
@@ -1077,6 +1091,12 @@ class Desk(Marks):
         if bad := next((r for r in rows if r.date > today() or r.date.year < 1950), None):
             raise EntryError(f"Line {bad.line} is dated {bad.date.isoformat()}, which cannot be. If day and month are the other way round in this file, "
                              "correct its dates. Nothing was read.")
+        for r in rows:
+            for name in filter(None, (r.asset, r.link)):
+                try:
+                    _clean(name, "share")
+                except EntryError as e:
+                    raise EntryError(f"Line {r.line}, “{name[:40]}”: {e} Nothing was read.") from None
         plan = Plan()
         fills = any(r.trade for r in rows)
         if fills:

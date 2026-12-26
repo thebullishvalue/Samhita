@@ -12,7 +12,7 @@ import io
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pandas as pd
 
@@ -114,15 +114,22 @@ def _is_day(cell) -> bool:
         return False
 
 
+def plain(data: bytes) -> str:
+    """A text file's words, however they were written down. Excel's “Unicode text” begins with two bytes that say so."""
+    for how in ("utf-16",) if data[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig",):
+        try:
+            return data.decode(how)
+        except UnicodeDecodeError:
+            break
+    return data.decode("cp1252", "replace")
+
+
 def tables(name: str, data: bytes) -> dict[str, pd.DataFrame]:
     """The file's sheets, cell by cell. A CSV is one, whatever parts its cells."""
     try:
         if data[:2] == b"PK" or name.lower().endswith(".xlsx"):
             return pd.read_excel(io.BytesIO(data), header=None, dtype=object, sheet_name=None)
-        try:
-            text = data.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = data.decode("cp1252", "replace")
+        text = plain(data)
         first = text.splitlines()[:40]
         part = max(",;\t|", key=lambda c: max((line.count(c) for line in first), default=0))
         return {"": pd.DataFrame(list(csv.reader(io.StringIO(text), delimiter=part)), dtype=object)}
@@ -190,6 +197,8 @@ def _day(v) -> date:
         return v.date()
     if isinstance(v, date):
         return v
+    if isinstance(v, (int, float)) and 25_000 < v < 80_000:         # Excel's own count of days, in a cell not marked as a date
+        return date(1899, 12, 30) + timedelta(days=int(v))
     v = re.sub(r"[T\s]+\d{1,2}:\d{2}.*$", "", " ".join(str(v).split()))              # the time of day is not kept
     for f in ("%Y-%m-%d", "%d %b %Y", "%d-%b-%Y", "%d/%m/%Y", "%d-%m-%Y", "%d %B %Y", "%d-%b-%y", "%d/%m/%y", "%d-%m-%y", "%d %b %y", "%d/%b/%Y",
               "%d.%m.%Y", "%Y/%m/%d", "%Y%m%d", "%b %d, %Y"):

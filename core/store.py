@@ -58,7 +58,7 @@ class GitHubStore:
         """Refuse a store that is not private: the record holds a family's money."""
         r = self._call("GET", "")
         if r.status_code in (401, 403, 404):
-            raise StoreError("The private store refused the key, or the key does not cover it.")
+            raise StoreError("The private store refused the key, or the key does not cover it. Keys run out: the owner makes a new one on GitHub and puts it in the app's secrets.")
         if r.status_code != 200:
             raise StoreError(f"The private store answered {r.status_code}.")
         if not r.json().get("private"):
@@ -86,7 +86,9 @@ class GitHubStore:
         if r.status_code in (409, 422):
             raise StoreConflict("The record changed elsewhere.")
         if r.status_code not in (200, 201):
-            raise StoreError(f"The private store answered {r.status_code}. Nothing was saved.")
+            if r.status_code in (401, 403, 404):
+                raise StoreError("The private store refused the key, so nothing was saved. Keys run out: the owner makes a new one on GitHub and puts it in the app's secrets.")
+            raise StoreError(f"The private store answered {r.status_code}. Nothing was saved. Try again in a moment.")
 
     def versions(self, limit: int = 30) -> list[dict]:
         r = self._call("GET", "/commits", params={"path": self.path, "per_page": limit})

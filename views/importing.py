@@ -9,6 +9,7 @@ import streamlit as st
 
 from core import importers, listing
 from core.importers import broker, mprofit
+from core.marks import clean
 from core.ledger import KINDS, Aside, Desk, NothingNew, Plan, Row
 from ui.components import panel, render_data_table, render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
@@ -76,6 +77,8 @@ def _files(desk: Desk, places: list[dict]) -> None:
 def _do(desk: Desk, family: str, fid: int | None, todo: list[dict]) -> None:
     done, added, left = 0, 0, 0
     try:
+        for name, what in ((family, "family"), *((r["portfolio"], "portfolio") for r in todo)):      # a name refused later would leave an empty family behind
+            clean(name, what)
         if fid is None:
             fid = desk.add_family(family)
         for r in todo:

@@ -37,10 +37,13 @@ def needs(desk: Desk, at: Scope, held: list[Holding], waits: int = 0) -> list[tu
     if at[0] == "strategy" or not writable(desk):
         return []
     out = []
-    if lost := desk.unmatched(at):
+    may, every = {p["id"] for p in writable(desk)}, desk.unmatched(at)
+    shut = {(s["portfolio_id"], s["asset"]) for s in every if s["portfolio_id"] not in may}
+    if lost := [s for s in every if s["portfolio_id"] in may]:
         n, names = len({(s["portfolio_id"], s["asset"]) for s in lost}), list(dict.fromkeys(s["asset"] for s in lost))     # counted as under To settle
         out.append((f"<strong>{n} share{'' if n == 1 else 's'} sold with too few held</strong>: {_some(names)}. What {'it' if n == 1 else 'they'} brought, "
-                    f"₹{money(sum((s['proceeds'] for s in lost), ZERO), 0)}, is in no gain until the purchase{' is' if n == 1 else 's are'} entered.",
+                    f"₹{money(sum((s['proceeds'] for s in lost), ZERO), 0)}, is in no gain until the purchase{' is' if n == 1 else 's are'} entered."
+                    + (f" {len(shut)} more {'is' if len(shut) == 1 else 'are'} in a portfolio that is locked, or that is not yours to change." if shut else ""),
                     "Settle", {"tab": "To settle"}))
     if blank := [h for h in held if h.source == "cost"]:
         one = len(blank) == 1

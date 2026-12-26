@@ -13,6 +13,7 @@ import re
 from collections import defaultdict
 from datetime import datetime
 
+from core.importers.broker import plain
 from core.ledger import Aside, EntryError, Row, dec
 
 _HEAD = ["date", "trans. type", "asset type", "asset", "qty", "price", "amount"]
@@ -23,17 +24,10 @@ _KINDS = {
 }
 
 
-def _text(data: bytes) -> str:
-    try:
-        return data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return data.decode("cp1252", "replace")
-
-
 def is_mine(data: bytes) -> bool:
     if data[:2] == b"PK":               # an Excel file
         return False
-    first = _text(data.split(b"\n", 1)[0]).strip()
+    first = plain(data).split("\n", 1)[0].strip()
     cells = [c.strip().lower() for c in next(csv.reader([first]), [])][:7]
     return cells[:1] != [] and [cells[0].split("(")[0].strip(), *cells[1:]] == _HEAD
 
@@ -47,7 +41,7 @@ def portfolio_name(file: str) -> str:
 def read(data: bytes) -> tuple[list[Row], list[Aside]]:
     rows: list[Row] = []
     aside: list[Aside] = []
-    lines = list(csv.reader(io.StringIO(_text(data))))
+    lines = list(csv.reader(io.StringIO(plain(data))))
     for n, cells in enumerate(lines[1:], 2):
         if not any(c.strip() for c in cells):
             continue
