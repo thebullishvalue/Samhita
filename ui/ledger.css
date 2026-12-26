@@ -147,3 +147,21 @@ iframe[srcdoc*="sidebar-popover-guard"] { visibility: hidden; }
     .st-key-ledger-back > [data-testid="stLayoutWrapper"]:has(> .st-key-share-facts) { order: 3; flex: 1 0 100% !important; }
 }
 @media (min-width: 769px) { .st-key-share-facts .facts { line-height: 32px; } }
+
+/* Update: four sections in a row, each saying where it stands. */
+.st-key-sections { border-bottom: 1px solid var(--line); margin-bottom: 8px; flex-wrap: nowrap !important; }
+.st-key-sections > * { flex: 1 1 0 !important; min-width: 0; }
+[class*="st-key-section-"]:not(.st-key-section-page) button { justify-content: flex-start !important; padding: 8px 12px 10px !important; min-height: 58px; border-radius: 6px 6px 0 0 !important; border: 0 !important; border-bottom: 2px solid transparent !important; }
+[class*="st-key-section-"]:not(.st-key-section-page) button p { font: 600 14px/1.4 Inter, system-ui, sans-serif !important; color: var(--ink-secondary) !important; text-align: left; white-space: normal; }
+[class*="st-key-section-"]:not(.st-key-section-page) button p span { display: block; font: 400 12.5px/1.5 Inter, system-ui, sans-serif; color: var(--ink-tertiary) !important; min-height: 19px; }
+[class*="st-key-section-"][class*="-waits"] button p span { color: var(--amber) !important; font-weight: 600; }
+[class*="st-key-section-"][class*="-on"] button { border-bottom-color: var(--accent) !important; }
+[class*="st-key-section-"][class*="-on"] button p { color: var(--ink) !important; }
+.st-key-ca-others { align-items: center !important; margin-top: 6px; }
+.st-key-ca-others button { min-height: 38px; }
+[class*="st-key-rail-update"] button::after { margin-left: auto; font: 600 12px/20px Inter, system-ui, sans-serif; color: var(--ink-secondary); padding: 0 7px; border-radius: 10px; background: var(--accent-fill); }
+@media (max-width: 768px) {
+    .st-key-sections { flex-wrap: wrap !important; row-gap: 0 !important; }
+    .st-key-sections > * { flex: 1 1 45% !important; }
+}
+[data-testid="stSpinner"], [data-testid="stSpinner"] * { background: transparent !important; }

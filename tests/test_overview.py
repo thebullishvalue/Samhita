@@ -32,12 +32,12 @@ SALES = [dict(portfolio_id=1, asset=a, date=d, proceeds=D(500)) for a, d in (("A
 def test_a_sale_matched_in_two_parts_is_one_sale_and_names_are_escaped():
     (words, press, what), = overview.needs(desk(SALES), ("family", 1), [held(1)])
     assert "3 sales" in words and "Alpha &lt;b&gt;, Beta and 1 more" in words and "₹2,000" in words
-    assert press == "Enter purchases" and what == {"dialog": {"kind": "missing"}}
+    assert press == "Settle" and what == {"tab": "To settle"}
 
 
 def test_one_share_at_cost_opens_its_price_and_several_the_list():
     assert overview.needs(desk(), ("family", 1), [held(7, source="cost")])[0][2] == {"dialog": {"kind": "price", "asset": 7}}
-    assert overview.needs(desk(), ("family", 1), [held(7, source="cost"), held(8, source="cost")])[0][2] == {"to": "holdings"}
+    assert overview.needs(desk(), ("family", 1), [held(7, source="cost"), held(8, source="cost")])[0][2] == {"tab": "To settle"}
 
 
 def test_nothing_is_asked_of_one_who_may_not_do_it():

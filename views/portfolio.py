@@ -212,7 +212,7 @@ def _act(desk: Desk, act: str, row: str, held: list[Holding]) -> None:
         st.session_state["holding"], st.session_state["tab_share"] = aid, _TABS[act]
         st.rerun()
     if act == "actions":
-        go("update", "Corporate actions", _ca_asset=aid, ca_view="From the exchange")
+        go("update", "Corporate actions", _ca_asset=aid, ca_view="")
     if act == "price":          # with a price from the market, or nothing held, only the day that tax asks about is left
         return _ask(kind=act, asset=aid, for_tax=not any(h.asset == aid and h.source != "market" for h in held))
     _ask(kind=act, asset=aid)
@@ -428,18 +428,24 @@ def dialog(desk: Desk, at: Scope) -> None:
     if not what:
         return
     st.session_state["_form"] = st.session_state.get("_form", 0) + 1
-    kind = what["kind"]
+    kind, at = what["kind"], what.get("at", at)
     if kind == "trade":
         st.session_state["note_rows"] = 1
         st.session_state.pop("_note_warn", None)
         _note_form(desk, at, what.get("asset"))
     elif kind.startswith("add:"):
-        _other_form(desk, at, kind[4:], what.get("asset"))
+        _other_form(desk, at, kind[4:], what.get("asset"), what.get("day"))
     elif kind == "password":
         from views.tools import password_form
         password_form(desk)
     elif kind == "missing":
-        _missing_form(desk, at)
+        _missing_form(desk, what["pid"], what["asset"], what["qty"], what["by"])
+    elif kind == "join":
+        from views.update import join_form
+        join_form(desk, what["drop"], what["keep"])
+    elif kind == "undo":
+        from views.update import undo_form
+        undo_form(desk, what["what"], what["id"])
     elif kind == "price":
         _price_form(desk, what["asset"], what.get("for_tax", False))
     elif kind == "share":
@@ -585,11 +591,11 @@ _BY_HAND = ["IPO", "RIGHTS", "OPENING", "BONUS", "SPLIT", "DIVIDEND", "DISTRIBUT
 
 
 @st.dialog("Other transaction")
-def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None) -> None:
+def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | None = None) -> None:
     pid = _place(desk, at, _k("oth_pid"))
     kind = st.selectbox("Kind", _BY_HAND, index=_BY_HAND.index(kind) if kind in _BY_HAND else 0, format_func=KINDS.get, key=_k("oth_kind"))
     name = _pick(desk, "Share", _k("oth_asset"), asset)
-    day = st.date_input("Record date" if kind in ("BONUS", "SPLIT", "DEMERGER", "MERGER") else "Date", value=today(), max_value=today(),
+    day = st.date_input("Record date" if kind in ("BONUS", "SPLIT", "DEMERGER", "MERGER") else "Date", value=on or today(), max_value=today(),
                         min_value=date(1950, 1, 1), key=_k("oth_day"), format="DD/MM/YYYY")
     given: dict = {}
     if kind in ("IPO", "RIGHTS", "OPENING", "REINVEST", "BUYBACK"):
@@ -637,25 +643,25 @@ def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None) -> None:
             st.rerun()
 
 
-@st.dialog("Sales with no purchase")
-def _missing_form(desk: Desk, at: Scope) -> None:
-    rows = [m for m in desk.unmatched(at) if desk.can(m["portfolio_id"], "write")]
-    if not rows:
-        st.write("Every sale has its purchase.")
-        return
-    i = st.selectbox("Sale", range(len(rows)), format_func=apart(range(len(rows)), lambda n: f"{rows[n]['asset']}: {count(rows[n]['qty'])} sold {rows[n]['date']:%d %b %Y}",
-                                                                      lambda n: rows[n]["portfolio"]))
-    m = rows[i]
-    st.caption(f"{m['portfolio']} · sold for ₹{money(m['proceeds'])}")
-    kind = st.selectbox("How they came", ["IPO", "OPENING", "RIGHTS"], format_func=lambda k: {"OPENING": "Bought before the record begins"}.get(k, KINDS[k]))
-    a, b = st.columns(2)
-    day = a.date_input("On", value=m["date"] - timedelta(days=7), max_value=m["date"], min_value=date(1950, 1, 1), key=_k(f"mis_day_{i}"), format="DD/MM/YYYY")
-    price = b.text_input("Price for each", key=_k(f"mis_price_{i}"))
+@st.dialog("Enter a purchase")
+def _missing_form(desk: Desk, pid: int, name: str, qty: Decimal, by: date) -> None:
+    """Shares that were sold, or are at the broker, with nothing here to say how they came. One purchase before the first sale mends every sale after it."""
+    if not desk.can(pid, "write"):
+        return st.error("You do not have the right to do that.")
+    st.markdown(f"**{_md(name)}** in {_md(desk.portfolio(pid)['name'])}")
+    kind = st.selectbox("How they came", ["BUY", "IPO", "OPENING", "RIGHTS"], key=_k("mis_kind"),
+                        format_func=lambda k: {"BUY": "Bought", "OPENING": "Bought before the record begins"}.get(k, KINDS[k]))
+    a, b, c = st.columns(3)
+    day = a.date_input("On", value=None, max_value=by, min_value=date(1950, 1, 1), key=_k("mis_day"), format="DD/MM/YYYY")
+    n, price = b.text_input("Quantity", text(qty), key=_k("mis_qty")), c.text_input("Price for each", key=_k("mis_price"))
+    st.caption(f"On or before {by:%d %b %Y}. The day decides whether a gain is long or short term. A bonus or a split is added under Update, Corporate actions.")
     if st.button("Save", type="primary", width="stretch"):
         def work():
+            if not day:
+                raise EntryError("Enter the day they came.")
             if not dec(price):
                 raise EntryError("Enter the price paid.")
-            desk.add(m["portfolio_id"], kind, m["asset"], day, qty=m["qty"], price=price)
+            desk.add(pid, kind, name, day, qty=n, price=price)
             return True
         attempt(work, "Purchase saved")
 

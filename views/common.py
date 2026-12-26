@@ -188,7 +188,7 @@ def writable(desk: Desk, right: str = "write") -> list[dict]:
 
 
 #: The views within a place, and of an open share. The first is what it opens on.
-TABS = {"share": ("Overview", "Transactions"), "performance": ("Return", "Risk"), "update": ("Trades", "Corporate actions", "Check with broker"),
+TABS = {"share": ("Overview", "Transactions"), "performance": ("Return", "Risk"), "update": ("Trades", "Corporate actions", "Check with broker", "To settle"),
         "settings": ("Portfolios", "Strategies", "Advisers", "Benchmarks", "People", "Reports", "The record")}
 
 
@@ -223,6 +223,12 @@ def go(to: str, tab: str = "", **state: Any) -> None:
         st.session_state[f"tab_{to}"] = tab
     st.session_state["_go"] = to
     st.rerun()
+
+
+def onward(to: str) -> None:
+    """From one section of Update to the one that is most often wanted after it."""
+    if st.button(f"Go to {to[0].lower()}{to[1:]}", key="onward"):
+        go("update", to)
 
 
 # ── days ─────────────────────────────────────────────────────────────────────────────────────────────────────────────

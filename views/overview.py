@@ -32,7 +32,7 @@ def moved(held: list[Holding], n: int = _SHOWN) -> tuple[list[Holding], list[Hol
     return [h for h in some if h.today > 0][:n], [h for h in reversed(some) if h.today < 0][:n]
 
 
-def needs(desk: Desk, at: Scope, held: list[Holding]) -> list[tuple[str, str, dict]]:
+def needs(desk: Desk, at: Scope, held: list[Holding], waits: int = 0) -> list[tuple[str, str, dict]]:
     """What the record cannot settle alone and this user can: words, a button, and what it opens."""
     if at[0] == "strategy" or not writable(desk):
         return []
@@ -41,12 +41,15 @@ def needs(desk: Desk, at: Scope, held: list[Holding]) -> list[tuple[str, str, di
         n, names = len({(s["portfolio_id"], s["asset"], s["date"]) for s in lost}), list(dict.fromkeys(s["asset"] for s in lost))
         out.append((f"<strong>{n} sale{'' if n == 1 else 's'} with no purchase recorded</strong>, of {_some(names)}. What {'it' if n == 1 else 'they'} brought, "
                     f"₹{money(sum((s['proceeds'] for s in lost), ZERO), 0)}, is in no gain until the purchase{' is' if n == 1 else 's are'} entered.",
-                    "Enter purchases", {"dialog": {"kind": "missing"}}))
+                    "Settle", {"tab": "To settle"}))
     if blank := [h for h in held if h.source == "cost"]:
         one = len(blank) == 1
         out.append((f"<strong>{len(blank)} holding{'' if one else 's'} with no market price</strong>: {_some([h.name for h in blank])}. "
                     f"{'It stands' if one else 'They stand'} at cost, ₹{money(sum((h.cost for h in blank), ZERO), 0)}.",
-                    "Set the price" if one else "See them", {"dialog": {"kind": "price", "asset": blank[0].asset}} if one else {"to": "holdings"}))
+                    "Set the price" if one else "See them", {"dialog": {"kind": "price", "asset": blank[0].asset}} if one else {"tab": "To settle"}))
+    if waits:
+        out.append((f"<strong>{waits:,} corporate action{'' if waits == 1 else 's'} to approve</strong>: dividends, bonuses, splits and the like that the exchange listed for what was held.",
+                    "See it" if waits == 1 else "See them", {"tab": "Corporate actions"}))
     return out
 
 
@@ -63,8 +66,8 @@ def _need(rows: list[tuple[str, str, dict]]) -> None:
             with st.container(key=f"need-{i}", horizontal=True, vertical_alignment="center", gap="small"):
                 st.markdown(f'<div class="need">{words}</div>', unsafe_allow_html=True)
                 if st.button(press, key=f"need_{i}"):
-                    if "to" in what:
-                        go(what["to"])
+                    if "tab" in what:
+                        go("update", what["tab"])
                     st.session_state["_dialog"] = what["dialog"]
 
 
@@ -128,8 +131,8 @@ def _moves(held: list[Holding], when: str) -> None:
     _open(pressed)
 
 
-def render(desk: Desk, at: Scope, quotes: dict, session: date | None, indices: dict[str, float]) -> None:
-    """``session``: the day the prices are of. ``indices``: name → today's change in per cent."""
+def render(desk: Desk, at: Scope, quotes: dict, session: date | None, indices: dict[str, float], waits: int = 0) -> None:
+    """``session``: the day the prices are of. ``indices``: name → today's change in per cent. ``waits``: corporate actions to approve."""
     name, held = escape(scope_name(desk, at)), desk.holdings(at, quotes)
     begun = min((t.date for p in desk.members(at) for t in desk.txns(p)), default=None)
     if begun is None:
@@ -158,7 +161,7 @@ def render(desk: Desk, at: Scope, quotes: dict, session: date | None, indices: d
         dict(label="Total gain", value=rupees(r["gain"]), subtext=f"Since {begun:%d %b %Y}, with dividends", color_class=_colour(r["gain"])),
         dict(label="XIRR", value=NONE if r["xirr"] is None else a_year(r["xirr"] * 100), subtext="A year, since the start", color_class=_colour(r["xirr"] or 0)),
     ], max_cols=4, key="kpi-overview")
-    _need(needs(desk, at, held))
+    _need(needs(desk, at, held, waits))
     if len(desk.members(at)) > 1 and at[0] != "strategy":
         _accounts(desk, at, quotes, value, change, r)
     elif held:

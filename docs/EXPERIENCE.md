@@ -199,20 +199,25 @@ CSV, or one of each for every portfolio.
 ### Update — *is the record complete and right?*
 
 ```
-  1 Trades              2 Corporate actions      3 Check with broker      4 To settle
+  Trades                Corporate actions        Check with broker        To settle
   In up to 22 Dec       3 to approve             Matched on 12 Dec        2 to settle
 ```
 
-| Step | Does | Ends with |
+| Section | Does | Says when done |
 |---|---|---|
-| **1 Trades** | Drop files; preview; import. Earlier imports below, each with *Undo* in its row | *312 came in. Next: corporate actions* |
-| **2 Corporate actions** | Finds dividends, bonuses and splits for what was held; approve all or leave some out; by hand | *3 added. Next: check with the broker* |
-| **3 Check with broker** | The broker's holdings beside ours; only what differs is shown, each with its likely cause | *All 14 agree*, or *2 to settle* |
-| **4 To settle** | Everything the record cannot decide alone, one line each, with its own button | *Nothing to settle. The record is up to date* |
+| **Trades** | Drop files; preview; import. Earlier imports below, each with *Undo* in its row | *312 came in* |
+| **Corporate actions** | Finds dividends, bonuses and splits for what was held; approve all or leave some out; by hand | *3 added* |
+| **Check with broker** | The broker's holdings beside ours; only what differs is shown, each with its likely cause | *All 14 agree*, or *2 to settle* |
+| **To settle** | Everything the record cannot decide alone, one line each, with its own button | *Nothing to settle. The record is up to date* |
 
 **To settle** gathers what is now spread over five notices: a sale with no purchase; more sold than held; no symbol; no price; two names for one
 share; an amount far from quantity × price. Each line says what it costs to leave (*₹12,400 of gain is not counted*) and opens the form already filled.
-The number on *Update* in the rail is what waits in steps 2 and 4, and nothing else.
+The number on *Update* in the rail is what waits in *Corporate actions* and *To settle*, and nothing else.
+
+*Changed by the owner:* these are sections, open in any order, not numbered steps. Each says where it stands; none says *Next*. Where this page says *step*, read *section*.
+
+*Learnt in building it:* the app looks up corporate actions itself, so there is no *Find*, only what waits. *Up to date* must be reachable, so what a person leaves out, says does
+not apply, or says is right is remembered and not asked again. Many short sales on one day are one missing file, and are said to be. A day is never suggested where it decides tax.
 
 ### Settings — *whose, who may see, and how it is kept*
 
@@ -235,15 +240,15 @@ Clicks are counted from the first screen after sign-in, typing and choosing file
 |---|---|---|
 | **Morning look**: value, today, what moved, against the Nifty | 2 pages: Portfolio, then Dashboard | 0 clicks |
 | **One share**: cost, price chart, transactions | 2 pages; found twice | 1 click |
-| **After trading**: trades, actions, check | 3 pages, one of them a tab in Tools | 1 place, 3 steps, each leading on |
+| **After trading**: trades, actions, check | 3 pages, one of them a tab in Tools | 1 place, four sections |
 | **Settle a sale with no purchase** | A button, then a box with every such sale in it | *Needs you* › *Settle* on its line |
 | **Rename a portfolio** | Tools › Change one › choose › change | Settings › the row › change |
 | **Capital gains for the accountant** | Reports › kind › report › period › one of three buttons | Reports › the report › Download |
 
 **First day.** Sign in → an empty Overview with one button, *Import your transactions* → drop the files; each becomes a portfolio, named there → *312 came
-in. Next: corporate actions* → approve → Overview, filled. Nothing need be visited in Settings first.
+in* → approve → Overview, filled. Nothing need be visited in Settings first.
 
-**After trading.** Add › *Import files*, or enter the note → *Next* → *Next* → *Up to date*. Leaving half way is safe: the steps say where it stands.
+**After trading.** Add › *Import files*, or enter the note → *Corporate actions* → *Check with broker* → *Up to date*. Leaving half way is safe: each section says where it stands.
 
 **A figure looks wrong.** Any figure → its share → *Transactions* → the line's ⋮ → *Edit* → *Saved · Undo* → back where it began.
 
@@ -309,7 +314,7 @@ Nothing beneath changes: no calculation, record or right. Each stage can be rele
 |---|---|---|
 | **1. The frame** (done, 4.0) | Rail in three parts, header with chooser and Add, addresses, old links | Every present page works inside it; every old address lands; Back returns to what was open |
 | **2. Overview, Holdings, the share** (done, 4.4) | The two read most, and the share's page | Portfolio, Dashboard and Position can be removed, and every figure on them is found |
-| **3. Update** | Four steps and *To settle* | A month of trades goes from file to *up to date* without leaving it |
+| **3. Update** (done, 4.5) | Four sections | A month of trades goes from file to *up to date* without leaving it |
 | **4. Performance and Reports** | Three tabs; the library | Analytics can be removed; every report is two clicks away |
 | **5. Settings and words** | Rows that open; every label, empty page and message read again | No button left that asks *which one?* |
 
@@ -317,7 +322,7 @@ Nothing beneath changes: no calculation, record or right. Each stage can be rele
 parts with a count; the chooser in the header; the folded rail on a phone. One limit was found: when Back crosses from one page to another, the page
 does not hear which share was open, though the address shows it. The app remembers the last view of each place, so Back opens it.
 
-**New to the record:** the day of the last check with the broker, for step 3. Everything else shown is there already.
+**New to the record:** the day of the last check with the broker. Everything else shown is there already.
 
 **Measured at the end of each stage:** the flows in section 6, walked in a browser at desktop and phone width by an owner and by someone who may only read,
 counting clicks; and each figure compared with the page it came from.

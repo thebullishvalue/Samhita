@@ -1,21 +1,26 @@
-"""Reconcile: what the broker says is held, beside what the record works out."""
+"""Check with broker: what the broker says is held, beside what the record works out.
+
+What the broker said is kept, and set beside the record as it stands now: a difference that has been settled is gone without the file being read again.
+"""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
+from fractions import Fraction
 
-import pandas as pd
 import streamlit as st
 
 from core.engine import ZERO
 from core.importers import broker
-from core.ledger import Desk, EntryError
+from core.ledger import Desk, EntryError, Row
 from core.reports import excel
-from ui.components import render_empty_state, render_notice_rail, render_table_panel
-from views.common import apart, count, go, today
+from ui.components import panel, render_empty_state
+from ui.ledger_table import ledger_table
+from views.common import apart, attempt, count, go, onward, today, writable
 from views.portfolio import listed
 
-_HEAD = ["Asset name", "ISIN", "Quantity in Samhita", "Quantity in file", "Difference", "State"]
+_HEAD = ["Portfolio", "Statement of", "Asset name", "ISIN", "Quantity in Samhita", "Quantity in file", "Difference", "State"]
+_BONUS = {Fraction(n) for n in range(2, 21)} | {Fraction(3, 2), Fraction(4, 3), Fraction(5, 4), Fraction(6, 5), Fraction(5, 3), Fraction(5, 2)}
 
 
 def compare(desk: Desk, pid: int, on: date, rows: list, listing) -> list[list]:
@@ -36,51 +41,159 @@ def compare(desk: Desk, pid: int, on: date, rows: list, listing) -> list[list]:
     return out
 
 
+def checks(desk: Desk) -> dict[int, dict]:
+    """The last statement of each portfolio, set beside the record as it is now: ``day``, ``file``, ``lines``, and ``off``, those that differ."""
+    def work() -> dict[int, dict]:
+        out = {}
+        for pid, c in desk.checked().items():
+            lines = compare(desk, pid, c["day"], c["rows"], listed())
+            out[pid] = {**c, "lines": lines, "off": [r for r in lines if r[5] != "Agrees"]}
+        return out
+    return desk._memo(("checks", len(listed())), work)
+
+
+def whose(desk: Desk, places: list[dict], rows: list[Row], on: date) -> int | None:
+    """The portfolio a statement is of, told by what it holds; None when no one plainly fits best."""
+    if len(places) == 1:
+        return places[0]["id"]
+    fits = sorted(((sum(1 for r in got if r[5] == "Agrees"), sum(1 for r in got if r[2] and r[3]), p["id"]) for p in places
+                   if (got := compare(desk, p["id"], on, rows, listed()))), reverse=True)
+    if not fits or not fits[0][1] or fits[0][1] * 2 < len(rows) and not fits[0][0]:
+        return None
+    return fits[0][2] if len(fits) < 2 or fits[0][:2] != fits[1][:2] else None
+
+
+def cause(desk: Desk, pid: int, on: date, line: list, off: list[list]) -> tuple[str, str, dict]:
+    """Why a share differs, as far as the record can tell; the words on its button, and what it opens."""
+    name, _, here, there, by, _ = line
+    aid = next((k for k, a in desk.assets().items() if a["name"] == name), None)
+    mine = [t for t in desk.txns(pid) if t.asset == aid and t.date <= on]
+    enter = {"kind": "missing", "pid": pid, "asset": name, "qty": -by, "by": on}
+    see = {"to": "share", "asset": aid, "pid": pid}
+    if short := sum((s.qty for s in desk.book(pid, on).shorts if s.asset == aid), ZERO):
+        first = min(s.sold for s in desk.book(pid, on).shorts if s.asset == aid)
+        return f"{count(short)} were sold here with no purchase recorded", "Enter purchase", {**enter, "qty": short + max(-by, ZERO), "by": first}
+    if near := [t for t in mine if t.kind in ("BUY", "SELL") and t.date > on - timedelta(days=4)]:
+        if sum((t.qty if t.kind == "BUY" else -t.qty for t in near), ZERO) == by:
+            return f"Traded on {max(t.date for t in near):%d %b}: a broker lists it a day or two later", "See it", see
+    if not here or not there:
+        other = next((r for r in off if r is not line and r[4] == -by and bool(r[2]) == bool(there)), None)
+        twin = next((k for k, a in desk.assets().items() if other and a["name"] == other[0]), None)
+        if other and aid and twin:
+            return f"{other[0]} differs by as many: perhaps one share under two names", "Join them", {"kind": "join", "drop": aid, "keep": twin}
+    if here and there and Fraction(there) / Fraction(here) in _BONUS:
+        return "Perhaps a bonus or a split that is not entered", "Look it up", {"to": "actions", "asset": aid}
+    if not here:
+        if gone := [t.date for t in mine if t.kind == "SELL"]:
+            return f"Sold here by {max(gone):%d %b %Y}, and still at the broker", "See it", see
+        return "Bought or allotted, and not entered here", "Enter it", enter
+    if by < 0:
+        return "Bought, or given as a bonus, and not entered here", "Enter it", enter
+    return ("Sold, or moved to another account, and not entered here" if by > 0 else ""), "See it", see
+
+
+# ── the section ──────────────────────────────────────────────────────────────────────────────────────────────────────
+_PLACES = [dict(k="name", label="Portfolio"), dict(k="day", label="Statement of"), dict(k="said", label="Result", keep=True)]
+_OFF = [dict(k="name", label="Share"), dict(k="why", label="Likely cause", lead=True, wrap=True), dict(k="here", label="Here", num=True), dict(k="there", label="At the broker", num=True),
+        dict(k="by", label="Difference", num=True, keep=True), dict(k="do", label="", act=True, keep=True)]
+
+
 def render(desk: Desk) -> None:
-    portfolios = desk.portfolios()
-    if not portfolios:
-        render_empty_state("No portfolio yet", "Import one first.", eyebrow="Reconcile")
+    places = writable(desk)
+    if not any(desk.txns(p["id"]) for p in places):
+        render_empty_state("Nothing is recorded yet", "Bring in the trades first.", eyebrow="Check with broker")
         return
-    a, b, c = st.columns([2, 1.4, 1.2])
-    f = a.file_uploader("Holding statement", type=["csv", "xlsx"], key="rec_file",
-                        help="From the broker or the depository: a sheet with each share's ISIN, symbol or name, and its quantity.")
-    names = {p["id"]: p["name"] for p in portfolios}
-    pid = b.selectbox("Portfolio", list(names), format_func=apart(names, names.get, {p["id"]: p["family"] for p in portfolios}.get), index=0 if len(names) == 1 else None, placeholder="Choose", key="rec_pid")
-    on = c.date_input("Statement of", value=today(), max_value=today(), min_value=date(1950, 1, 1), key="rec_on", format="DD/MM/YYYY")
-    if not f or pid is None:
-        st.caption("Upload what the broker says is held. Samhita sets it beside what the transactions give, share by share.")
+    _files(desk, places)
+    got = {pid: c for pid, c in checks(desk).items() if any(p["id"] == pid for p in places)}
+    if not got:
         return
-    try:
-        rows = broker.read_holdings(broker.open_sheet(f.name, f.getvalue()))
-        if not rows:
-            raise EntryError("No list of holdings was found in this file. It needs a quantity, and an ISIN, symbol or name.")
-    except EntryError as e:
-        st.error(str(e))
+    names = {p["id"]: p["name"] for p in places}
+    label = apart(names, names.get, {p["id"]: p["family"] for p in places}.get)
+    rows = []
+    for p in places:
+        c = got.get(p["id"])
+        if not c and not desk.txns(p["id"]):
+            continue
+        said = "Not checked yet" if not c else f"All {len(c['lines'])} agree" if not c["off"] else f"{len(c['off'])} of {len(c['lines'])} differ"
+        rows.append({"id": str(p["id"]), "plain": True, "tone": {"said": 0 if not c else -1 if c["off"] else 1}, "when": f"{c['day']:%d %b %Y}" if c else "",
+                     "sort": {"day": c["day"].toordinal() if c else 0}, "cells": {"name": label(p["id"]), "day": f"{c['day']:%d %b %Y}" if c else "", "said": said}})
+
+    def file() -> None:
+        lines = [[label(pid), f"{c['day']:%d %b %Y}", *r] for pid, c in got.items() for r in c["lines"]]
+        st.download_button("Download", excel("Check with broker", [f"As it stands on {today():%d %b %Y}"], desk.settings(), (_HEAD, lines),
+                                             ["@", "@", "@", "@", *["#,##0.######"] * 3, "@"], total=False), f"Check with broker {today():%Y-%m-%d}.xlsx",
+                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="rec_down", on_click="ignore", help="Every share compared, as an Excel file")
+    with panel("rec-places", "Checked", actions=file):
+        ledger_table(_PLACES, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="rec_places")
+    if off := {pid: c for pid, c in got.items() if c["off"]}:
+        _differs(desk, off, label)
+    onward("To settle")
+
+
+def _differs(desk: Desk, off: dict[int, dict], label) -> None:
+    groups, do = [], {}
+    for pid, c in off.items():
+        rows = []
+        for r in c["off"]:
+            why, press, what = cause(desk, pid, c["day"], r, c["off"])
+            key = f"{pid}|{r[0]}"
+            do[key] = what
+            rows.append({"id": key, "plain": True, "when": why, "sort": {"here": float(r[2]), "there": float(r[3]), "by": float(r[4])},
+                         "cells": {"name": r[0], "why": why, "here": count(r[2]), "there": count(r[3]), "by": ("+" if r[4] > 0 else "\u2212") + count(abs(r[4])), "do": press}})
+        groups.append({"id": str(pid), "label": label(pid), "rows": rows, "cells": {"name": [label(pid), f"on {c['day']:%d %b %Y}"]}})
+    with panel("rec-off", "What differs", meta=str(len(do))):
+        pressed = ledger_table(_OFF, groups, key="rec_off")
+    if pressed and pressed[1] in do:
+        follow(do[pressed[1]])
+
+
+def follow(what: dict) -> None:
+    """Open what a line's button stands for."""
+    if what.get("to") == "share":
+        go("holdings", tab_share="Transactions", scope=("portfolio", what["pid"]), holding=what["asset"])
+    if what.get("to") == "actions":
+        go("update", "Corporate actions", _ca_asset=what["asset"], ca_view="")
+    if what.get("to") == "check":
+        go("update", "Check with broker")
+    st.session_state["_dialog"] = what
+    st.rerun()
+
+
+def _files(desk: Desk, places: list[dict]) -> None:
+    files = st.file_uploader("Holding statements", type=["csv", "xlsx"], accept_multiple_files=True, key=f"rec_file_{st.session_state.get('_rec', 0)}",
+                             help="From the broker or the depository: a sheet with each share's ISIN, symbol or name, and its quantity. One file for each portfolio.")
+    if not files:
+        st.caption("Your broker's list of holdings, one file for each portfolio. Each share is set beside what the transactions give, and only what differs is shown.")
         return
-    got = compare(desk, pid, on, rows, listed())
-    off = [r for r in got if r[5] != "Agrees"]
-    render_notice_rail([{"kind": "warning", "title": "Unreconciled", "body": f"{len(off)} of {len(got)} shares differ. A missing import, bonus, split or "
-                         "IPO allotment is the usual reason."}] if off else
-                       [{"kind": "success", "title": "Reconciled", "body": f"All {len(got)} shares agree with the statement."}])
-    states = {"Unreconciled": off, **{s: [r for r in got if r[5] == s] for s in ("Not matching", "Missing in Samhita", "Missing in file")},
-              "Reconciled": [r for r in got if r[5] == "Agrees"]}
-    options = [k for k, v in states.items() if v]
-    view = st.segmented_control("Show", options, default=options[0], key=f"rec_view_{len(off)}", label_visibility="collapsed",
-                                format_func=lambda k: f"{k} {len(states[k])}") or options[0]
+    names, ready = {p["id"]: p["name"] for p in places}, []
+    label = apart(names, names.get, {p["id"]: p["family"] for p in places}.get)
+    for n, f in enumerate(files):
+        with panel(f"import-{n}", f.name if len(f.name) < 60 else f.name[:57] + "…"), st.container(key=f"import-body-{n}"):
+            try:
+                rows = broker.read_holdings(broker.open_sheet(f.name, f.getvalue()))
+                if not rows:
+                    raise EntryError("No list of holdings was found in this file. It needs a quantity, and an ISIN, symbol or name.")
+            except EntryError as e:
+                st.error(str(e))
+                ready.append(None)
+                continue
+            fits = whose(desk, places, rows, today())
+            a, b = st.columns([2, 1.2])
+            pid = a.selectbox("Portfolio", list(names), index=list(names).index(fits) if fits else None, format_func=label, placeholder="Choose", key=f"rec_pid_{n}_{f.file_id}")
+            on = b.date_input("Held on the evening of", value=today(), max_value=today(), min_value=date(1950, 1, 1), key=f"rec_on_{n}_{f.file_id}", format="DD/MM/YYYY")
+            st.caption(f"{len(rows)} shares." + (" The portfolio is the one whose holdings fit it best." if fits and fits == pid and len(places) > 1 else ""))
+            ready.append((pid, on, f.name, rows) if pid else None)
+    chosen = [r[0] for r in ready if r]
+    if len(set(chosen)) < len(chosen):
+        st.warning("Two files are set against one portfolio. The last would replace the first.")
+    if st.button(f"Check {len(files)} statements" if len(files) > 1 else "Check", type="primary", disabled=None in ready or len(set(chosen)) < len(chosen), key="rec_check"):
+        def work() -> bool:
+            for r in ready:
+                desk.set_checked(*r)
+            return True
+        if attempt(work, rerun=False):
+            st.session_state["_rec"] = st.session_state.get("_rec", 0) + 1
+            off = sum(len(c["off"]) for pid, c in checks(desk).items() if pid in chosen)
+            st.session_state["_said"] = "Everything agrees" if not off else f"{off} differ{'s' if off == 1 else ''}"
+            st.rerun()
 
-    ids = {a["name"]: k for k, a in desk.assets().items()}
-
-    def buttons() -> None:
-        st.download_button("Excel", excel("Reconciliation", [f"Portfolio: {names[pid]}", f"As on {on:%d %b %Y}", f"Statement: {f.name}"], desk.settings(),
-                                          (_HEAD, got), ["@", "@", *["#,##0.######"] * 3, "@"], total=False), f"Reconciliation {names[pid]}.xlsx",
-                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore")
-
-    render_table_panel(pd.DataFrame([[r[0], r[1] or "—", count(r[2]), count(r[3]), ("+" if r[4] > 0 else "") + count(r[4]) if r[4] >= 0 else
-                                      "\u2212" + count(-r[4]), r[5]] for r in states[view]], columns=_HEAD), key="reconcile", title=names[pid],
-                       context=f"{on:%d %b %Y}".upper(), meta=f"{len(states[view])} shares", actions=buttons, max_height=560, sign_color_cols={"Difference"})
-    here = [r[0] for r in states[view] if r[0] in ids]
-    if here:
-        with st.container(key="reconcile-go", horizontal=True, vertical_alignment="bottom"):
-            name = st.selectbox("Look at one", here, index=None, placeholder="Choose a share", key="rec_go")
-            if st.button("See its transactions", disabled=name is None):
-                go("holdings", tab_share="Transactions", scope=("portfolio", pid), holding=ids[name])

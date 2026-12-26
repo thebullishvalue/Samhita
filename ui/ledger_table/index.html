@@ -28,6 +28,9 @@ td small { display:block; font-size:10.5px; color:var(--dim); min-height:15px; }
 td.name { min-width:200px; max-width:360px; white-space:normal; }
 tr.row:hover td { background:linear-gradient(var(--hover),var(--hover)),var(--ground); }
 .pick { font:500 12.5px/1.4 Inter,system-ui,sans-serif; color:var(--ink); } .pick:hover { color:var(--accent); text-decoration:underline; }
+.act { font:500 12px/1 Inter,system-ui,sans-serif; color:var(--accent); padding:6px 10px; border:1px solid var(--line); border-radius:5px; white-space:nowrap; }
+.act:hover { background:var(--hover); border-color:var(--accent); } body.small .act { padding:10px 12px; }
+td.wrap { white-space:normal; min-width:260px; font:12.5px/1.5 Inter,system-ui,sans-serif; color:var(--dim); }
 .flex { display:flex; gap:4px; align-items:flex-start; }
 .more, .open { flex:none; width:24px; height:22px; text-align:center; color:var(--dim); border-radius:4px; line-height:22px; }
 .more:hover, .open:hover, .more[aria-expanded=true] { color:var(--ink); background:var(--hover); }
@@ -75,7 +78,11 @@ function line(r, cls) {
   const tr = el('tr', cls);
   A.columns.forEach((c, i) => {
     const td = el('td', (c.num ? 'num' : i ? '' : 'name') + (c.keep || !i ? '' : ' side'));
-    if (i) cell(td, c, r.cells[c.k], (r.tone || {})[c.k], (r.tip || {})[c.k]);
+    if (c.wrap) td.classList.add('wrap');
+    if (c.act) {
+      if (r.cells[c.k]) { const b = el('button', 'act', r.cells[c.k]); b.type = 'button'; b.setAttribute('aria-label', r.cells[c.k] + ', ' + [].concat(r.cells[A.columns[0].k])[0]); b.onclick = () => press(c.k, r.id); td.append(b); }
+      td.classList.add('num');
+    } else if (i) cell(td, c, r.cells[c.k], (r.tone || {})[c.k], (r.tip || {})[c.k]);
     if (i && small && c.under && r.cells[c.under]) {       // on a phone the gain stands under the value
       const v = [].concat(r.cells[c.under]), t = (r.tone || {})[c.under];
       v.forEach(x => td.append(el('small', t > 0 ? 'up' : t < 0 ? 'down' : '', x)));
@@ -85,7 +92,7 @@ function line(r, cls) {
   return tr;
 }
 // On a phone a row opens for what its columns have no room for; when they hide nothing, it does not open.
-const hides = r => A.columns.some((c, i) => (i && !c.keep && !A.columns.some(x => x.under === c.k) && !(c.k === 'date' && r.when)) || (r.tip || {})[c.k]);
+const hides = r => A.columns.some((c, i) => (i && !c.keep && !A.columns.some(x => x.under === c.k) && !((c.k === 'date' || c.lead) && r.when)) || (r.tip || {})[c.k]);
 function lead(td, r, group) {
   const f = el('div', 'flex'), v = r.cells[A.columns[0].k], [a, b] = Array.isArray(v) ? v : [v, null];
   if (group || (r.kids && r.kids.length) || (small && hides(r))) {
@@ -143,6 +150,7 @@ function draw() {
   A.columns.forEach((c, i) => {
     const th = el('th', (c.num ? 'num' : '') + (c.keep || !i ? '' : ' side')), b = el('button', '', c.label); b.type = 'button';
     if (sort?.k === c.k) th.setAttribute('aria-sort', sort.up ? 'ascending' : 'descending');
+    if (c.act) { head.append(th); return; }
     b.onclick = () => { sort = sort?.k === c.k ? (sort.up === !c.num ? { k: c.k, up: !sort.up } : null) : { k: c.k, up: !c.num }; draw(); };
     th.append(b); if (c.sub) th.append(el('small', '', c.sub)); head.append(th);
   });
@@ -160,7 +168,7 @@ function draw() {
       if (!open.has(r.id)) return;
       if (small) {
         const d = el('tr', 'detail'), td = el('td'), dl = el('dl'); td.colSpan = A.columns.length;
-        A.columns.forEach((c, i) => { if (i && !c.keep && !A.columns.some(x => x.under === c.k) && !(c.k === 'date' && r.when)) { const v = [].concat(r.cells[c.k] ?? ''); dl.append(el('dt', '', c.label), el('dd', '', v.filter(Boolean).join('  ·  ') || '—')); }
+        A.columns.forEach((c, i) => { if (i && !c.keep && !A.columns.some(x => x.under === c.k) && !((c.k === 'date' || c.lead) && r.when)) { const v = [].concat(r.cells[c.k] ?? ''); dl.append(el('dt', '', c.label), el('dd', '', v.filter(Boolean).join('  ·  ') || '—')); }
           if ((r.tip || {})[c.k]) { dl.append(el('dt', '', 'Return'), el('dd', '', r.tip[c.k])); } });
         td.append(dl); d.append(td); out.push(d);
       }

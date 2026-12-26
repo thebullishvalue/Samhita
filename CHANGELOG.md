@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.5.0] - 2026-12-26
+### Added
+- **Update is four sections, each saying where it stands**: *Trades*, *Corporate actions*, *Check with broker*, *To settle*. The number beside *Update* is what waits to be approved and settled.
+- **To settle**: everything the record cannot decide alone, one line each, costliest first, with what it costs to leave it and a button that opens the form filled in. Sales with too few held, no symbol or
+  price, one share under two names, amounts that do not add up (*It is right as it is* ends the question), and what differs from the broker. Many short sales of one day are named as one likely cause.
+- The broker's last statement is kept and set beside the record as it now stands, so a difference that is settled is gone without reading the file again. Several statements at once; each finds its own portfolio. Every difference has its likely cause.
+### Changed
+- **Corporate actions are looked up by themselves**, from the last time all were dealt with. A change in the past sets that day back. What is left out stays left out, and can be brought back.
+- Rights, buybacks, demergers and the like wait until they are entered or said not to apply.
+- An import, or a run of corporate actions, is undone from its own row, after a question.
+- The form for a missing purchase takes all sales of the share at once, and no longer suggests a day: the day decides the tax.
+- An import looks up symbols only for the shares in its files.
+### Removed
+- The lists of sales, shares with no symbol and doubled names under *Trades*, and *View what came in*: they stand under *To settle*, and in *Transactions*.
+### Note
+- The record gains three tables. An app older than this cannot open it afterwards.
+
 ## [v4.4.1] - 2026-12-26
 ### Changed
 - **A price is asked for only where the market gives none**, or for 31 January 2018 on a share held since before it, which tax needs. Every other price comes by itself.

@@ -166,7 +166,7 @@ Seven places stand at the left, or behind ☰ on a phone:
 | **Performance** | What was earned (*Return*), and how rough is it (*Risk*)? |
 | **Transactions** | What was done, and when? |
 | **Reports** | Something to keep, send or file |
-| **Update** | *Trades*, *Corporate actions*, *Check with broker*: the three steps after trading, in order |
+| **Update** | Is the record complete and right? Four sections, to open in any order: *Trades*, *Corporate actions*, *Check with broker*, *To settle*. The number is what waits for you |
 | **Settings** | Portfolios, strategies, advisers, benchmarks, people, the record |
 
 - **Whose** holdings are shown is chosen at the top left, on every page: the family, a portfolio, a group, a person, a strategy or goal.
@@ -184,8 +184,8 @@ In MProfit open one portfolio's transactions, choose all dates and export. Then 
 family and portfolio, or type new names, read the preview, and import. Do the same for each portfolio.
 
 - Rows that are not stocks or ETFs, such as NCDs and deposits, are set aside and counted.
-- Importing a file again adds only what is new. **Undo** takes a whole import back out.
-- *Sales with no purchase* are most often shares allotted in an IPO. *Overview › Needs you* lists them, and **Enter purchases** adds them.
+- Importing a file again adds only what is new. **Undo** in its row takes a whole import back out.
+- *Sales with no purchase* are most often shares allotted in an IPO. *Update › To settle* lists them, each with **Enter purchase**.
 
 ### Bringing in a broker's trades
 
@@ -198,7 +198,7 @@ file asks once which column is which.
   certain is asked for, and its trades wait until it is chosen.
 - A file whose columns were matched wrongly has **Match its columns again** beside it.
 - MProfit's export and the broker's files may come in either order. If a share still stands under two names, **Join**
-  makes them one: *Trades* lists those it finds, and *Correct* on a share's page offers it.
+  makes them one: *To settle* lists those it finds, and *Correct* on a share's page offers it.
 - Bonds, and sheets whose columns differ from the first, are set aside and named.
 - The client's code is remembered with its portfolio, so the next file goes to the same place.
 - Trades already here from MProfit's export or typed by hand are left out, unless you tick them.
@@ -206,10 +206,12 @@ file asks once which column is which.
 
 ### Corporate actions
 
-*Update › Corporate actions* finds the dividends, bonuses, splits and trusts' distributions that the NSE listed, for what each portfolio held the day before. Bring in every transaction first, then *Find*. *Leave out* what you do not want and *Add* the rest. What is already in the record is left alone, so it can be run again at any time. *Undo task* takes the whole run out; *Added before* does so later.
+*Update › Corporate actions* looks up the dividends, bonuses, splits and trusts' distributions that the NSE listed, for what each portfolio held the day before. Bring in every trade first.
+The first time reads every day since your first trade and takes up to a minute or two; after that it happens by itself, only for the days since. **Add all** approves what is listed, less what you **Leave out**.
+What is left out is not asked again, and stands under *Left out* to be brought back. *Undo* takes a run out, now or later under *Added before*. If a trade of the past is added or changed, the time since is looked through again.
 
-- **Rights and buybacks** are only listed: enter them from *Add* if you took part.
-- **Demergers and mergers** need the company's ratio and split of cost. *By hand* enters one once, for every portfolio that held the share.
+- **Rights and buybacks** are listed under *Only you can say*: **Enter it** if you took part, or say that it does not apply.
+- **Demergers and mergers** need the company's ratio and split of cost. *Enter one by hand* enters one once, for every portfolio that held the share.
 - **Tax deducted on dividends** is worked out where a portfolio asks for it: *Settings › Portfolios › Change one*. Give all the accounts of one person the same *Person or company* there: the yearly limit is one for them all.
 
 ### Tax reports
@@ -222,8 +224,14 @@ The ClearTax and Winman files have the columns of those programs' own sheets. Co
 
 ### Checking against the broker
 
-*Update › Check with broker* takes a holding statement: any sheet with an ISIN, symbol or name and a quantity. Choose the
-portfolio and the statement's date. Pledged shares are counted as held.
+*Update › Check with broker* takes holding statements, one for each portfolio: any sheet with an ISIN, symbol or name and a quantity. Each finds the portfolio it fits;
+look that it is right, give the day it was drawn up, and press **Check**. Pledged shares are counted as held. Only what differs is shown, with its likely cause. The statement is kept, so once a
+difference is settled it is gone from the list.
+
+### To settle
+
+*Update › To settle* holds what the record cannot decide alone, the costliest first: sales with too few held, shares with no symbol or price, one share under two names, amounts that do not add up,
+and what differs from the broker. Each line's button opens the form filled in. An amount that is right though it looks odd: ⋮ › *It is right as it is*. When nothing is left, the record is up to date.
 
 ### Reports
 

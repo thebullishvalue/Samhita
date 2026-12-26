@@ -89,6 +89,12 @@ CREATE TRIGGER benchmark_family AFTER DELETE ON family BEGIN DELETE FROM benchma
 INSERT OR IGNORE INTO assignment SELECT a.strategy_id, u.id, a.qty FROM assignment a JOIN strategy s ON s.id=a.strategy_id JOIN txn t ON t.id=a.txn_id
     JOIN txn u ON u.pair=t.pair AND u.id<>t.id JOIN portfolio p ON p.id=u.portfolio_id AND p.family_id=s.family_id
     WHERE t.kind IN ('TRANSFER_IN','TRANSFER_OUT');
+""", """
+CREATE TABLE looked (portfolio_id INTEGER PRIMARY KEY REFERENCES portfolio(id) ON DELETE CASCADE, day TEXT NOT NULL);
+CREATE TABLE let_be (portfolio_id INTEGER NOT NULL REFERENCES portfolio(id) ON DELETE CASCADE, what TEXT NOT NULL, mark TEXT NOT NULL,
+    at TEXT NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY (portfolio_id, what, mark)) WITHOUT ROWID;
+CREATE TABLE checked (portfolio_id INTEGER PRIMARY KEY REFERENCES portfolio(id) ON DELETE CASCADE, day TEXT NOT NULL, file TEXT NOT NULL,
+    lines TEXT NOT NULL, at TEXT NOT NULL, user_id INTEGER NOT NULL);
 """]
 
 

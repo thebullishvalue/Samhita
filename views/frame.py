@@ -189,6 +189,12 @@ def rail(desk: Desk, now: str) -> None:
     }}catch(e){{}}}})();</script>""", height=0)
 
 
+def rail_number(n: int) -> None:
+    """What waits, beside Update. It is known only once the prices are read, after the rail has been drawn."""
+    if n:
+        st.markdown(f"<style>[class*='st-key-rail-update'] button::after {{ content: '{min(n, 999)}'; }}</style>", unsafe_allow_html=True)
+
+
 # ── the header ───────────────────────────────────────────────────────────────────────────────────────────────────────
 def _choose(at: Scope) -> None:
     if at != st.session_state.get("scope"):
@@ -240,7 +246,7 @@ def _add(desk: Desk, at: Scope | None) -> None:
 
 
 def header(desk: Desk, at: Scope | None, place: str, quotes: dict, as_of: str, refresh: Callable[[], None]) -> None:
-    whole = place == "settings" or place == "update" and tab_now(place) != "Corporate actions"
+    whole = place == "settings" or place == "update"
     with st.container(key="head", horizontal=True, vertical_alignment="center", gap="small"):
         if at:
             with st.container(key="head-whose"), _slot():

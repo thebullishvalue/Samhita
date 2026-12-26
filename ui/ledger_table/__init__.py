@@ -21,7 +21,8 @@ def ledger_table(columns: list[dict], groups: list[dict], *, key: str, foot: dic
                  search: str = "", empty: str = "Nothing to show.", tall: int = 640) -> tuple[str, str] | None:
     """Draw it; returns ``(what was chosen, on which row)`` once for each press, else None.
 
-    ``columns``: ``k`` its key, ``label``, ``sub`` a second line for the heading, ``num`` right-aligned, ``keep`` stays on a phone.
+    ``columns``: ``k`` its key, ``label``, ``sub`` a second line for the heading, ``num`` right-aligned, ``keep`` stays on a phone, ``wrap`` runs over lines,
+    ``lead`` is told under the name on a phone by the row's ``when``, ``act`` holds a button's words: pressing it answers with the column's key.
     ``groups``: ``label``, ``cells``, ``rows``. A row: ``id``, ``cells`` {k: [first line, second line]}, ``sort`` {k: number},
     ``tone`` {k: 1 or -1}, ``tip`` {k: text}, ``kids`` rows that open beneath it. ``menu``: ``id`` and ``label``, or ``label`` alone for a heading.
     """

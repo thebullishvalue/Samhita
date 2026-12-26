@@ -218,6 +218,52 @@ def between(since: date, until: date, http=None, told: Callable[[float], None] |
     return [a for a in kept if a.day <= until], [d for d in bad if d >= since]
 
 
+#: What was found lately, by its first and last day: (when, the actions, the days that could not be read).
+_FOUND: dict[tuple[date, date], tuple[float, list[Action], list[date]]] = {}
+_FRESH = 6 * 3600                       # the exchange adds a day's list in the evening
+_BUSY: set[tuple[date, date]] = set()
+
+
+def unread(since: date, until: date) -> int:
+    """How many days' lists would have to be fetched to look through this time."""
+    start = max(since, FIRST) - timedelta(days=8)
+    return sum(1 for i in range((until - start).days + 1) if (d := start + timedelta(i)).weekday() < 5 and d not in _READ)
+
+
+def known(since: date, until: date) -> tuple[list[Action], list[date]] | None:
+    """What ``look`` found not long ago, without asking anyone."""
+    got = _FOUND.get((since, until))
+    return got[1:] if got and time.monotonic() - got[0] < _FRESH else None
+
+
+def look(since: date, until: date, http=None, told: Callable[[float], None] | None = None) -> tuple[list[Action], list[date]]:
+    """``between``, remembered for a few hours. With days that could not be read, it is asked again the next time."""
+    if got := known(since, until):
+        return got
+    found, bad = between(since, until, http, told)
+    if not bad:
+        if len(_FOUND) > 12:
+            _FOUND.clear()
+        _FOUND[since, until] = time.monotonic(), found, bad
+    return found, bad
+
+
+def look_behind(since: date, until: date) -> None:
+    """Look while the reader does something else, so that the number is there when they come."""
+    key = since, until
+    if key in _BUSY or known(since, until):
+        return
+    _BUSY.add(key)
+
+    def work():
+        try:
+            look(since, until)
+            time.sleep(60)              # a list that could not be read is not asked for at every click
+        finally:
+            _BUSY.discard(key)
+    threading.Thread(target=work, daemon=True).start()
+
+
 def _kept(found: list[Action]) -> list[Action]:
     """Less those whose day was moved: the list keeps the old day too. No company gives one bonus or split twice in a month, or pays the same
     dividend, in the same words, twice in ten days; so the later one counts."""

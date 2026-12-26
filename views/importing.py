@@ -10,9 +10,10 @@ import streamlit as st
 from core import importers, listing
 from core.importers import broker, mprofit
 from core.ledger import KINDS, Aside, Desk, NothingNew, Plan, Row
-from ui.components import panel, render_data_table, render_empty_state, render_notice_rail, render_table_panel
-from views.common import REFUSALS, apart, attempt, count, go, money, scope, scope_family, today, when, writable
-from views.portfolio import JOIN_NOTE, _md, isin_of, join, listed, symbol_box
+from ui.components import panel, render_data_table, render_empty_state, render_notice_rail
+from ui.ledger_table import ledger_table
+from views.common import REFUSALS, attempt, count, money, onward, scope, scope_family, today, when, writable
+from views.portfolio import _md, isin_of, listed, symbol_box
 
 
 def render(desk: Desk) -> None:
@@ -22,8 +23,7 @@ def render(desk: Desk) -> None:
         return
     _after(desk)
     _files(desk, places)
-    _symbols(desk)
-    _twins(desk)
+    _upto(desk)
     _log(desk)
 
 
@@ -95,7 +95,7 @@ def _do(desk: Desk, family: str, fid: int | None, todo: list[dict]) -> None:
             st.session_state["scope"] = ("family", fid)
             st.session_state["_imported"] = f"{done} of {len(todo)} files imported" if done < len(todo) else "Imported"
             st.session_state["_after"] = (fid, added, left)
-            match_symbols(desk)
+            match_symbols(desk, {r.asset.casefold() for f in todo for r in f["rows"]})
 
 
 def _after(desk: Desk) -> None:
@@ -105,16 +105,15 @@ def _after(desk: Desk) -> None:
         return
     render_notice_rail([{"kind": "success", "title": "Imported", "body": f"{added:,} transaction{'' if added == 1 else 's'} came in." + (
         f" {left:,} left out, because another of these files had already brought the same share and day. Add that file again to see them." if left else "")}])
-    with st.container(key="import-after", horizontal=True, gap="small"):
-        if st.button("View what came in", type="primary"):
-            st.session_state.pop("_after")
-            go("holdings", scope=("family", fid), holding=None)
-        if any(p["family_id"] == fid for p in writable(desk)) and st.button("Find corporate actions"):
-            st.session_state.pop("_after")
-            go("update", "Corporate actions", scope=("family", fid), _ca_asset=None, ca_view="From the exchange")
-        if st.button("Reconcile with the broker"):
-            st.session_state.pop("_after")
-            go("update", "Check with broker")
+    if any(p["family_id"] == fid for p in writable(desk)):
+        onward("Corporate actions")
+
+
+def _upto(desk: Desk) -> None:
+    """How far each portfolio's trades go, so that the one left behind is seen."""
+    some = [(p["name"], max(d)) for p in writable(desk, "import") if (d := [t.date for t in desk.txns(p["id"]) if t.kind in ("BUY", "SELL")])]
+    if len(some) > 1:
+        st.caption("The last trade in each: " + " · ".join(f"{_md(n)} {d:%d %b %Y}" for n, d in sorted(some, key=lambda x: x[1])) + ".")
 
 
 def _record_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
@@ -390,12 +389,12 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
     if plan.shorts:
         notes.append({"kind": "warning", "title": "Sales with no purchase", "body": f"{len(plan.shorts)} in this record ({_some([a for _, a, *_ in plan.shorts])}): "
                       + ("shares bought before this file begins, or allotted in an IPO. Import the earlier years too, or enter the purchases; until then "
-                         "they are listed on Holdings." if fills or "mended" in said else "most often shares allotted in an IPO. They come in, and are listed "
-                         "on Holdings until the purchase is entered.")})
+                         "they stand under To settle." if fills or "mended" in said else "most often shares allotted in an IPO. They come in, and stand "
+                         "under To settle until the purchase is entered.")})
     if plan.odd:
         notes.append({"kind": "warning", "title": "Amounts to check", "body": f"{len(plan.odd)} where the amount is more than 5% away from quantity × price: "
                       + "; ".join(f"{r.asset}, {r.date:%d %b %Y}, {count(r.qty)} at ₹{money(r.price)} would be ₹{money(r.qty * r.price)}, and the file has ₹{money(r.amount)}" for r in plan.odd[:4])
-                      + ("; and more, under See the lines" if len(plan.odd) > 4 else "") + ". They come in as they are; edit them afterwards."})
+                      + ("; and more, under See the lines" if len(plan.odd) > 4 else "") + ". They come in as they are, and stand under To settle."})
     others = [a for a in aside if "not held in Samhita yet" in a.why]
     if unknown := [a for a in aside if a.why == _UNKNOWN]:
         notes.append({"kind": "warning", "title": "Shares not known", "body": f"{len(unknown)} trades wait until their share is chosen above. Those "
@@ -445,16 +444,18 @@ def _held_blank(desk: Desk) -> list[dict]:
     return [assets[a] for a in sorted(held, key=lambda a: assets[a]["name"]) if not assets[a]["symbol"]]
 
 
-def match_symbols(desk: Desk) -> int:
-    """Give each share the symbol its name means, or that the prices paid for it tell, where that is certain. Yahoo is asked of those held alone."""
+def match_symbols(desk: Desk, only: set[str] | None = None) -> int:
+    """Give each share the symbol its name means, or that the prices paid for it tell, where that is certain. Yahoo is asked of those held alone.
+    ``only``: these names, so that a file of three trades does not look up every share of long ago again."""
     assets = desk.assets()
-    trades = [Row(0, t.date, t.kind, assets[t.asset]["name"], t.qty, t.price) for p in _mine(desk) for t in desk.txns(p) if not assets[t.asset]["symbol"]]
+    blank = {k for k, a in assets.items() if not a["symbol"] and (only is None or a["name"].casefold() in only)}
+    trades = [Row(0, t.date, t.kind, assets[t.asset]["name"], t.qty, t.price) for p in _mine(desk) for t in desk.txns(p) if t.asset in blank]
     if not trades:
         return 0
     ids = {assets[t]["name"]: t for t in assets}
     names = list({r.asset for r in trades})
     out = {ids[n]: v for n, v in (_told_by_price(trades) | listing.match(names, listed())).items()}
-    for a in [a for a in _held_blank(desk) if a["id"] not in out][:40]:
+    for a in [a for a in _held_blank(desk) if a["id"] in blank and a["id"] not in out][:40]:
         if symbol := listing.ask_yahoo(a["name"]):
             out[a["id"]] = (symbol, isin_of(symbol))
     if out:
@@ -462,50 +463,23 @@ def match_symbols(desk: Desk) -> int:
     return len(out)
 
 
-def _symbols(desk: Desk) -> None:
-    blank = _held_blank(desk)
-    if not blank:
-        return
-    with panel("import-symbols", "Shares with no symbol", meta=f"{len(blank)} held"):
-        with st.container(key="import-symbols-body"):
-            st.caption("Their price comes from the market once each has its symbol. Those Samhita was sure of are already set.")
-            if st.button("Look them up again"):
-                attempt(lambda: match_symbols(desk) and True, "Symbols looked up")
-            chosen = {a["id"]: symbol_box(a["name"], "", f"sym_{a['id']}") for a in blank[:12]}
-            picked = {k: (v.upper(), isin_of(v.upper())) for k, v in chosen.items() if v}
-            if st.button("Save symbols", type="primary", disabled=not picked):
-                attempt(lambda: desk.set_symbols(picked), "Symbols saved")
-            if len(blank) > 12:
-                st.caption(f"{len(blank) - 12} more after these.")
-
-
-def _twins(desk: Desk) -> None:
-    pairs = [(a, b) for a, b in desk.twins(listed()) if desk.is_admin or all(desk.can(p, "write") for p in desk.rights())]
-    if not pairs:
-        return
-    with panel("import-twins", "The same share twice", meta=f"{len(pairs)} found"):
-        with st.container(key="import-twins-body"):
-            st.caption("These have one symbol or ISIN and two names. " + JOIN_NOTE)
-            for keep, drop in pairs[:10]:
-                with st.container(key=f"twin-{drop['id']}", horizontal=True, vertical_alignment="center"):
-                    st.markdown(f"{_md(drop['name'])} → **{_md(keep['name'])}** · {_md(keep['symbol'] or keep['isin'] or drop['symbol'] or 'by its name')}")
-                    if st.button("Join", key=f"join_{drop['id']}"):
-                        attempt(lambda: join(desk, drop["id"], keep["id"]), "Shares joined")
+_LOG = [dict(k="name", label="File"), dict(k="place", label="Portfolio"), dict(k="on", label="Brought in"), dict(k="read", label="Lines", num=True), dict(k="aside", label="Left aside", num=True),
+        dict(k="added", label="Came in", num=True, keep=True), dict(k="do", label="", act=True, keep=True)]
 
 
 def _log(desk: Desk) -> None:
     rows = desk.imports()
     if not rows:
         return
-    import pandas as pd
-    render_table_panel(pd.DataFrame([{
-        "File": r["file"], "Portfolio": r["portfolio"], "On": when(r['at']), "Read": f"{r['rows']:,}", "Added": f"{r['added']:,}",
-        "Left aside": f"{r['aside']:,}", "State": "Undone" if r["undone_at"] else "In"} for r in rows]), key="import-log", title="Imports", context="",
-        max_height=300)
-    live = [r for r in rows if not r["undone_at"] and desk.can(r["portfolio_id"], "import")]
-    if live:
-        with st.container(key="import-undo", horizontal=True, vertical_alignment="bottom"):
-            pick = st.selectbox("Undo an import", live, index=None, placeholder="Choose the import to undo", label_visibility="collapsed",
-                                format_func=apart(live, lambda r: f"{r['portfolio']} · {r['added']:,} added · {r['file']}", lambda r: when(r["at"])))
-            if st.button("Undo it", disabled=pick is None):
-                attempt(lambda: desk.undo_import(pick["id"]), "Import undone")
+    out = [{"id": str(r["id"]), "plain": True, "when": f"{r['portfolio']} · {when(r['at'])}", "sort": {"on": r["id"], "read": r["rows"], "aside": r["aside"], "added": r["added"]},
+            "cells": {"name": r["file"], "place": r["portfolio"], "on": when(r["at"]), "read": f"{r['rows']:,}", "aside": f"{r['aside']:,}", "added": f"{r['added']:,}",
+                      "do": "Undo" if not r["undone_at"] and desk.can(r["portfolio_id"], "import") and not desk.portfolio(r["portfolio_id"])["locked"] else ""}}
+           for r in rows if not r["undone_at"]]
+    gone = [{"id": str(r["id"]), "plain": True, "when": f"{r['portfolio']} · undone {when(r['undone_at'])}", "sort": {"on": r["id"], "read": r["rows"], "aside": r["aside"], "added": 0},
+             "cells": {"name": r["file"], "place": r["portfolio"], "on": when(r["at"]), "read": f"{r['rows']:,}", "aside": f"{r['aside']:,}", "added": "0"}} for r in rows if r["undone_at"]]
+    groups = [{"id": "in", "label": "", "cells": {}, "rows": out}] if not gone else [
+        {"id": "in", "label": "In the record", "cells": {"name": "In the record"}, "rows": out}, {"id": "gone", "label": "Undone", "closed": True, "cells": {"name": ["Undone", str(len(gone))]}, "rows": gone}]
+    with panel("import-log", "Brought in before", meta=str(len(rows))):
+        pressed = ledger_table(_LOG, groups, key="import_log", tall=360, search="Search files" if len(rows) > 12 else "")
+    if pressed and pressed[0] == "do":
+        st.session_state["_dialog"] = {"kind": "undo", "what": "import", "id": int(pressed[1])}

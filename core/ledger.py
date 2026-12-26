@@ -449,6 +449,8 @@ class Desk(Marks):
                 self._need_asset(con, aid)
                 old = con.execute("SELECT * FROM asset WHERE id=?", (aid,)).fetchone()
                 con.execute("UPDATE asset SET symbol=?, isin=? WHERE id=?", (symbol.strip().upper(), isin.strip().upper(), aid))
+                if symbol and symbol.strip().upper() != old["symbol"]:      # what the company gave can be found now
+                    self._unheard(con, aid)
                 if len(found) < 4:
                     self._log(con, "Symbol set", f"{old['name']}: {symbol}", before=old)
             if len(found) >= 4:
@@ -499,6 +501,7 @@ class Desk(Marks):
             if con.execute("SELECT 1 FROM txn WHERE (asset_id=? AND link=?) OR (asset_id=? AND link=?)", (aid, into, into, aid)).fetchone():
                 raise EntryError("One of these came from the other in a demerger or merger, so they are two shares.")
             con.execute("UPDATE txn SET asset_id=? WHERE asset_id=?", (into, aid))
+            self._unheard(con, into)
             con.execute("UPDATE txn SET link=? WHERE link=?", (into, aid))
             con.execute("UPDATE alias SET asset_id=? WHERE asset_id=?", (into, aid))
             con.execute("UPDATE OR IGNORE advised SET asset_id=? WHERE asset_id=?", (into, aid))
@@ -596,6 +599,8 @@ class Desk(Marks):
                 broker: int | None = None, contract: str = "", note: str = "", pair: int | None = None, fp: str | None = None,
                 import_id: int | None = None, exchange: str = "", settlement: str = "", levies: dict | None = None,
                 tds: Decimal = ZERO, task: int | None = None) -> int:
+        if task is None and kind not in engine.INCOME:
+            self._unlook(con, pid, day)
         return con.execute(
             """INSERT INTO txn (portfolio_id,asset_id,date,kind,qty,price,brokerage,charges,amount,acquired,link,ratio,broker_id,
                contract,note,pair,fp,import_id,exchange,settlement,levies,tds,task_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -801,6 +806,8 @@ class Desk(Marks):
                 raise EntryError("That was already undone.")
             for r in con.execute("SELECT DISTINCT portfolio_id FROM txn WHERE task_id=?", (tid,)).fetchall():
                 self._need(con, r[0], "write")
+            for r in con.execute("SELECT portfolio_id, min(date) FROM txn WHERE task_id=? GROUP BY portfolio_id", (tid,)).fetchall():
+                self._unlook(con, r[0], date.fromisoformat(r[1]))
             made = [r[0] for r in con.execute("SELECT DISTINCT asset_id FROM txn WHERE task_id=? AND kind LIKE '%_IN'", (tid,))]
             n = con.execute("DELETE FROM txn WHERE task_id=?", (tid,)).rowcount
             for aid in made:            # a new share that came with the task, and has nothing else
@@ -811,6 +818,75 @@ class Desk(Marks):
             self._log(con, "Corporate actions undone", f"{row['what']}: {n} removed")
             return n
         return self._save("corporate actions undone", change)
+
+    # ── what has been looked at ──────────────────────────────────────────────────────────────────────────────────
+    @staticmethod
+    def _unlook(con, pid: int, day: date) -> None:
+        """Something changed in the past: what companies gave since that day must be looked at again."""
+        con.execute("UPDATE looked SET day=min(day,?) WHERE portfolio_id=?", (day.isoformat(), pid))
+
+    def _unheard(self, con, aid: int) -> None:
+        for r in con.execute("SELECT portfolio_id, min(date) FROM txn WHERE asset_id=? GROUP BY portfolio_id", (aid,)).fetchall():
+            self._unlook(con, r[0], date.fromisoformat(r[1]))
+
+    def looked(self) -> dict[int, date]:
+        """Up to which day the corporate actions of each portfolio have all been dealt with."""
+        return {r["portfolio_id"]: date.fromisoformat(r["day"]) for r in self.record.con.execute("SELECT * FROM looked")}
+
+    def set_looked(self, pids: Iterable[int], day: date) -> None:
+        def change(con):
+            for pid in pids:
+                self._need(con, pid, "write")
+                con.execute("INSERT INTO looked VALUES (?,?) ON CONFLICT DO UPDATE SET day=excluded.day", (pid, day.isoformat()))
+        self._save("corporate actions looked at", change)
+
+    def let_be(self, what: str) -> set[tuple[int, str]]:
+        """(portfolio, mark) of what someone has said is to be left as it is."""
+        mine = self.rights()
+        return {(r["portfolio_id"], r["mark"]) for r in self.record.con.execute("SELECT * FROM let_be WHERE what=?", (what,)) if r["portfolio_id"] in mine}
+
+    def set_let_be(self, what: str, marks: Iterable[tuple[int, str]], on: bool = True) -> None:
+        """Leave these as they are; or, with ``on`` false, ask about them again."""
+        marks = list(marks)
+
+        def change(con):
+            for pid, mark in marks:
+                self._need(con, pid, "write")
+                if on:
+                    con.execute("INSERT OR IGNORE INTO let_be VALUES (?,?,?,?,?)", (pid, what, mark, _stamp(), self.user_id))
+                else:
+                    con.execute("DELETE FROM let_be WHERE portfolio_id=? AND what=? AND mark=?", (pid, what, mark))
+            self._log(con, "Left as it is" if on else "To be asked again", f"{len(marks)} {what}", marks[0][0] if marks else None)
+        self._save("left as it is" if on else "to be asked again", change)
+
+    def checked(self) -> dict[int, dict]:
+        """What the broker last said each portfolio holds: the day, the file, and its lines, to be set beside the record as it now stands."""
+        mine = self.rights()
+        return {r["portfolio_id"]: {"day": date.fromisoformat(r["day"]), "file": r["file"], "at": r["at"], "rows": [
+            Row(i, date.fromisoformat(r["day"]), "OPENING", name, dec(qty), symbol=symbol, isin=isin) for i, (name, symbol, isin, qty) in enumerate(json.loads(r["lines"]), 1)]}
+            for r in self.record.con.execute("SELECT * FROM checked") if r["portfolio_id"] in mine}
+
+    def set_checked(self, pid: int, day: date, file: str, rows: list[Row]) -> None:
+        def change(con):
+            self._need(con, pid, "write")
+            lines = json.dumps([[r.asset, r.symbol, r.isin, text(r.qty)] for r in rows])
+            con.execute("INSERT OR REPLACE INTO checked VALUES (?,?,?,?,?,?)", (pid, day.isoformat(), file[:200], lines, _stamp(), self.user_id))
+            self._log(con, "Checked with the broker", f"{file[:200]}, as on {day:%d %b %Y}", pid)
+        self._save("checked with the broker", change)
+
+    def odd(self, pids: Iterable[int]) -> list[dict]:
+        """Purchases and sales whose amount is more than 5% away from quantity × price, less those said to be right."""
+        fine, out, assets = self.let_be("amount"), [], self.assets()
+        for pid in pids:
+            for r in self._rows(self.record.con, pid):
+                if r["kind"] not in ("BUY", "SELL") or not dec(r["price"]):
+                    continue
+                due, cost = dec(r["qty"]) * dec(r["price"]), dec(r["brokerage"]) + dec(r["charges"])
+                mark = f"{r['id']}|{r['qty']}|{r['price']}|{r['amount']}"
+                if abs(dec(r["amount"]) - due) - cost > due * Decimal("0.05") and (pid, mark) not in fine:
+                    out.append({"id": r["id"], "portfolio_id": pid, "asset_id": r["asset_id"], "asset": assets[r["asset_id"]]["name"], "kind": r["kind"], "mark": mark,
+                                "date": date.fromisoformat(r["date"]), "qty": dec(r["qty"]), "price": dec(r["price"]), "amount": dec(r["amount"]), "due": due})
+        return out
 
     def set_tds(self, pid: int, on: bool, rate: Any = "", floor: Any = "") -> None:
         """Whether tax is worked out on this portfolio's dividends; the law's own rate and limit unless others are given."""
@@ -860,6 +936,8 @@ class Desk(Marks):
                 raise EntryError("This one moves shares between two places. Delete it and enter it again.")
             new_ratio = dec(ratio) if ratio is not None else (Decimal(old["ratio"]) if old["ratio"] else None)
             self._check(old["kind"], day, dec(qty), dec(amount), new_ratio)
+            if old["kind"] not in engine.INCOME and (day.isoformat() != old["date"] or dec(qty) != dec(old["qty"]) or new_ratio != (dec(old["ratio"]) if old["ratio"] else None)):
+                self._unlook(con, old["portfolio_id"], min(day, date.fromisoformat(old["date"])))
             taken = self._taken(old["kind"], dec(amount), old["tds"] if tds is None else tds)
             con.execute("UPDATE txn SET date=?,qty=?,price=?,amount=?,note=?,tds=?,ratio=? WHERE id=?",
                         (day.isoformat(), text(dec(qty)), text(dec(price)), text(dec(amount)), note.strip(), text(taken),
@@ -883,6 +961,7 @@ class Desk(Marks):
                 for r in both:
                     self._need(con, r["portfolio_id"], "write")
                     con.execute("DELETE FROM txn WHERE id=?", (r["id"],))
+                    self._unlook(con, r["portfolio_id"], date.fromisoformat(r["date"]))     # a dividend taken out can be found again
                     self._log(con, "Transaction deleted", "", r["portfolio_id"], before=r)
                     n += 1
             return n
@@ -1173,6 +1252,8 @@ class Desk(Marks):
             if row is None or row["undone_at"]:
                 raise EntryError("That import was already undone.")
             self._need(con, row["portfolio_id"], "import")
+            if first := con.execute("SELECT min(date) FROM txn WHERE import_id=?", (iid,)).fetchone()[0]:
+                self._unlook(con, row["portfolio_id"], date.fromisoformat(first))
             n = con.execute("DELETE FROM txn WHERE import_id=?", (iid,)).rowcount
             n += self._groundless(con, row["portfolio_id"])
             con.execute("""DELETE FROM asset WHERE import_id=? AND NOT EXISTS (SELECT 1 FROM txn WHERE asset_id=asset.id OR link=asset.id)
@@ -1244,7 +1325,7 @@ class Desk(Marks):
     def unmatched(self, scope: Scope) -> list[dict]:
         """Sales with no purchase behind them."""
         assets, names = self.assets(), {p: self.portfolio(p)["name"] for p in self.members(scope)}
-        return [{"date": s.sold, "asset": assets[s.asset]["name"], "qty": s.qty, "proceeds": s.proceeds, "portfolio": names[p],
+        return [{"date": s.sold, "asset": assets[s.asset]["name"], "asset_id": s.asset, "qty": s.qty, "proceeds": s.proceeds, "portfolio": names[p],
                  "portfolio_id": p} for p in self.members(scope) for s in self.book(p).shorts]
 
     # ── users ────────────────────────────────────────────────────────────────────────────────────────────────────

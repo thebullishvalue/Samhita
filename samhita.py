@@ -31,7 +31,7 @@ from plotly.subplots import make_subplots
 from streamlit.components.v1 import html as components_html
 
 from views import common as ledger
-from views import actions, frame, gate, importing, overview, performance, portfolio, reconcile, reports, tools
+from views import frame, gate, overview, performance, portfolio, reports, tools, update
 from ui.theme import (
     _zero_unsigned,
     COMPANY,
@@ -1493,7 +1493,7 @@ def _ledger(progress_slot) -> None:
 
     def home() -> None:
         moved = {k: (last / prev - 1) * 100 for k, (last, prev) in _indices(_epoch()).items() if prev and last == last and prev == prev} if quotes else {}
-        overview.render(desk, scope, pairs, max(days, default=None), moved)
+        overview.render(desk, scope, pairs, max(days, default=None), moved, stands.approve_in(desk.members(scope)))
         if symbols and not quotes:
             _retry_button("retry-quotes")
 
@@ -1519,27 +1519,15 @@ def _ledger(progress_slot) -> None:
                                         "It is not what was earned. That is under Return.")
         risk()
 
-    def update() -> None:
-        ledger.title("Update", "Bring in what has happened, from left to right: the trades, then the bonuses, splits and dividends, then a check against the broker.")
-        if not frame.may_update(desk):
-            render_empty_state("Nothing to update here", "You may read these portfolios. Whoever keeps them brings them up to date.", eyebrow="Update")
-            return
-        may = {"Trades": desk.is_admin or bool(ledger.writable(desk, "import")), "Corporate actions": bool(scope and ledger.writable(desk)), "Check with broker": bool(desk.portfolios())}
-        tab = ledger.tabs("update", [k for k, yes in may.items() if yes])
-        if tab == "Trades":
-            importing.render(desk)
-        elif tab == "Corporate actions":
-            actions.render(desk, scope)
-        else:
-            reconcile.render(desk)
-
+    stands = update.state(desk, pairs)
+    frame.rail_number(stands.waits)
     frame.header(desk, scope, place, pairs, as_of, _refresh)
     portfolio.dialog(desk, scope)       # asked for in the header: it need not wait for the page
     with st.container(key=f"page-{place}"):
         if place == "settings":
             tools.render(desk)
         elif place == "update":
-            update()
+            update.render(desk, pairs)
         elif scope is None:
             ledger.title(frame.PLACES[place][0])
             render_empty_state("Nothing is here yet" if desk.is_admin else "Nothing is open to you yet",
