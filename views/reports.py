@@ -19,7 +19,7 @@ from core.reports import excel, indian, pdf
 from core import performance as pf
 from core.statements import EARNED, GROUPS, KINDS_OF, PRICED, TAXED, Report, build
 from ui.components import render_empty_state, render_notice_rail, render_table_panel
-from views.common import (NONE, a_year, attempt, count, percent, period, preset, quotes_on, scope_family, scope_name, signed, tax_choice, teller, title, today, unpriced, unread, when)
+from views.common import (NONE, a_year, attempt, count, door, percent, period, preset, quotes_on, scope_family, scope_name, signed, tax_choice, teller, title, today, unpriced, unread, when)
 from views.portfolio import Quotes
 
 _SOON = 300                             # lines a PDF is made of at once; a longer one is made when asked for
@@ -294,8 +294,8 @@ def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
         if missing := [m for m in desk.unmatched(at) if ask.since <= m["date"] <= ask.until]:
             names = list(dict.fromkeys(m["asset"] for m in missing))
             render_notice_rail([{"kind": "warning", "title": "Sales with no purchase", "body": f"{', '.join(escape(n) for n in names[:5])}"
-                                 f"{f' and {len(names) - 5} more' if len(names) > 5 else ''}: sold with no purchase recorded, so not counted here. Enter the "
-                                 "purchase, or the IPO allotment, from Holdings."}])
+                                 f"{f' and {len(names) - 5} more' if len(names) > 5 else ''}: sold with no purchase recorded, so not counted here."}])
+            door(desk, "To settle", "Settle them")
     if _empty(r):
         render_empty_state("Nothing to report", "There is nothing of this kind in the chosen portfolio and days.", eyebrow=kind)
         return

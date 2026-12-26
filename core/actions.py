@@ -108,7 +108,7 @@ def _get(url: str, part: str, http=None):
         session = _local.session = requests.Session()
     for n in range(3):
         try:
-            r = session.get(url, headers={**_AGENT, "Range": f"bytes={part}"}, timeout=20)
+            r = session.get(url, headers={**_AGENT, "Range": f"bytes={part}"}, timeout=(8, 20))
             if r.status_code in (200, 206, 404):
                 return r
         except requests.RequestException:
@@ -189,6 +189,8 @@ def _lists(days: list[date], http, told: Callable[[float], None] | None) -> list
     """Read what has not been read yet. Returns the days that could not be."""
     want, bad = [d for d in days if d not in _READ], []
     with ThreadPoolExecutor(12) as pool:
+        if len(want) > 12 and all(data is None for data in pool.map(lambda d: _list_of(d, http), want[:3])):
+            return want                 # the exchange does not answer at all: the rest would only be waited for
         for n, (d, data) in enumerate(zip(want, pool.map(lambda d: _list_of(d, http), want)), 1):
             if data is None:
                 bad.append(d)
@@ -221,6 +223,8 @@ def between(since: date, until: date, http=None, told: Callable[[float], None] |
 #: What was found lately, by its first and last day: (when, the actions, the days that could not be read).
 _FOUND: dict[tuple[date, date], tuple[float, list[Action], list[date]]] = {}
 _FRESH = 6 * 3600                       # the exchange adds a day's list in the evening
+#: The same for a look that some days were missing from: told again for a minute, not asked for again at every click.
+_MISSED: dict[tuple[date, date], tuple[float, list[Action], list[date]]] = {}
 _BUSY: set[tuple[date, date]] = set()
 
 
@@ -237,15 +241,25 @@ def known(since: date, until: date) -> tuple[list[Action], list[date]] | None:
 
 
 def look(since: date, until: date, http=None, told: Callable[[float], None] | None = None) -> tuple[list[Action], list[date]]:
-    """``between``, remembered for a few hours. With days that could not be read, it is asked again the next time."""
+    """``between``, remembered for a few hours; for a minute when some days could not be read."""
     if got := known(since, until):
         return got
+    if (got := _MISSED.get((since, until))) and time.monotonic() - got[0] < 60:
+        return got[1:]
     found, bad = between(since, until, http, told)
-    if not bad:
+    if bad:
+        _MISSED.clear()
+        _MISSED[since, until] = time.monotonic(), found, bad
+    else:
         if len(_FOUND) > 12:
             _FOUND.clear()
         _FOUND[since, until] = time.monotonic(), found, bad
     return found, bad
+
+
+def again() -> None:
+    """The reader asks for the missing days now."""
+    _MISSED.clear()
 
 
 def look_behind(since: date, until: date) -> None:

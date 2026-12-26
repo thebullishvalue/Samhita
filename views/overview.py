@@ -38,8 +38,8 @@ def needs(desk: Desk, at: Scope, held: list[Holding], waits: int = 0) -> list[tu
         return []
     out = []
     if lost := desk.unmatched(at):
-        n, names = len({(s["portfolio_id"], s["asset"], s["date"]) for s in lost}), list(dict.fromkeys(s["asset"] for s in lost))
-        out.append((f"<strong>{n} sale{'' if n == 1 else 's'} with no purchase recorded</strong>, of {_some(names)}. What {'it' if n == 1 else 'they'} brought, "
+        n, names = len({(s["portfolio_id"], s["asset"]) for s in lost}), list(dict.fromkeys(s["asset"] for s in lost))     # counted as under To settle
+        out.append((f"<strong>{n} share{'' if n == 1 else 's'} sold with too few held</strong>: {_some(names)}. What {'it' if n == 1 else 'they'} brought, "
                     f"₹{money(sum((s['proceeds'] for s in lost), ZERO), 0)}, is in no gain until the purchase{' is' if n == 1 else 's are'} entered.",
                     "Settle", {"tab": "To settle"}))
     if blank := [h for h in held if h.source == "cost"]:

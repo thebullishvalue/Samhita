@@ -126,10 +126,11 @@ def state(desk: Desk, quotes: dict) -> State:
     """Read from the record; the exchange's lists are never waited for here."""
     places = writable(desk)
     s = State()
-    last = max((t.date for p in places for t in desk.txns(p["id"]) if t.kind in ("BUY", "SELL")), default=None)
-    any_ = any(desk.txns(p["id"]) for p in places)
+    into = {p["id"] for p in [*places, *writable(desk, "import")]}          # one may bring in trades where nothing else may be changed
+    last = max((t.date for p in into for t in desk.txns(p) if t.kind in ("BUY", "SELL")), default=None)
+    any_ = any(desk.txns(p) for p in into)
     s.said[TRADES] = f"In up to {last:%d %b %Y}" if last else "Some are in" if any_ else "None yet"
-    if not any_:
+    if not any_ or not places:
         s.said |= {ACTIONS: "", CHECK: "", SETTLE: ""}
         return s
     s.found, s.lines = actions.waiting(desk), to_settle(desk, quotes)
@@ -148,7 +149,7 @@ def state(desk: Desk, quotes: dict) -> State:
 
 def _sentence(s: State) -> str:
     if not s.said.get(SETTLE):
-        return "Begin with the trades. What is held, what it cost and what it earned all follow from them."
+        return f"Trades are in up to {s.said[TRADES][9:]}." if s.said[TRADES].startswith("In up to ") else "Some trades are in." if s.said[TRADES] != "None yet" else "Begin with the trades. What is held, what it cost and what it earned all follow from them."
     begin = f"Trades are {s.said[TRADES][0].lower()}{s.said[TRADES][1:]}. " if s.said[TRADES].startswith("In") else ""
     parts = [f"{s.approve:,} corporate action{'' if s.approve == 1 else 's'} to approve"] * bool(s.approve) + [f"{len(s.lines):,} thing{'' if len(s.lines) == 1 else 's'} to settle"] * bool(s.lines)
     if parts:
@@ -160,6 +161,8 @@ def _sections(s: State, open_: str, may: list[str]) -> None:
     def choose(t: str) -> None:
         st.session_state["tab_update"] = t
         st.session_state.pop("ca_view", None)
+    if len(may) < 2:
+        return
     with st.container(key="sections", horizontal=True, gap=None):
         for n, t in enumerate(TABS["update"], 1):
             if t not in may:
@@ -221,8 +224,8 @@ def _settle(desk: Desk, quotes: dict) -> None:
         return
     alike = Counter((x.do["pid"], x.place, x.day) for x in lines if x.group == SALES)
     if some := [(place, day, n) for (_, place, day), n in alike.most_common() if n >= _MANY]:
-        render_notice_rail([{"kind": "info", "title": "Perhaps one missing file", "body": f"In {escape(place)}, {n} different shares were sold on {day:%d %b %Y} with too few held. "
-                             "So many on one day is most often a file of purchases not brought in, or a day's sales brought in twice. Look there before entering each by hand."} for place, day, n in some[:3]])
+        render_notice_rail([{"kind": "info", "title": "Perhaps one cause", "body": f"In {escape(place)}, {n} different shares were sold on {day:%d %b %Y} with too few held. "
+                             "So many on one day most often means that a day or more of purchases was not brought in, or that some were entered under another portfolio. Look for those before entering each by hand."} for place, day, n in some[:3]])
     groups = []
     for g in dict.fromkeys(x.group for x in lines):
         some = [x for x in lines if x.group == g]
@@ -262,7 +265,7 @@ def undo_form(desk: Desk, what: str, key: int) -> None:
         return
     st.markdown(f"**{r['added']:,}** record{'' if r['added'] == 1 else 's'} from {_md(r['file'] if what == 'import' else r['what'])}"
                 + (f", in {_md(r['portfolio'])}" if what == "import" else "") + ".")
-    st.caption("What you have changed in them since goes too. The file can be brought in again." if what == "import" else "They are found again, and wait to be approved.")
+    st.caption("What you have changed in them since goes too. The file can be brought in again." if what == "import" else "Those the exchange listed are found again, and wait to be approved.")
     if st.button("Undo", type="primary", width="stretch"):
         st.session_state.pop("_after", None)
         attempt(lambda: desk.undo_import(key) if what == "import" else desk.undo_task(key), "Undone")

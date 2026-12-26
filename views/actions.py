@@ -18,7 +18,7 @@ from core.engine import INCOME, ZERO
 from core.ledger import KINDS, Desk, EntryError, dec, text
 from ui.components import panel, render_empty_state, render_notice_rail, render_table_panel
 from ui.ledger_table import ledger_table
-from views.common import REFUSALS, attempt, count, go, money, onward, symbol_changes, symbols_of, today, when, writable
+from views.common import REFUSALS, attempt, count, go, money, symbol_changes, symbols_of, today, when, writable
 from views.importing import match_symbols
 from views.portfolio import _md, _pick
 
@@ -84,6 +84,8 @@ def _weigh(desk: Desk, pids: list[int], since: date, until: date, asset: int | N
             f.here += 1
         elif d.state == "differs":
             f.differs.append(d)
+        elif d.state == "hand" and d.kind in KINDS and d.kind not in _ENTER:
+            continue                    # a bonus on too few for one whole share gives none: there is nothing to enter
         elif d.key in out:
             f.left.append(d)
         else:
@@ -129,19 +131,20 @@ def render(desk: Desk) -> None:
         _before(desk)
         return
     if got.bad:
-        render_notice_rail([{"kind": "warning", "title": "Some days could not be read", "body": f"The exchange did not answer for {len(got.bad)} day{'' if len(got.bad) == 1 else 's'}"
-                             f"{', ' + format(got.bad[0], '%d %b %Y') if len(got.bad) == 1 else ''}. They are asked for again the next time this page is opened."}])
-    if not got.new and not got.hand:
+        render_notice_rail([{"kind": "warning", "title": "Not all was looked up", "body": f"The exchange did not answer for {len(got.bad)} day{'' if len(got.bad) == 1 else 's'}"
+                             f"{', ' + format(got.bad[0], '%d %b %Y') if len(got.bad) == 1 else ''}, so more may be found once it does. Nothing is lost: those days are asked for again."}])
+        if st.button("Try again", key="ca_again"):
+            actions.again()
+            st.rerun()
+    elif not got.new and not got.hand:
         there = f"{got.here:,} that apply are in the record already" if got.here else "None was listed for what was held"
         render_empty_state("Nothing to approve", f"{there}, from {since:%d %b %Y} to {until:%d %b %Y}.", eyebrow="Corporate actions")
-        if not asked and not got.bad:
+        if not asked:
             _done(desk, pids, until)
     if got.new:
         _new(desk, got, asked)
     if got.hand:
         _hand(desk, got.hand)
-    if not got.new and not got.hand and not asked:
-        onward("Check with broker")
     if got.differs:
         render_table_panel(_frame(desk, got.differs, True), key="ca-differs", title="Already here, in another amount", context="LEFT AS THEY ARE", meta=str(len(got.differs)))
         st.caption("If trades came in after these were added, undo their run below, and they are found again.")

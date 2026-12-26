@@ -186,6 +186,31 @@ def test_what_was_found_is_remembered_but_not_when_a_day_could_not_be_read(monke
     lists._FOUND.clear()
     n = []
     monkeypatch.setattr(lists, "between", lambda *a: n.append(1) or ([], [date(2026, 1, 5)] if len(n) == 1 else []))
+    lists._MISSED.clear()
     for _ in range(3):
-        lists.look(date(2026, 1, 1), date(2026, 1, 9))
+        assert lists.look(date(2026, 1, 1), date(2026, 1, 9))[1]
+    assert len(n) == 1 and lists.known(date(2026, 1, 1), date(2026, 1, 9)) is None      # told again, not asked again at every click
+    lists.again()
+    for _ in range(3):
+        assert not lists.look(date(2026, 1, 1), date(2026, 1, 9))[1]
     assert len(n) == 2
+
+
+def test_an_exchange_that_does_not_answer_is_soon_given_up(monkeypatch):
+    asked = []
+    monkeypatch.setattr(lists, "_READ", {})
+    monkeypatch.setattr(lists, "_list_of", lambda d, http=None: asked.append(d))
+    assert len(lists.between(date(2026, 1, 1), date(2026, 6, 30))[1]) > 100 and len(asked) == 3
+
+
+def test_a_bonus_too_small_for_a_whole_share_asks_nothing_and_all_that_asks_can_be_entered(desk):
+    tell(desk, Action("ALPHA", T - timedelta(days=80), "BONUS", D(1) / 20, "BONUS 1:20", "1:20"))
+    f = actions.waiting(desk)
+    assert not f.new and not f.hand and update.state(desk, QUOTES).said["Corporate actions"] == "None waits"
+    assert set(actions.BY_HAND) <= set(actions._ENTER)
+
+
+def test_many_short_sales_are_counted_alike_everywhere(desk):
+    from views import overview
+    words = overview.needs(desk, ("family", 1), [])[0][0]
+    assert "1 share sold with too few held" in words and len([x for x in update.to_settle(desk, QUOTES) if x.group == update.SALES]) == 1

@@ -225,9 +225,9 @@ def go(to: str, tab: str = "", **state: Any) -> None:
     st.rerun()
 
 
-def onward(to: str) -> None:
-    """From one section of Update to the one that is most often wanted after it."""
-    if st.button(f"Go to {to[0].lower()}{to[1:]}", key="onward"):
+def door(desk: Desk, to: str, words: str) -> None:
+    """Where a problem changes a figure, the way to the section of Update that cures it: for those who may."""
+    if writable(desk) and st.button(words, key="door"):
         go("update", to)
 
 

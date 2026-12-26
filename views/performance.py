@@ -15,7 +15,7 @@ from core.engine import ZERO
 from core.ledger import Desk, Scope
 from ui.components import panel, render_chart_panel, render_empty_state, render_kpi_strip, render_notice_rail, render_table_panel
 from ui.ledger_table import ledger_table
-from views.common import (NONE, a_year, go, measure, money, percent, period, preset, rupees, scope_family, scope_name, signed, teller, today, title, tone, unpriced, unread)
+from views.common import (NONE, a_year, door, go, measure, money, percent, period, preset, rupees, scope_family, scope_name, signed, teller, today, title, tone, unpriced, unread)
 
 _MOST = 5
 _COLUMNS = [dict(k="name", label="Name"), dict(k="opening", label="Opening value", num=True), dict(k="inflow", label="Put in", num=True),
@@ -87,6 +87,8 @@ def render(desk: Desk, at: Scope, quotes: dict, bar) -> None:
         notes.append({"kind": "warning", "title": "Sales with no purchase", "body": f"Some shares were sold with no purchase {'of theirs in this strategy' if at[0] == 'strategy' else 'recorded'}. "
                       f"What they brought, ₹{money(sum((s['proceeds'] for s in lost), ZERO), 0)}, is left out here: counted without its cost, it would read as pure profit."})
     render_notice_rail(notes)
+    if lost and at[0] != "strategy":
+        door(desk, "To settle", "Settle them")
     start = f"{since - timedelta(days=1):%d %b %Y}"
     render_kpi_strip([
         dict(label="Opening value", value=f"₹{money(x.opening, 0)}", subtext=f"Close of {start}" if x.opening else "The record begins here" if since == begun else "Nothing was held"),

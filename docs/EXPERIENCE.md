@@ -217,7 +217,7 @@ The number on *Update* in the rail is what waits in *Corporate actions* and *To 
 *Changed by the owner:* these are sections, open in any order, not numbered steps. Each says where it stands; none says *Next*. Where this page says *step*, read *section*.
 
 *Learnt in building it:* the app looks up corporate actions itself, so there is no *Find*, only what waits. *Up to date* must be reachable, so what a person leaves out, says does
-not apply, or says is right is remembered and not asked again. Many short sales on one day are one missing file, and are said to be. A day is never suggested where it decides tax.
+not apply, or says is right is remembered and not asked again. Many short sales on one day have one cause, and are said to; which one the record cannot tell, so none is claimed. No section sends to the next: the four stand side by side. A day is never suggested where it decides tax.
 
 ### Settings — *whose, who may see, and how it is kept*
 

@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - An import, or a run of corporate actions, is undone from its own row, after a question.
 - The form for a missing purchase takes all sales of the share at once, and no longer suggests a day: the day decides the tax.
 - An import looks up symbols only for the shares in its files.
+- When the exchange does not answer, the page says so within seconds and offers to try again, instead of *Nothing to approve*.
+- *Needs you*, *Performance* and *Reports* count shares sold with too few held as *To settle* does, and lead there.
 ### Removed
 - The lists of sales, shares with no symbol and doubled names under *Trades*, and *View what came in*: they stand under *To settle*, and in *Transactions*.
 ### Note

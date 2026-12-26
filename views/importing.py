@@ -12,7 +12,7 @@ from core.importers import broker, mprofit
 from core.ledger import KINDS, Aside, Desk, NothingNew, Plan, Row
 from ui.components import panel, render_data_table, render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import REFUSALS, attempt, count, money, onward, scope, scope_family, today, when, writable
+from views.common import REFUSALS, attempt, count, door, money, scope, scope_family, today, when, writable
 from views.portfolio import _md, isin_of, listed, symbol_box
 
 
@@ -106,7 +106,7 @@ def _after(desk: Desk) -> None:
     render_notice_rail([{"kind": "success", "title": "Imported", "body": f"{added:,} transaction{'' if added == 1 else 's'} came in." + (
         f" {left:,} left out, because another of these files had already brought the same share and day. Add that file again to see them." if left else "")}])
     if any(p["family_id"] == fid for p in writable(desk)):
-        onward("Corporate actions")
+        door(desk, "Corporate actions", "See the corporate actions")
 
 
 def _upto(desk: Desk) -> None:
@@ -378,8 +378,8 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
                       "as in MProfit. Every trade's number is kept, so a file that repeats some of them adds only the rest."})
     if unsure := said.get("unsure"):
         notes.append({"kind": "info", "title": "Names to look at", "body": f"{len(unsure)} mean{'s' if len(unsure) == 1 else ''} no listed share for certain: {', '.join(unsure[:12])}"
-                      + ("…" if len(unsure) > 12 else "") + ". If one is here already under another name, open it from Holdings after importing, "
-                      "and join the two with its Correct button."})
+                      + ("…" if len(unsure) > 12 else "") + ". If one is here already under another name, press Correct on its page in Holdings "
+                      "after importing, and join the two. Those held with no price also stand under To settle."})
     if said.get("mended"):
         notes.append({"kind": "warning", "title": "Lines mended", "body": f"{said['mended']} whose cells had moved in the broker's file. Quantity, amount and side "
                       "were read from the other cells; the price is the one after brokerage. Look for “Mended” in their note."})

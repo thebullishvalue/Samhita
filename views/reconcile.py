@@ -16,7 +16,7 @@ from core.ledger import Desk, EntryError, Row
 from core.reports import excel
 from ui.components import panel, render_empty_state
 from ui.ledger_table import ledger_table
-from views.common import apart, attempt, count, go, onward, today, writable
+from views.common import apart, attempt, count, go, today, writable
 from views.portfolio import listed
 
 _HEAD = ["Portfolio", "Statement of", "Asset name", "ISIN", "Quantity in Samhita", "Quantity in file", "Difference", "State"]
@@ -127,7 +127,6 @@ def render(desk: Desk) -> None:
         ledger_table(_PLACES, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="rec_places")
     if off := {pid: c for pid, c in got.items() if c["off"]}:
         _differs(desk, off, label)
-    onward("To settle")
 
 
 def _differs(desk: Desk, off: dict[int, dict], label) -> None:
