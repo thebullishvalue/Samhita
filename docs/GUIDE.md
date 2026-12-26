@@ -161,8 +161,8 @@ Seven places stand at the left, or at the foot on a phone:
 
 | Place | Answers |
 |---|---|
-| **Overview** | What is it all worth, and what did today do? |
-| **Holdings** | What is held? Open a share for its transactions and its price |
+| **Overview** | What is it all worth, what did today do, and what needs me? Press a portfolio to see it alone, a holding to open it |
+| **Holdings** | What is held? *Held · Sold out · All*; open a share for its transactions and its price. *Allocation*: each one's part of the whole, and under *More measures* how evenly it is spread and how each stands against its cost |
 | **Performance** | What was earned (*Return*), and how rough is it (*Risk*)? |
 | **Transactions** | What was done, and when? |
 | **Reports** | Something to keep, send or file |
@@ -185,7 +185,7 @@ family and portfolio, or type new names, read the preview, and import. Do the sa
 
 - Rows that are not stocks or ETFs, such as NCDs and deposits, are set aside and counted.
 - Importing a file again adds only what is new. **Undo** takes a whole import back out.
-- *Sales with no purchase* are most often shares allotted in an IPO. **Enter missing purchases** adds them.
+- *Sales with no purchase* are most often shares allotted in an IPO. *Overview › Needs you* lists them, and **Enter purchases** adds them.
 
 ### Bringing in a broker's trades
 

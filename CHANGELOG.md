@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.1.0] - 2026-12-26
+Overview is built anew. It was the old Dashboard in a new frame, with a second table of holdings in it. No calculation is changed.
+### Changed
+- **Overview answers three things on one screen**: what it is all worth, what the latest session did, and what needs you. Current value, the day's change
+  beside the Sensex and Nifty, total gain and XIRR; then each portfolio's own, or one portfolio's largest holdings; then the five holdings
+  that added most and the five that took most, in rupees. Every line opens what it names.
+- **Needs you** names what the record cannot settle alone, each with its button. It is not shown when there is nothing, or to one who may only read.
+- **Holdings has two views.** *List* is the table alone: held, sold out or all, and *Download* as an Excel file. *Allocation* shows each holding's
+  part of the whole. What the Dashboard alone had stands there under *More measures*.
+- What was shown twice is shown once. Realised gain and dividends are under Performance.
+### Fixed
+- Holdings with no symbol were left out of Overview's value.
+- In a narrow table, the arrow beside a row that hides nothing is gone.
+
 ## [v4.0.1] - 2026-12-26
 A second audit of the new frame.
 ### Fixed

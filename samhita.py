@@ -31,7 +31,7 @@ from plotly.subplots import make_subplots
 from streamlit.components.v1 import html as components_html
 
 from views import common as ledger
-from views import actions, frame, gate, importing, performance, portfolio, reconcile, reports, tools
+from views import actions, frame, gate, importing, overview, performance, portfolio, reconcile, reports, tools
 from ui.theme import (
     _zero_unsigned,
     COMPANY,
@@ -1491,21 +1491,15 @@ def _ledger(progress_slot) -> None:
         ledger.title(title)
         render_empty_state("Nothing is held here", "Choose another portfolio at the top of the page, or add to this one.", eyebrow=title)
 
-    def overview() -> None:
-        if (got := book()) is None:
-            return nothing("Overview")
-        df, metrics, skipped = got
-        priced = int(df['FETCHED PRICE'].notna().sum())
-        value, change = metrics['Total Current Value'], float(metrics['Today Change'])
-        moved = "" if not priced or abs(change) < 0.5 else (
-            f" It is {'up' if change > 0 else 'down'} ₹{ledger.money(abs(change), 0)}, {ledger.percent(metrics['Today Return %'])}, "
-            f"{'today' if max(days) == _today_ist() else 'as of the last close'}.")
-        ledger.title("Overview", f"{_html.escape(ledger.scope_name(desk, scope))} is worth ₹{ledger.money(value, 0)}.{moved}")
-        render_notice_rail(_quote_notices(df, skipped))
-        if not priced:
+    def home() -> None:
+        moved = {k: (last / prev - 1) * 100 for k, (last, prev) in _indices(_epoch()).items() if prev and last == last and prev == prev} if quotes else {}
+        overview.render(desk, scope, pairs, max(days, default=None), moved)
+        if symbols and not quotes:
             _retry_button("retry-quotes")
-        _headline(metrics, priced)
-        _safe_render("Overview", lambda: _render_dashboard(df, metrics))
+
+    def allocation(what: str) -> None:
+        if (got := book()) is not None:
+            _safe_render("Allocation", lambda: _render_map(got[0]) if what == "map" else _render_measures(*got[:2]))
 
     def risk() -> None:
         if (got := book()) is None:
@@ -1555,10 +1549,12 @@ def _ledger(progress_slot) -> None:
             render_empty_state("Nothing is here yet" if desk.is_admin else "Nothing is open to you yet",
                                "Start with <strong>Add</strong>, then <strong>Import files</strong>: MProfit's transaction export, one file for each portfolio."
                                if desk.is_admin else "Whoever added you chooses which portfolios you may see.", eyebrow="Samhita")
+            if desk.is_admin and st.button("Import files", type="primary", key="begin"):
+                ledger.go("update", "Trades")
         elif place == "overview":
-            overview()
+            home()
         elif place == "holdings":
-            portfolio.render(desk, scope, pairs, _retry_button, price)
+            portfolio.render(desk, scope, pairs, _retry_button, price, allocation)
         elif place == "performance":
             returns()
         elif place == "transactions":
@@ -1852,301 +1848,13 @@ def _render_today(df: pd.DataFrame, metrics: dict) -> None:
 
 
 def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
-    """The Dashboard page — today, holdings, composition, concentration."""
+    """The portfolio file's Dashboard: today, holdings, composition, concentration."""
     tab1, tab2, tab3 = st.tabs(["Performance Analysis", "Portfolio Details", "Holdings Analytics"])
 
     with tab1:
         if df['FETCHED PRICE'].notna().any():
             _render_today(df, metrics)
-
-        # ── Performance Snapshot ────────────────────────────────────────
-        render_section_header(
-            "Performance Snapshot",
-            "Aggregate position outcomes, measured against cost basis",
-            icon="activity",
-            accent="emerald",
-        )
-
-        winners = df[df['GAIN %'] > 0]
-        losers = df[df['GAIN %'] < 0]
-        n_winners = len(winners)
-        n_losers = len(losers)
-        n_total = len(df)
-
-        avg_winner = winners['GAIN %'].mean() if n_winners > 0 else 0
-        avg_loser = losers['GAIN %'].mean() if n_losers > 0 else 0
-
-        best_performer = df.loc[df['GAIN %'].idxmax()]
-        worst_performer = df.loc[df['GAIN %'].idxmin()]
-
-        # Total gain is not here: the headline above already states it.
-        c2, c3, c4, c5, c6 = st.columns(5)
-
-        with c2:
-            win_rate = (n_winners / n_total * 100) if n_total > 0 else 0
-            cls = 'success' if win_rate > 50 else 'warning' if win_rate > 30 else 'danger'
-            render_metric_card(
-                "Win Rate",
-                f"{win_rate:.0f}%",
-                subtext=f"{n_winners}W · {n_losers}L",
-                color_class=cls,
-            )
-
-        with c3:
-            cls = 'success' if avg_winner > 0 else 'neutral' if n_winners == 0 else 'warning'
-            render_metric_card(
-                "Avg Winner",
-                f"{avg_winner:+.1f}%",
-                subtext=f"{n_winners} positions",
-                color_class=cls,
-            )
-
-        with c4:
-            cls = 'danger' if avg_loser < 0 else 'neutral' if n_losers == 0 else 'warning'
-            render_metric_card(
-                "Avg Loser",
-                f"{avg_loser:.1f}%",
-                subtext=f"{n_losers} positions",
-                color_class=cls,
-            )
-
-        with c5:
-            cls = 'success' if best_performer['GAIN %'] > 0 else 'danger' if best_performer['GAIN %'] < 0 else 'neutral'
-            render_metric_card(
-                "Best Performer",
-                f"{best_performer['GAIN %']:+.1f}%",
-                subtext=str(best_performer['SYMBOL']),
-                color_class=cls,
-            )
-
-        with c6:
-            cls = 'danger' if worst_performer['GAIN %'] < 0 else 'success' if worst_performer['GAIN %'] > 0 else 'neutral'
-            render_metric_card(
-                "Worst Performer",
-                f"{worst_performer['GAIN %']:.1f}%",
-                subtext=str(worst_performer['SYMBOL']),
-                color_class=cls,
-            )
-
-        # ── Top Movers ──────────────────────────────────────────────────
-        render_section_header(
-            "Best and Worst Positions",
-            "The five highest and five lowest by return on cost, since purchase",
-            icon="trending",
-            accent="cyan",
-        )
-
-        col_gainers, col_losers = st.columns(2)
-
-        with col_gainers:
-            top_5_gainers = df.nlargest(5, 'GAIN %')[['SYMBOL', 'GAIN %', 'WT', 'WEIGHTED RETURN %', 'GAIN']]
-            fig_gainers = go.Figure()
-            fig_gainers.add_trace(go.Bar(
-                y=top_5_gainers['SYMBOL'][::-1],
-                x=top_5_gainers['GAIN %'][::-1],
-                orientation='h',
-                marker_color=[chart_color("emerald") if v >= 0 else chart_color("rose")
-                              for v in top_5_gainers['GAIN %'][::-1]],
-                text=[f"{x:+.1f}%" for x in top_5_gainers['GAIN %'][::-1]],
-                # OUTSIDE: `auto` drops the value inside the bar and paints it
-                # in the app's ink — the same darkness as the saturated fill
-                # it lands on, and rotated 90 degrees in a narrow column.
-                textposition='outside',
-                cliponaxis=False,
-                textfont=dict(size=11, color=ink_muted(), family=CHART_FONT),
-                hovertemplate="<b>%{y}</b><br>Return: %{x:.2f}%<br>Weight: %{customdata[0]:.1f}%<br>Contribution: %{customdata[1]:.2f}%<extra></extra>",
-                customdata=top_5_gainers[['WT', 'WEIGHTED RETURN %']][::-1].values,
-            ))
-            _apply_theme(
-                fig_gainers, height=CHART_HEIGHT_SM, show_legend=False,
-                margin=CHART_MARGIN_BAR,
-                title="Absolute Return %",
-            )
-            _pad_for_value_labels(fig_gainers)
-            render_chart_panel(fig_gainers, key="top-gainers", title="Best",
-                               context="best 5 by return on cost")
-
-        with col_losers:
-            top_5_losers = df.nsmallest(5, 'GAIN %')[['SYMBOL', 'GAIN %', 'WT', 'WEIGHTED RETURN %', 'GAIN']]
-            fig_losers = go.Figure()
-            fig_losers.add_trace(go.Bar(
-                y=top_5_losers['SYMBOL'],
-                x=top_5_losers['GAIN %'],
-                orientation='h',
-                marker_color=[chart_color("rose") if v < 0 else chart_color("emerald")
-                              for v in top_5_losers['GAIN %']],
-                text=[f"{x:+.1f}%" for x in top_5_losers['GAIN %']],
-                # OUTSIDE: `auto` drops the value inside the bar and paints it
-                # in the app's ink — the same darkness as the saturated fill
-                # it lands on, and rotated 90 degrees in a narrow column.
-                textposition='outside',
-                cliponaxis=False,
-                textfont=dict(size=11, color=ink_muted(), family=CHART_FONT),
-                hovertemplate="<b>%{y}</b><br>Return: %{x:.2f}%<br>Weight: %{customdata[0]:.1f}%<br>Contribution: %{customdata[1]:.2f}%<extra></extra>",
-                customdata=top_5_losers[['WT', 'WEIGHTED RETURN %']].values,
-            ))
-            _apply_theme(
-                fig_losers, height=CHART_HEIGHT_SM, show_legend=False,
-                margin=CHART_MARGIN_BAR,
-                title="Absolute Return %",
-            )
-            _pad_for_value_labels(fig_losers)
-            render_chart_panel(fig_losers, key="top-losers", title="Worst",
-                               context="worst 5 by return on cost")
-
-        # ── Risk-Return Profile ─────────────────────────────────────────
-        render_section_header(
-            "Risk-Return Profile",
-            "Return on cost against portfolio weight · a bigger bubble is a bigger position",
-            icon="crosshair",
-            accent="violet",
-        )
-
-        max_val = df['CURR. VALUE'].max()
-        bubble_sizes = (df['CURR. VALUE'] / max_val * 40) + 10
-
-        # ── Which points get a printed label ────────────────────────────
-        # Labelling all 32 put ~20 of them on top of each other: the middle
-        # of this plot is where most holdings sit by construction (weights
-        # cluster near the mean), so that is exactly where the labels
-        # collide. Plotly has no collision avoidance, and an offset
-        # computed here in data coordinates stops being right the moment
-        # the reader zooms — so the fix is not to place labels more
-        # cleverly but to print fewer of them.
-        #
-        # A label earns its place by being the answer to a question a
-        # reader actually asks of this chart: what are my biggest
-        # positions, and what are my best and worst performers. Everything
-        # else keeps its identity on hover, so nothing is lost — a legible
-        # eight beats an illegible thirty-two.
-        _n_label = 4
-        if len(df) <= 12:
-            _labelled = set(df['SYMBOL'])          # no crowding to solve
-        else:
-            _labelled = (set(df.nlargest(_n_label, 'WT')['SYMBOL'])
-                         | set(df.nlargest(_n_label, 'GAIN %')['SYMBOL'])
-                         | set(df.nsmallest(_n_label, 'GAIN %')['SYMBOL']))
-        _labels = [sym if sym in _labelled else "" for sym in df['SYMBOL']]
-
-        # Which SIDE of its marker each printed label sits on. Starting
-        # side is away from the crowded middle — above the median return
-        # the label goes up, below it goes down — but two neighbours on the
-        # same side still stack, which is what put AUTOIETF on top of
-        # PSUBNKIETF (0.1pp apart in weight, 1pp in return). So the labels
-        # are placed in x order and a label flips to the opposite side when
-        # one already placed is close enough on BOTH axes to collide with
-        # it. Deterministic from the data, so it does not move between
-        # reruns, and it degrades to the simple rule when nothing is close.
-        _mid_return = df['GAIN %'].median()
-        _xr = max(float(df['WT'].max() - df['WT'].min()), 1e-9)
-        _yr = max(float(df['GAIN %'].max() - df['GAIN %'].min()), 1e-9)
-        _side_of: dict[str, str] = {}
-        _placed: list[tuple[float, float, str]] = []
-        _order = df.loc[df['SYMBOL'].isin(_labelled)].sort_values('WT')
-        for _sym, _x, _y in zip(_order['SYMBOL'], _order['WT'], _order['GAIN %']):
-            _side = 'top center' if _y >= _mid_return else 'bottom center'
-            if any(abs(_x - _px) / _xr < 0.08 and abs(_y - _py) / _yr < 0.08
-                   and _ps == _side for _px, _py, _ps in _placed):
-                _side = 'bottom center' if _side == 'top center' else 'top center'
-            _placed.append((float(_x), float(_y), _side))
-            _side_of[_sym] = _side
-        _positions = [_side_of.get(sym, 'top center') for sym in df['SYMBOL']]
-
-        fig_scatter = go.Figure()
-        fig_scatter.add_trace(go.Scatter(
-            x=df['WT'],
-            y=df['GAIN %'],
-            mode='markers+text',
-            marker=dict(
-                size=bubble_sizes,
-                color=df['GAIN %'],
-                colorscale=[[0, chart_color("rose")], [0.5, chart_color("accent")], [1, chart_color("emerald")]],
-                cmid=0,
-                line=dict(width=1, color=panel_bg()),
-                opacity=0.85,
-            ),
-            text=_labels,
-            textposition=_positions,
-            # A name beside a point at the plot's edge was cut by Plotly's
-            # plot-area clip; names may draw into the margin.
-            cliponaxis=False,
-            textfont=dict(size=9, color=ink(), family=CHART_FONT),
-            # The symbol moves into customdata because `text` is now blank
-            # for most points — hover must still name every one of them.
-            hovertemplate=("<b>%{customdata[0]}</b><br>Weight: %{x:.1f}%"
-                           "<br>Return: %{y:.2f}%<br>Value: \u20b9%{customdata[1]:,.0f}"
-                           "<extra></extra>"),
-            customdata=df[['SYMBOL', 'CURR. VALUE']].values,
-        ))
-
-        fig_scatter.add_hline(y=0, line_dash="dash", line_color=ink_subtle(), line_width=1)
-        avg_weight = df['WT'].mean()
-        fig_scatter.add_vline(
-            x=avg_weight, line_dash="dash", line_color=ink_subtle(), line_width=1,
-            annotation_text=f"Avg Wt: {avg_weight:.1f}%", annotation_position="top",
-        )
-
-        _apply_theme(
-            fig_scatter, height=CHART_HEIGHT_LG, show_legend=False,
-            margin=CHART_MARGIN,
-            title="Weight vs Return Matrix",
-            x_title="Portfolio Weight (%)",
-            y_title="Gain/Loss (%)",
-        )
-        render_chart_panel(fig_scatter, key="risk-return", context="PORTFOLIO · weight vs return")
-        render_note("Labels mark the largest positions and the best and worst "
-                    "performers. Hover names any point.")
-
-        # ── Return Attribution ──────────────────────────────────────────
-        render_section_header(
-            "Return Attribution",
-            "Each holding's share of the portfolio return, weighted by cost",
-            icon="bar-chart",
-            accent="violet",
-        )
-
-        contrib_sorted = df.sort_values('WEIGHTED RETURN %', ascending=False).copy()
-        fig_waterfall = go.Figure()
-        colors = [chart_color("emerald") if x >= 0 else chart_color("rose") for x in contrib_sorted['WEIGHTED RETURN %']]
-        fig_waterfall.add_trace(go.Bar(
-            x=contrib_sorted['SYMBOL'],
-            y=contrib_sorted['WEIGHTED RETURN %'],
-            marker_color=colors,
-            text=[f"{x:+.2f}%" for x in contrib_sorted['WEIGHTED RETURN %']],
-            # OUTSIDE, and horizontal. `auto` lets Plotly drop the label inside
-            # the bar whenever it "fits", and in a 37px-wide column that means
-            # rotating it 90 degrees — so every value read bottom-to-top in the
-            # app's ink ON a saturated fill of the same darkness. A value label
-            # belongs on the panel surface, where the ink it is drawn in is the
-            # ink that surface was contrast-checked against.
-            textposition='outside',
-            textangle=0,
-            # Let the tallest bar's label draw into the margin instead of being
-            # clipped at the axis.
-            cliponaxis=False,
-            textfont=dict(size=9, color=ink_muted(), family=CHART_FONT),
-            hovertemplate="<b>%{x}</b><br>Contribution: %{y:.3f}%<br>Return: %{customdata[0]:.1f}%<br>Weight: %{customdata[1]:.1f}%<extra></extra>",
-            customdata=contrib_sorted[['GAIN %', 'WT']].values,
-        ))
-        _apply_theme(
-            fig_waterfall, height=CHART_HEIGHT_LG, show_legend=False,
-            # Extra headroom: the outside label on the tallest bar needs
-            # somewhere to sit that is not the panel's edge.
-            margin={**CHART_MARGIN_ROTATED, "t": 30},
-            title="Weighted Return Contribution · sorted by impact",
-            y_title="Contribution (%)",
-        )
-        # Vertical names: at 45 degrees adjacent tickers sit 0.7 of a bar apart
-        # and a large book's names ran into each other even on a desktop; at
-        # 90 they sit a full bar apart. The margin grows to the longest name.
-        fig_waterfall.update_xaxes(tickangle=-90, automargin=True)
-        # Vertical bars: the labels sit above (or below) the bar ends.
-        _pad_for_value_labels(fig_waterfall, horizontal=False, frac=0.12)
-        # The values are PERCENTAGE POINTS of the portfolio's return, not
-        # rupees — the panel said "₹ contribution" over a "%"-titled axis.
-        render_chart_panel(fig_waterfall, key="gain-waterfall",
-                           context="PORTFOLIO · pp of portfolio return")
-
+        _render_outcomes(df)
         # ── Portfolio Composition ───────────────────────────────────────
         render_section_header(
             "Portfolio Composition",
@@ -2155,13 +1863,7 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
             accent="cyan",
         )
 
-        fig_treemap = px.treemap(
-            df, path=['SYMBOL'], values='CURR. VALUE', color='GAIN %',
-            **_gain_colorscale(df['GAIN %']),
-        )
-        _style_treemap(fig_treemap, height=CHART_HEIGHT_LG)
-        render_chart_panel(fig_treemap, key="allocation-map",
-                           context="PORTFOLIO · market value · colour = gain %")
+        _render_map(df)
 
     with tab2:
         render_section_header(
@@ -2210,22 +1912,335 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
         )
     
     with tab3:
-        n_holdings = len(df)
-        weights = df['WT'].values / 100
+        _render_concentration(df, metrics)
 
-        hhi = (df['WT'] ** 2).sum()
-        effective_n = 10000 / hhi if hhi > 0 else n_holdings
-        gini = 0
-        if n_holdings > 1:
-            sorted_weights = np.sort(weights)
-            cum_weights = np.cumsum(sorted_weights)
-            # (n + 1)/n, not 1: without the 1/n an equal-weight book of thirty read −0.03, not 0.
-            gini = ((n_holdings + 1) / n_holdings
-                    - 2 * np.sum(cum_weights) / (n_holdings * cum_weights[-1])) if cum_weights[-1] > 0 else 0
 
-        avg_weight = weights.mean()
-        div_ratio = 1 / (hhi / 10000) if hhi > 0 else n_holdings
+def _render_measures(df: pd.DataFrame, metrics: dict) -> None:
+    """The ledger's Holdings, Allocation: what the parts of the whole do not say themselves."""
+    _render_concentration(df, metrics, alone=False)
+    _render_outcomes(df)
 
+
+def _render_outcomes(df: pd.DataFrame) -> None:
+    """Each holding against its cost: how many gain, which gain most, and what each does to the whole."""
+    # ── Performance Snapshot ────────────────────────────────────────
+    render_section_header(
+        "Performance Snapshot",
+        "Aggregate position outcomes, measured against cost basis",
+        icon="activity",
+        accent="emerald",
+    )
+
+    winners = df[df['GAIN %'] > 0]
+    losers = df[df['GAIN %'] < 0]
+    n_winners = len(winners)
+    n_losers = len(losers)
+    n_total = len(df)
+
+    avg_winner = winners['GAIN %'].mean() if n_winners > 0 else 0
+    avg_loser = losers['GAIN %'].mean() if n_losers > 0 else 0
+
+    best_performer = df.loc[df['GAIN %'].idxmax()]
+    worst_performer = df.loc[df['GAIN %'].idxmin()]
+
+    # Total gain is not here: the headline above already states it.
+    c2, c3, c4, c5, c6 = st.columns(5)
+
+    with c2:
+        win_rate = (n_winners / n_total * 100) if n_total > 0 else 0
+        cls = 'success' if win_rate > 50 else 'warning' if win_rate > 30 else 'danger'
+        render_metric_card(
+            "Win Rate",
+            f"{win_rate:.0f}%",
+            subtext=f"{n_winners}W · {n_losers}L",
+            color_class=cls,
+        )
+
+    with c3:
+        cls = 'success' if avg_winner > 0 else 'neutral' if n_winners == 0 else 'warning'
+        render_metric_card(
+            "Avg Winner",
+            f"{avg_winner:+.1f}%",
+            subtext=f"{n_winners} positions",
+            color_class=cls,
+        )
+
+    with c4:
+        cls = 'danger' if avg_loser < 0 else 'neutral' if n_losers == 0 else 'warning'
+        render_metric_card(
+            "Avg Loser",
+            f"{avg_loser:.1f}%",
+            subtext=f"{n_losers} positions",
+            color_class=cls,
+        )
+
+    with c5:
+        cls = 'success' if best_performer['GAIN %'] > 0 else 'danger' if best_performer['GAIN %'] < 0 else 'neutral'
+        render_metric_card(
+            "Best Performer",
+            f"{best_performer['GAIN %']:+.1f}%",
+            subtext=str(best_performer['SYMBOL']),
+            color_class=cls,
+        )
+
+    with c6:
+        cls = 'danger' if worst_performer['GAIN %'] < 0 else 'success' if worst_performer['GAIN %'] > 0 else 'neutral'
+        render_metric_card(
+            "Worst Performer",
+            f"{worst_performer['GAIN %']:.1f}%",
+            subtext=str(worst_performer['SYMBOL']),
+            color_class=cls,
+        )
+
+    # ── Top Movers ──────────────────────────────────────────────────
+    render_section_header(
+        "Best and Worst Positions",
+        "The five highest and five lowest by return on cost, since purchase",
+        icon="trending",
+        accent="cyan",
+    )
+
+    col_gainers, col_losers = st.columns(2)
+
+    with col_gainers:
+        top_5_gainers = df.nlargest(5, 'GAIN %')[['SYMBOL', 'GAIN %', 'WT', 'WEIGHTED RETURN %', 'GAIN']]
+        fig_gainers = go.Figure()
+        fig_gainers.add_trace(go.Bar(
+            y=top_5_gainers['SYMBOL'][::-1],
+            x=top_5_gainers['GAIN %'][::-1],
+            orientation='h',
+            marker_color=[chart_color("emerald") if v >= 0 else chart_color("rose")
+                          for v in top_5_gainers['GAIN %'][::-1]],
+            text=[f"{x:+.1f}%" for x in top_5_gainers['GAIN %'][::-1]],
+            # OUTSIDE: `auto` drops the value inside the bar and paints it
+            # in the app's ink — the same darkness as the saturated fill
+            # it lands on, and rotated 90 degrees in a narrow column.
+            textposition='outside',
+            cliponaxis=False,
+            textfont=dict(size=11, color=ink_muted(), family=CHART_FONT),
+            hovertemplate="<b>%{y}</b><br>Return: %{x:.2f}%<br>Weight: %{customdata[0]:.1f}%<br>Contribution: %{customdata[1]:.2f}%<extra></extra>",
+            customdata=top_5_gainers[['WT', 'WEIGHTED RETURN %']][::-1].values,
+        ))
+        _apply_theme(
+            fig_gainers, height=CHART_HEIGHT_SM, show_legend=False,
+            margin=CHART_MARGIN_BAR,
+            title="Absolute Return %",
+        )
+        _pad_for_value_labels(fig_gainers)
+        render_chart_panel(fig_gainers, key="top-gainers", title="Best",
+                           context="best 5 by return on cost")
+
+    with col_losers:
+        top_5_losers = df.nsmallest(5, 'GAIN %')[['SYMBOL', 'GAIN %', 'WT', 'WEIGHTED RETURN %', 'GAIN']]
+        fig_losers = go.Figure()
+        fig_losers.add_trace(go.Bar(
+            y=top_5_losers['SYMBOL'],
+            x=top_5_losers['GAIN %'],
+            orientation='h',
+            marker_color=[chart_color("rose") if v < 0 else chart_color("emerald")
+                          for v in top_5_losers['GAIN %']],
+            text=[f"{x:+.1f}%" for x in top_5_losers['GAIN %']],
+            # OUTSIDE: `auto` drops the value inside the bar and paints it
+            # in the app's ink — the same darkness as the saturated fill
+            # it lands on, and rotated 90 degrees in a narrow column.
+            textposition='outside',
+            cliponaxis=False,
+            textfont=dict(size=11, color=ink_muted(), family=CHART_FONT),
+            hovertemplate="<b>%{y}</b><br>Return: %{x:.2f}%<br>Weight: %{customdata[0]:.1f}%<br>Contribution: %{customdata[1]:.2f}%<extra></extra>",
+            customdata=top_5_losers[['WT', 'WEIGHTED RETURN %']].values,
+        ))
+        _apply_theme(
+            fig_losers, height=CHART_HEIGHT_SM, show_legend=False,
+            margin=CHART_MARGIN_BAR,
+            title="Absolute Return %",
+        )
+        _pad_for_value_labels(fig_losers)
+        render_chart_panel(fig_losers, key="top-losers", title="Worst",
+                           context="worst 5 by return on cost")
+
+    # ── Risk-Return Profile ─────────────────────────────────────────
+    render_section_header(
+        "Risk-Return Profile",
+        "Return on cost against portfolio weight · a bigger bubble is a bigger position",
+        icon="crosshair",
+        accent="violet",
+    )
+
+    max_val = df['CURR. VALUE'].max()
+    bubble_sizes = (df['CURR. VALUE'] / max_val * 40) + 10
+
+    # ── Which points get a printed label ────────────────────────────
+    # Labelling all 32 put ~20 of them on top of each other: the middle
+    # of this plot is where most holdings sit by construction (weights
+    # cluster near the mean), so that is exactly where the labels
+    # collide. Plotly has no collision avoidance, and an offset
+    # computed here in data coordinates stops being right the moment
+    # the reader zooms — so the fix is not to place labels more
+    # cleverly but to print fewer of them.
+    #
+    # A label earns its place by being the answer to a question a
+    # reader actually asks of this chart: what are my biggest
+    # positions, and what are my best and worst performers. Everything
+    # else keeps its identity on hover, so nothing is lost — a legible
+    # eight beats an illegible thirty-two.
+    _n_label = 4
+    if len(df) <= 12:
+        _labelled = set(df['SYMBOL'])          # no crowding to solve
+    else:
+        _labelled = (set(df.nlargest(_n_label, 'WT')['SYMBOL'])
+                     | set(df.nlargest(_n_label, 'GAIN %')['SYMBOL'])
+                     | set(df.nsmallest(_n_label, 'GAIN %')['SYMBOL']))
+    _labels = [sym if sym in _labelled else "" for sym in df['SYMBOL']]
+
+    # Which SIDE of its marker each printed label sits on. Starting
+    # side is away from the crowded middle — above the median return
+    # the label goes up, below it goes down — but two neighbours on the
+    # same side still stack, which is what put AUTOIETF on top of
+    # PSUBNKIETF (0.1pp apart in weight, 1pp in return). So the labels
+    # are placed in x order and a label flips to the opposite side when
+    # one already placed is close enough on BOTH axes to collide with
+    # it. Deterministic from the data, so it does not move between
+    # reruns, and it degrades to the simple rule when nothing is close.
+    _mid_return = df['GAIN %'].median()
+    _xr = max(float(df['WT'].max() - df['WT'].min()), 1e-9)
+    _yr = max(float(df['GAIN %'].max() - df['GAIN %'].min()), 1e-9)
+    _side_of: dict[str, str] = {}
+    _placed: list[tuple[float, float, str]] = []
+    _order = df.loc[df['SYMBOL'].isin(_labelled)].sort_values('WT')
+    for _sym, _x, _y in zip(_order['SYMBOL'], _order['WT'], _order['GAIN %']):
+        _side = 'top center' if _y >= _mid_return else 'bottom center'
+        if any(abs(_x - _px) / _xr < 0.08 and abs(_y - _py) / _yr < 0.08
+               and _ps == _side for _px, _py, _ps in _placed):
+            _side = 'bottom center' if _side == 'top center' else 'top center'
+        _placed.append((float(_x), float(_y), _side))
+        _side_of[_sym] = _side
+    _positions = [_side_of.get(sym, 'top center') for sym in df['SYMBOL']]
+
+    fig_scatter = go.Figure()
+    fig_scatter.add_trace(go.Scatter(
+        x=df['WT'],
+        y=df['GAIN %'],
+        mode='markers+text',
+        marker=dict(
+            size=bubble_sizes,
+            color=df['GAIN %'],
+            colorscale=[[0, chart_color("rose")], [0.5, chart_color("accent")], [1, chart_color("emerald")]],
+            cmid=0,
+            line=dict(width=1, color=panel_bg()),
+            opacity=0.85,
+        ),
+        text=_labels,
+        textposition=_positions,
+        # A name beside a point at the plot's edge was cut by Plotly's
+        # plot-area clip; names may draw into the margin.
+        cliponaxis=False,
+        textfont=dict(size=9, color=ink(), family=CHART_FONT),
+        # The symbol moves into customdata because `text` is now blank
+        # for most points — hover must still name every one of them.
+        hovertemplate=("<b>%{customdata[0]}</b><br>Weight: %{x:.1f}%"
+                       "<br>Return: %{y:.2f}%<br>Value: \u20b9%{customdata[1]:,.0f}"
+                       "<extra></extra>"),
+        customdata=df[['SYMBOL', 'CURR. VALUE']].values,
+    ))
+
+    fig_scatter.add_hline(y=0, line_dash="dash", line_color=ink_subtle(), line_width=1)
+    avg_weight = df['WT'].mean()
+    fig_scatter.add_vline(
+        x=avg_weight, line_dash="dash", line_color=ink_subtle(), line_width=1,
+        annotation_text=f"Avg Wt: {avg_weight:.1f}%", annotation_position="top",
+    )
+
+    _apply_theme(
+        fig_scatter, height=CHART_HEIGHT_LG, show_legend=False,
+        margin=CHART_MARGIN,
+        title="Weight vs Return Matrix",
+        x_title="Portfolio Weight (%)",
+        y_title="Gain/Loss (%)",
+    )
+    render_chart_panel(fig_scatter, key="risk-return", context="PORTFOLIO · weight vs return")
+    render_note("Labels mark the largest positions and the best and worst "
+                "performers. Hover names any point.")
+
+    # ── Return Attribution ──────────────────────────────────────────
+    render_section_header(
+        "Return Attribution",
+        "Each holding's share of the portfolio return, weighted by cost",
+        icon="bar-chart",
+        accent="violet",
+    )
+
+    contrib_sorted = df.sort_values('WEIGHTED RETURN %', ascending=False).copy()
+    fig_waterfall = go.Figure()
+    colors = [chart_color("emerald") if x >= 0 else chart_color("rose") for x in contrib_sorted['WEIGHTED RETURN %']]
+    fig_waterfall.add_trace(go.Bar(
+        x=contrib_sorted['SYMBOL'],
+        y=contrib_sorted['WEIGHTED RETURN %'],
+        marker_color=colors,
+        text=[f"{x:+.2f}%" for x in contrib_sorted['WEIGHTED RETURN %']],
+        # OUTSIDE, and horizontal. `auto` lets Plotly drop the label inside
+        # the bar whenever it "fits", and in a 37px-wide column that means
+        # rotating it 90 degrees — so every value read bottom-to-top in the
+        # app's ink ON a saturated fill of the same darkness. A value label
+        # belongs on the panel surface, where the ink it is drawn in is the
+        # ink that surface was contrast-checked against.
+        textposition='outside',
+        textangle=0,
+        # Let the tallest bar's label draw into the margin instead of being
+        # clipped at the axis.
+        cliponaxis=False,
+        textfont=dict(size=9, color=ink_muted(), family=CHART_FONT),
+        hovertemplate="<b>%{x}</b><br>Contribution: %{y:.3f}%<br>Return: %{customdata[0]:.1f}%<br>Weight: %{customdata[1]:.1f}%<extra></extra>",
+        customdata=contrib_sorted[['GAIN %', 'WT']].values,
+    ))
+    _apply_theme(
+        fig_waterfall, height=CHART_HEIGHT_LG, show_legend=False,
+        # Extra headroom: the outside label on the tallest bar needs
+        # somewhere to sit that is not the panel's edge.
+        margin={**CHART_MARGIN_ROTATED, "t": 30},
+        title="Weighted Return Contribution · sorted by impact",
+        y_title="Contribution (%)",
+    )
+    # Vertical names: at 45 degrees adjacent tickers sit 0.7 of a bar apart
+    # and a large book's names ran into each other even on a desktop; at
+    # 90 they sit a full bar apart. The margin grows to the longest name.
+    fig_waterfall.update_xaxes(tickangle=-90, automargin=True)
+    # Vertical bars: the labels sit above (or below) the bar ends.
+    _pad_for_value_labels(fig_waterfall, horizontal=False, frac=0.12)
+    # The values are PERCENTAGE POINTS of the portfolio's return, not
+    # rupees — the panel said "₹ contribution" over a "%"-titled axis.
+    render_chart_panel(fig_waterfall, key="gain-waterfall",
+                       context="PORTFOLIO · pp of portfolio return")
+
+
+def _render_map(df: pd.DataFrame) -> None:
+    """Each holding's area is its value; its colour, the gain on its cost."""
+    fig_treemap = px.treemap(
+        df, path=['SYMBOL'], values='CURR. VALUE', color='GAIN %',
+        **_gain_colorscale(df['GAIN %']),
+    )
+    _style_treemap(fig_treemap, height=CHART_HEIGHT_LG)
+    render_chart_panel(fig_treemap, key="allocation-map",
+                       context="PORTFOLIO · market value · colour = gain %")
+
+
+def _render_concentration(df: pd.DataFrame, metrics: dict, alone: bool = True) -> None:
+    """How much sits in how few. ``alone``: with the cards and the map, which the ledger's page already has."""
+    n_holdings = len(df)
+    weights = df['WT'].values / 100
+
+    hhi = (df['WT'] ** 2).sum()
+    effective_n = 10000 / hhi if hhi > 0 else n_holdings
+    gini = 0
+    if n_holdings > 1:
+        sorted_weights = np.sort(weights)
+        cum_weights = np.cumsum(sorted_weights)
+        # (n + 1)/n, not 1: without the 1/n an equal-weight book of thirty read −0.03, not 0.
+        gini = ((n_holdings + 1) / n_holdings
+                - 2 * np.sum(cum_weights) / (n_holdings * cum_weights[-1])) if cum_weights[-1] > 0 else 0
+
+    div_ratio = 1 / (hhi / 10000) if hhi > 0 else n_holdings
+
+    if alone:
         render_section_header(
             "Concentration Metrics",
             "How much of the portfolio sits in how few names",
@@ -2289,10 +2304,9 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
             render_metric_card("Return Dispersion", f"{gain_std:.1f}%",
                                subtext="Std deviation", color_class="warning")
 
-
-        col_pie, col_lorenz = st.columns(2)
-
-        with col_pie:
+    beside = st.columns(2) if alone else (None, st.container())
+    if alone:
+        with beside[0]:
             fig_tree = px.treemap(
                 df, path=['SYMBOL'], values='WT', color='GAIN %',
                 **_gain_colorscale(df['GAIN %']),
@@ -2302,174 +2316,174 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
                                title="Weight Distribution",
                                context="share of value · colour = gain %")
 
-        with col_lorenz:
-            sorted_weights = np.sort(df['WT'].values)[::-1]
-            cum_weights = np.cumsum(sorted_weights)
-            n = len(sorted_weights)
+    with beside[1]:
+        sorted_weights = np.sort(df['WT'].values)[::-1]
+        cum_weights = np.cumsum(sorted_weights)
+        n = len(sorted_weights)
 
-            fig_lorenz = go.Figure()
-            fig_lorenz.add_trace(go.Scatter(
-                x=list(range(n + 1)),
-                y=list(np.linspace(0, 100, n + 1)),   # n + 1 points: 0 holdings to n
-                mode='lines',
-                name='Equal Weight',
-                line=dict(color=ink_subtle(), dash='dash', width=1),
-            ))
-            fig_lorenz.add_trace(go.Scatter(
-                x=list(range(n + 1)),
-                y=[0] + list(cum_weights),
-                mode='lines+markers',
-                name='Portfolio',
-                line=dict(color=chart_color("accent"), width=2),
-                marker=dict(size=4),
-                fill='tonexty',
-                fillcolor=chart_rgba("accent", 0.15),
-            ))
-            # guides, not gains: quiet, as the beta chart's market line (green read as a gain, cyan as a series)
-            fig_lorenz.add_hline(y=50, line_dash="dot", line_color=ink_subtle(),
-                                annotation_text="50%", annotation_position="top right")
-            fig_lorenz.add_hline(y=80, line_dash="dot", line_color=ink_subtle(),
-                                annotation_text="80%", annotation_position="top right")
-            _apply_theme(
-                fig_lorenz, height=CHART_HEIGHT_MD, show_legend=True,
-                margin=CHART_MARGIN,
-                title="Lorenz Curve · cumulative %",
-                x_title='# Holdings (ranked)',
-                y_title='Cumulative Weight (%)',
-            )
-            fig_lorenz.update_yaxes(range=[0, 105])
-            render_chart_panel(fig_lorenz, key="lorenz",
-                               title="Concentration Curve",
-                               context="cumulative weight vs holdings")
-
-
-        render_section_header(
-            "Return & Concentration Contribution",
-            "What each holding adds to return, beside its share of the HHI (weight squared)",
-            icon="shield", accent="rose",
+        fig_lorenz = go.Figure()
+        fig_lorenz.add_trace(go.Scatter(
+            x=list(range(n + 1)),
+            y=list(np.linspace(0, 100, n + 1)),   # n + 1 points: 0 holdings to n
+            mode='lines',
+            name='Equal Weight',
+            line=dict(color=ink_subtle(), dash='dash', width=1),
+        ))
+        fig_lorenz.add_trace(go.Scatter(
+            x=list(range(n + 1)),
+            y=[0] + list(cum_weights),
+            mode='lines+markers',
+            name='Portfolio',
+            line=dict(color=chart_color("accent"), width=2),
+            marker=dict(size=4),
+            fill='tonexty',
+            fillcolor=chart_rgba("accent", 0.15),
+        ))
+        # guides, not gains: quiet, as the beta chart's market line (green read as a gain, cyan as a series)
+        fig_lorenz.add_hline(y=50, line_dash="dot", line_color=ink_subtle(),
+                            annotation_text="50%", annotation_position="top right")
+        fig_lorenz.add_hline(y=80, line_dash="dot", line_color=ink_subtle(),
+                            annotation_text="80%", annotation_position="top right")
+        _apply_theme(
+            fig_lorenz, height=CHART_HEIGHT_MD, show_legend=True,
+            margin=CHART_MARGIN,
+            title="Lorenz Curve · cumulative %",
+            x_title='# Holdings (ranked)',
+            y_title='Cumulative Weight (%)',
         )
+        fig_lorenz.update_yaxes(range=[0, 105])
+        render_chart_panel(fig_lorenz, key="lorenz",
+                           title="Concentration Curve",
+                           context="cumulative weight vs holdings")
 
-        contrib_df = df[['SYMBOL', 'ASSET NAME', 'WT', 'GAIN %', 'WEIGHTED RETURN %']].copy()
-        contrib_df['Weight'] = contrib_df['WT'].apply(lambda x: f"{x:.2f}%")
-        contrib_df['Return'] = contrib_df['GAIN %'].apply(lambda x: f"{x:+.2f}%")
-        contrib_df['Contribution'] = contrib_df['WEIGHTED RETURN %'].apply(lambda x: f"{x:+.3f}%")
-        contrib_df['Risk Weight'] = (contrib_df['WT'] ** 2) / hhi * 100
-        contrib_df['Risk Contrib'] = contrib_df['Risk Weight'].apply(lambda x: f"{x:.1f}%")
-        contrib_df = contrib_df.sort_values('WEIGHTED RETURN %', ascending=False)
 
-        fig_contrib = make_subplots(rows=1, cols=2, shared_yaxes=True,
-                                    subplot_titles=('Return · pp', 'Concentration · share %'),
-                                    # Room for the left panel's outside value
-                                    # labels, which at 0.02 landed inside the
-                                    # right panel.
-                                    horizontal_spacing=0.10)
-        # Plotly draws subplot titles in ITS default 16px sans. These name
-        # two columns of a chart, which is the app's caption tier.
-        for _ann in fig_contrib.layout.annotations:
-            _ann.font = dict(size=10, family="JetBrains Mono, monospace",
-                             color=ink_subtle())
+    render_section_header(
+        "Return & Concentration Contribution",
+        "What each holding adds to return, beside its share of the HHI (weight squared)",
+        icon="shield", accent="rose",
+    )
 
-        colors_ret = [chart_color("emerald") if x >= 0 else chart_color("rose") for x in contrib_df['WEIGHTED RETURN %']]
+    contrib_df = df[['SYMBOL', 'ASSET NAME', 'WT', 'GAIN %', 'WEIGHTED RETURN %']].copy()
+    contrib_df['Weight'] = contrib_df['WT'].apply(lambda x: f"{x:.2f}%")
+    contrib_df['Return'] = contrib_df['GAIN %'].apply(lambda x: f"{x:+.2f}%")
+    contrib_df['Contribution'] = contrib_df['WEIGHTED RETURN %'].apply(lambda x: f"{x:+.3f}%")
+    contrib_df['Risk Weight'] = (contrib_df['WT'] ** 2) / hhi * 100
+    contrib_df['Risk Contrib'] = contrib_df['Risk Weight'].apply(lambda x: f"{x:.1f}%")
+    contrib_df = contrib_df.sort_values('WEIGHTED RETURN %', ascending=False)
 
-        fig_contrib.add_trace(go.Bar(
-            y=contrib_df['SYMBOL'],
-            x=contrib_df['WEIGHTED RETURN %'],
-            orientation='h',
-            marker_color=colors_ret,
-            name="Return",
-            # The holding's name and its figure: the shared hover gave "— · −0.10%" under the bar's own value.
-            customdata=[_zero_unsigned(f"{x:+.2f}%".replace("-", "\u2212")) for x in contrib_df['WEIGHTED RETURN %']],
-            hovertemplate="%{y} · return %{customdata}<extra></extra>",
-            text=[f"{x:.2f}%" for x in contrib_df['WEIGHTED RETURN %']],
-            # OUTSIDE: `auto` drops the value inside the bar and paints it
-            # in the app's ink — the same darkness as the saturated fill
-            # it lands on, and rotated 90 degrees in a narrow column.
-            textposition='outside',
-            cliponaxis=False,
-            textfont=dict(size=9, color=ink_muted(), family=CHART_FONT),
-            showlegend=False,
-        ), row=1, col=1)
+    fig_contrib = make_subplots(rows=1, cols=2, shared_yaxes=True,
+                                subplot_titles=('Return · pp', 'Concentration · share %'),
+                                # Room for the left panel's outside value
+                                # labels, which at 0.02 landed inside the
+                                # right panel.
+                                horizontal_spacing=0.10)
+    # Plotly draws subplot titles in ITS default 16px sans. These name
+    # two columns of a chart, which is the app's caption tier.
+    for _ann in fig_contrib.layout.annotations:
+        _ann.font = dict(size=10, family="JetBrains Mono, monospace",
+                         color=ink_subtle())
 
-        fig_contrib.add_trace(go.Bar(
-            y=contrib_df['SYMBOL'],
-            x=contrib_df['Risk Weight'],
-            orientation='h',
-            marker_color=chart_color("accent"),
-            name="Concentration share",
-            customdata=[f"{x:.1f}%" for x in contrib_df['Risk Weight']],
-            hovertemplate="%{y} · concentration share %{customdata}<extra></extra>",
-            text=[f"{x:.1f}%" for x in contrib_df['Risk Weight']],
-            # OUTSIDE: `auto` drops the value inside the bar and paints it
-            # in the app's ink — the same darkness as the saturated fill
-            # it lands on, and rotated 90 degrees in a narrow column.
-            textposition='outside',
-            cliponaxis=False,
-            textfont=dict(size=9, color=ink_muted(), family=CHART_FONT),
-            showlegend=False,
-        ), row=1, col=2)
+    colors_ret = [chart_color("emerald") if x >= 0 else chart_color("rose") for x in contrib_df['WEIGHTED RETURN %']]
 
-        # Through the shared grammar, not a hand-rolled copy of it: the
-        # crosshair, zero line, tick face and hover precision all come from
-        # style_axes, so this pair of bar panels reads as the same object
-        # as every other chart on the page.
-        _apply_theme(fig_contrib, height=max(CHART_HEIGHT_MD, n_holdings * 22 + 80),
-                     margin=CHART_MARGIN_BAR)
-        # A horizontal bar's categories are the SYMBOLS; a grid across them
-        # is a line between every pair of names and says nothing.
-        fig_contrib.update_yaxes(showgrid=False, zeroline=False)
-        fig_contrib.update_layout(hovermode="closest")   # a holding's bar, named; not a slice at one x value
-        # Each half is half a chart wide, and a label's width is fixed in
-        # pixels: on a phone 0.35 of a half-width axis is narrower than "-0.18%".
-        _pad_for_value_labels(fig_contrib, frac=0.45)
+    fig_contrib.add_trace(go.Bar(
+        y=contrib_df['SYMBOL'],
+        x=contrib_df['WEIGHTED RETURN %'],
+        orientation='h',
+        marker_color=colors_ret,
+        name="Return",
+        # The holding's name and its figure: the shared hover gave "— · −0.10%" under the bar's own value.
+        customdata=[_zero_unsigned(f"{x:+.2f}%".replace("-", "\u2212")) for x in contrib_df['WEIGHTED RETURN %']],
+        hovertemplate="%{y} · return %{customdata}<extra></extra>",
+        text=[f"{x:.2f}%" for x in contrib_df['WEIGHTED RETURN %']],
+        # OUTSIDE: `auto` drops the value inside the bar and paints it
+        # in the app's ink — the same darkness as the saturated fill
+        # it lands on, and rotated 90 degrees in a narrow column.
+        textposition='outside',
+        cliponaxis=False,
+        textfont=dict(size=9, color=ink_muted(), family=CHART_FONT),
+        showlegend=False,
+    ), row=1, col=1)
 
-        render_chart_panel(fig_contrib, key="contribution",
-                               context="PORTFOLIO · return pp · concentration share %")
-        
-        # Statistics as READOUTS, not markdown bullets. A bullet list is
-        # prose; these are figures, and figures belong in the app's
-        # tabular-numeral rail readout where a changed value is SEEN
-        # rather than read. Right-aligned and monospaced, so the four
-        # columns share one baseline grid.
-        with st.expander("Detailed Statistics", expanded=False):
-            col_s1, col_s2, col_s3, col_s4 = st.columns(4)
-            with col_s1:
-                render_sub_header("Weight")
-                render_rail_readout([
-                    ("Mean", f"{df['WT'].mean():.2f}%", ""),
-                    ("Median", f"{df['WT'].median():.2f}%", ""),
-                    ("Std", f"{df['WT'].std():.2f}%", ""),
-                    ("Max", f"{df['WT'].max():.2f}%", "accent"),
-                    ("Min", f"{df['WT'].min():.2f}%", ""),
-                ])
-            with col_s2:
-                render_sub_header("Return")
-                _gp = df['GAIN %']
-                render_rail_readout([
-                    ("Mean", f"{_gp.mean():.2f}%", "long" if _gp.mean() >= 0 else "short"),
-                    ("Median", f"{_gp.median():.2f}%", "long" if _gp.median() >= 0 else "short"),
-                    ("Std", f"{_gp.std():.2f}%", ""),
-                    ("Max", f"{_gp.max():.2f}%", "long"),
-                    ("Min", f"{_gp.min():.2f}%", "short"),
-                ])
-            with col_s3:
-                render_sub_header("Concentration")
-                render_rail_readout([
-                    ("Top 1", f"{df['WT'].max():.1f}%", ""),
-                    ("Top 3", f"{df['WT'].nlargest(3).sum():.1f}%", ""),
-                    ("Top 5", f"{df['WT'].nlargest(5).sum():.1f}%",
-                     "caution" if df['WT'].nlargest(5).sum() > 50 else ""),
-                    ("Top 10", f"{df['WT'].nlargest(10).sum():.1f}%", ""),
-                    ("Bottom 50%", f"{df['WT'].nsmallest(n_holdings//2).sum():.1f}%", ""),
-                ])
-            with col_s4:
-                render_sub_header("Diversification")
-                render_rail_readout([
-                    ("HHI", f"{hhi:.0f}", ""),
-                    ("Effective N", f"{effective_n:.1f}", "accent"),
-                    ("Gini", f"{gini:.3f}", ""),
-                    ("Div Ratio", f"{div_ratio:.2f}", ""),
-                    ("Entropy", f"{-np.sum(weights * np.log(weights + 1e-10)):.2f}", ""),
-                ])
+    fig_contrib.add_trace(go.Bar(
+        y=contrib_df['SYMBOL'],
+        x=contrib_df['Risk Weight'],
+        orientation='h',
+        marker_color=chart_color("accent"),
+        name="Concentration share",
+        customdata=[f"{x:.1f}%" for x in contrib_df['Risk Weight']],
+        hovertemplate="%{y} · concentration share %{customdata}<extra></extra>",
+        text=[f"{x:.1f}%" for x in contrib_df['Risk Weight']],
+        # OUTSIDE: `auto` drops the value inside the bar and paints it
+        # in the app's ink — the same darkness as the saturated fill
+        # it lands on, and rotated 90 degrees in a narrow column.
+        textposition='outside',
+        cliponaxis=False,
+        textfont=dict(size=9, color=ink_muted(), family=CHART_FONT),
+        showlegend=False,
+    ), row=1, col=2)
+
+    # Through the shared grammar, not a hand-rolled copy of it: the
+    # crosshair, zero line, tick face and hover precision all come from
+    # style_axes, so this pair of bar panels reads as the same object
+    # as every other chart on the page.
+    _apply_theme(fig_contrib, height=max(CHART_HEIGHT_MD, n_holdings * 22 + 80),
+                 margin=CHART_MARGIN_BAR)
+    # A horizontal bar's categories are the SYMBOLS; a grid across them
+    # is a line between every pair of names and says nothing.
+    fig_contrib.update_yaxes(showgrid=False, zeroline=False)
+    fig_contrib.update_layout(hovermode="closest")   # a holding's bar, named; not a slice at one x value
+    # Each half is half a chart wide, and a label's width is fixed in
+    # pixels: on a phone 0.35 of a half-width axis is narrower than "-0.18%".
+    _pad_for_value_labels(fig_contrib, frac=0.45)
+
+    render_chart_panel(fig_contrib, key="contribution",
+                           context="PORTFOLIO · return pp · concentration share %")
+
+    # Statistics as READOUTS, not markdown bullets. A bullet list is
+    # prose; these are figures, and figures belong in the app's
+    # tabular-numeral rail readout where a changed value is SEEN
+    # rather than read. Right-aligned and monospaced, so the four
+    # columns share one baseline grid.
+    with st.expander("Detailed Statistics", expanded=False):
+        col_s1, col_s2, col_s3, col_s4 = st.columns(4)
+        with col_s1:
+            render_sub_header("Weight")
+            render_rail_readout([
+                ("Mean", f"{df['WT'].mean():.2f}%", ""),
+                ("Median", f"{df['WT'].median():.2f}%", ""),
+                ("Std", f"{df['WT'].std():.2f}%", ""),
+                ("Max", f"{df['WT'].max():.2f}%", "accent"),
+                ("Min", f"{df['WT'].min():.2f}%", ""),
+            ])
+        with col_s2:
+            render_sub_header("Return")
+            _gp = df['GAIN %']
+            render_rail_readout([
+                ("Mean", f"{_gp.mean():.2f}%", "long" if _gp.mean() >= 0 else "short"),
+                ("Median", f"{_gp.median():.2f}%", "long" if _gp.median() >= 0 else "short"),
+                ("Std", f"{_gp.std():.2f}%", ""),
+                ("Max", f"{_gp.max():.2f}%", "long"),
+                ("Min", f"{_gp.min():.2f}%", "short"),
+            ])
+        with col_s3:
+            render_sub_header("Concentration")
+            render_rail_readout([
+                ("Top 1", f"{df['WT'].max():.1f}%", ""),
+                ("Top 3", f"{df['WT'].nlargest(3).sum():.1f}%", ""),
+                ("Top 5", f"{df['WT'].nlargest(5).sum():.1f}%",
+                 "caution" if df['WT'].nlargest(5).sum() > 50 else ""),
+                ("Top 10", f"{df['WT'].nlargest(10).sum():.1f}%", ""),
+                ("Bottom 50%", f"{df['WT'].nsmallest(n_holdings//2).sum():.1f}%", ""),
+            ])
+        with col_s4:
+            render_sub_header("Diversification")
+            render_rail_readout([
+                ("HHI", f"{hhi:.0f}", ""),
+                ("Effective N", f"{effective_n:.1f}", "accent"),
+                ("Gini", f"{gini:.3f}", ""),
+                ("Div Ratio", f"{div_ratio:.2f}", ""),
+                ("Entropy", f"{-np.sum(weights * np.log(weights + 1e-10)):.2f}", ""),
+            ])
 
 
 # =========================================================================

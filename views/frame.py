@@ -24,7 +24,7 @@ from views.common import TABS, money, scope_name, tab_now, writable
 PLACES = {"overview": ("Overview", "home"), "holdings": ("Holdings", "account_balance_wallet"), "performance": ("Performance", "trending_up"),
           "transactions": ("Transactions", "receipt_long"), "reports": ("Reports", "description"), "update": ("Update", "sync"), "settings": ("Settings", "settings")}
 #: The addresses of 3.3 and before, so that a link kept somewhere still leads to what it showed: the place, and the tab in it.
-OLD = {"": ("overview", ""), "portfolio": ("overview", ""), "dashboard": ("overview", ""), "analytics": ("performance", "Risk"), "position": ("holdings", "Price"),
+OLD = {"": ("overview", ""), "portfolio": ("overview", ""), "dashboard": ("overview", ""), "analytics": ("performance", "Risk"), "position": ("share", "Price"),
        "import": ("update", "Trades"), "actions": ("update", "Corporate actions"), "tools": ("settings", "")}
 _ON_PHONE = ("overview", "holdings", "performance", "update")
 _KINDS = ("family", "group", "entity", "strategy", "portfolio")
@@ -32,11 +32,12 @@ _KINDS = ("family", "group", "entity", "strategy", "portfolio")
 
 def pages() -> dict[str, st.Page]:
     """Every address, new and old. A page here is an address only: what stands on it is drawn by its place."""
-    return {k: st.Page(lambda: None, title=PLACES[OLD[k][0] if k in OLD else k][0], url_path=k, default=not k) for k in (*OLD, *PLACES)}
+    return {k: st.Page(lambda: None, title=PLACES[place_of(k)][0], url_path=k, default=not k) for k in (*OLD, *PLACES)}
 
 
 def place_of(url_path: str) -> str:
-    return OLD[url_path][0] if url_path in OLD else url_path
+    place = OLD[url_path][0] if url_path in OLD else url_path
+    return "holdings" if place == "share" else place
 
 
 def may_update(desk: Desk) -> bool:
@@ -48,6 +49,11 @@ def _slug(tab: str) -> str:
     return "".join(c if c.isalnum() else "-" for c in tab.lower())
 
 
+def _views(place: str) -> str:
+    """Whose tabs are shown: the place's, or in Holdings those of the share that is open."""
+    return "share" if place == "holdings" and st.session_state.get("holding") else place
+
+
 def _read(place: str, asked: dict[str, str]) -> None:
     """Open what an address names. Whether this user may see it is checked where it is drawn."""
     s = st.session_state
@@ -57,8 +63,8 @@ def _read(place: str, asked: dict[str, str]) -> None:
     if place == "holdings":
         share = asked.get("share", "")
         s["holding"] = int(share[:9]) if share.isdigit() else None
-    if place in TABS:
-        s[f"tab_{place}"] = next((t for t in TABS[place] if _slug(t) == asked.get("tab")), TABS[place][0])
+    if (views := _views(place)) in TABS:
+        s[f"tab_{views}"] = next((t for t in TABS[views] if _slug(t) == asked.get("tab")), TABS[views][0])
 
 
 def arrive(desk: Desk, url_path: str) -> str:
@@ -68,7 +74,7 @@ def arrive(desk: Desk, url_path: str) -> str:
     if "_place" not in s:                   # the first page of a visit
         _read(place, asked)
         if OLD.get(url_path, ("", ""))[1]:
-            s[f"tab_{place}"] = OLD[url_path][1]
+            s[f"tab_{OLD[url_path][0]}"] = OLD[url_path][1]
         if url_path == "position":
             symbol = asked.get("symbol", "").upper()
             s["holding"] = next((k for k, a in desk.assets().items() if symbol and a["symbol"].upper() == symbol), None)
@@ -98,7 +104,7 @@ def leave(place: str, cookie: str) -> None:
         now["at"] = f"{at[0]}-{at[1]}"
     if place == "holdings" and s.get("holding"):
         now["share"] = str(s["holding"])
-    if place in TABS and (place != "holdings" or "share" in now) and (tab := tab_now(place)) != TABS[place][0]:
+    if (views := _views(place)) in TABS and (tab := tab_now(views)) != TABS[views][0]:
         now["tab"] = _slug(tab)
     if now.get("tab") in ("price", "risk"):
         if s.get("tf_selected", "1Y") != "1Y":
@@ -112,7 +118,7 @@ def leave(place: str, cookie: str) -> None:
         s["_before"], s["_left"] = was, time.monotonic()
     s["_address"] = now
     s["_seen"] = {**s.get("_seen", {}), place: now}
-    names = json.dumps([place, *(k for k, (p, _) in OLD.items() if p == place)])
+    names = json.dumps([place, *(k for k in OLD if place_of(k) == place)])
     address = json.dumps("?" + urlencode(now) if now else "").replace("<", "\\u003c")
     components_html(f"""<script>/* sidebar-popover-guard */(function(){{try{{
         var w = window.parent, l = w.location, cut = l.pathname.lastIndexOf('/') + 1;
@@ -136,7 +142,9 @@ def _slot():
 
 def _open(place: str, here: bool) -> None:
     st.session_state["holding"] = None                  # the whole list, also when pressed while a share is open
-    if not here:
+    if here:
+        st.session_state.pop(f"tab_{place}", None) if place == "holdings" else None
+    else:
         st.session_state["_go"] = place
     _shut()
 

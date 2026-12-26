@@ -50,6 +50,7 @@ body.small td.name small { white-space:normal; } body.small tr.kid td.name { pad
 body.small tr.detail { display:table-row; } body.small tr.detail td { white-space:normal; }
 body.small .more, body.small .open { width:34px; height:34px; line-height:34px; }
 body.small .pick { padding:6px 0; overflow-wrap:anywhere; }
+@media (hover:hover) { body.flat .pick { padding:0; } }
 dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; } dt { color:var(--dim); font:12px Inter,system-ui,sans-serif; } dd { text-align:right; }
 </style></head>
 <body><div id="bar"><input id="q" type="search" autocomplete="off"><button id="fold" type="button"></button></div>
@@ -82,9 +83,11 @@ function line(r, cls) {
   });
   return tr;
 }
+// On a phone a row opens for what its columns have no room for; when they hide nothing, it does not open.
+const hides = r => A.columns.some((c, i) => (i && !c.keep && !A.columns.some(x => x.under === c.k) && !(c.k === 'date' && r.when)) || (r.tip || {})[c.k]);
 function lead(td, r, group) {
   const f = el('div', 'flex'), v = r.cells[A.columns[0].k], [a, b] = Array.isArray(v) ? v : [v, null];
-  if (group || (r.kids && r.kids.length) || small) {
+  if (group || (r.kids && r.kids.length) || (small && hides(r))) {
     const o = el('button', 'open'), on = group ? !shut.has(r.id) : open.has(r.id);
     o.type = 'button'; o.setAttribute('aria-expanded', on); o.setAttribute('aria-label', (on ? 'Close ' : 'Open ') + a);
     o.onclick = () => { const s = group ? shut : open; s.has(r.id) ? s.delete(r.id) : s.add(r.id); draw(); };
@@ -133,6 +136,7 @@ function sorted(rows) {
 function draw() {
   shutMenu();
   document.body.classList.toggle('small', small);
+  document.body.classList.toggle('flat', !A.groups.some(g => g.rows.some(r => hides(r) || (r.kids || []).length)));
   const head = el('tr');
   A.columns.forEach((c, i) => {
     const th = el('th', (c.num ? 'num' : '') + (c.keep || !i ? '' : ' side')), b = el('button', '', c.label); b.type = 'button';

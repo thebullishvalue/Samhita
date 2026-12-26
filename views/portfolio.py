@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import Counter
 from datetime import date, timedelta
 from decimal import Decimal
 from html import escape
@@ -79,63 +78,75 @@ def table(desk: Desk, held: list[Holding], at: Scope, key: str = "holdings") -> 
         groups[0]["label"] = ""
     cells, _, tones, _ = _figures(total, True)
     foot = {"cells": {**cells, "name": "Net worth", "qty": "", "price": ""}, "tone": tones}
-    return ledger_table(_COLUMNS, groups, key=key, foot=foot, menu=_MENU, search="Search holdings",
+    return ledger_table(_COLUMNS, groups, key=key, foot=foot if any(h.qty for h in held) else None, menu=_MENU, search="Search holdings",
                         empty="Nothing is held here.")
 
 
-def notices(desk: Desk, at: Scope, held: list[Holding]) -> list[dict]:
-    out = []
-    if missing := desk.unmatched(at):
-        every = list(Counter(m["asset"] for m in missing))
-        why = ("sold here with no purchase of theirs in this strategy. Give it the purchases too, or their gain is not counted." if at[0] == "strategy" else
-               "sold with no purchase recorded: bought before the record begins, or allotted in an IPO. Their gain is not counted until the earlier "
-               "trades are imported or the purchase is entered.")
-        names = ", ".join(escape(n) for n in every[:4]) + (f" and {len(every) - 4} more" if len(every) > 4 else "")
-        out.append({"kind": "warning", "title": "Sales with no purchase", "body":
-                    f"{names}: {why}"})
-    if blank := [h.name for h in held if h.source == "cost"]:
-        more = f" and {len(blank) - 4} more" if len(blank) > 4 else ""
-        out.append({"kind": "info", "title": "No market price", "body":
-                    f"{', '.join(escape(n) for n in blank[:4])}{more} stand at cost. Give each its symbol, or set its price, from its menu."})
-    return out
+def notices(held: list[Holding]) -> list[dict]:
+    """What changes the figures of this page. The rest that wants settling is told on Overview."""
+    blank = [h.name for h in held if h.source == "cost"]
+    more = f" and {len(blank) - 4} more" if len(blank) > 4 else ""
+    return [{"kind": "info", "title": "No market price", "body":
+             f"{', '.join(escape(n) for n in blank[:4])}{more} stand{'s' if len(blank) == 1 else ''} at cost. Give {'it' if len(blank) == 1 else 'each'} its symbol, or set its price, from its menu."}] if blank else []
 
 
-def render(desk: Desk, at: Scope, quotes: Quotes, retry, price) -> None:
-    """The list; or, when one is open, that share. ``price`` draws a share's price chart."""
+def render(desk: Desk, at: Scope, quotes: Quotes, retry, price, allocation) -> None:
+    """The list; or, when one is open, that share. ``price`` draws a share's price chart, ``allocation`` the measures under the parts of the whole."""
     held = desk.holdings(at, quotes)
     if aid := st.session_state.get("holding"):
         if any(t.asset == aid for p in desk.members(at) for t in desk.txns(p)):
             return _holding(desk, at, aid, held, price)
         st.session_state["holding"] = None          # not one of these portfolios' shares
     _title(desk, at, held)
-    render_notice_rail(notices(desk, at, held))
-    if held and not quotes and any(h.symbol for h in held):
-        retry("retry-ledger")
-    value, cost = sum((h.value for h in held), ZERO), sum((h.cost for h in held), ZERO)
-    r = desk.returns(at, value)
-    _toolbar(desk, at)
-    if held:
-        gain = value - cost
-        render_kpi_strip([
-            dict(label="Invested", value=f"₹{money(cost, 0)}", subtext=f"{len(held)} holding{'' if len(held) == 1 else 's'}"),
-            dict(label="Unrealised gain", value=rupees(gain), subtext=percent(rate(gain, cost)), color_class=_colour(gain)),
-            dict(label="Realised gain", value=rupees(r['realised']), subtext="Since the first purchase", color_class=_colour(r["realised"])),
-            dict(label="Dividends", value=f"₹{money(r['income'], 0)}", subtext="Since the first purchase"),
-            dict(label="XIRR", value=a_year(r["xirr"] * 100) if r["xirr"] is not None else NONE,
-                 subtext="A year, all to date, after charges", color_class=_colour(Decimal(str(r["xirr"] or 0)))),
-        ], key="kpi-ledger")
-        gone = _sold_out(desk, at, held) if st.session_state.get("sold_out") else []
-        with panel("ledger-holdings", "Holdings", context=scope_name(desk, at).upper(), meta=f"{len(held)} held" + (f", {len(gone)} sold out" if gone else "")):
-            chosen = table(desk, held + gone, at)
-        if chosen:
-            _act(desk, at, *chosen)
-    elif desk.register(at):
-        with panel("ledger-holdings", "Holdings", context=scope_name(desk, at).upper()):
-            table(desk, held, at)
-    else:
+    if not desk.register(at):
         render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or enter a contract note, from <strong>Add</strong>."
                            if writable(desk) else "Holdings appear here once whoever keeps this portfolio enters them.",
                            eyebrow=scope_name(desk, at))
+        return
+    if held and tabs("holdings") == "Allocation":
+        return _allocation(desk, at, held, allocation)
+    render_notice_rail(notices(held))
+    if held and not quotes and any(h.symbol for h in held):
+        retry("retry-ledger")
+    gone = _sold_out(desk, at, held)
+    which = _toolbar(desk, at, held, gone)
+    shown = (held if which != "Sold out" else []) + (gone if which != "Held" else [])
+    with panel("ledger-holdings", which if which != "All" else "Held and sold out", context=scope_name(desk, at).upper(),
+               meta=" · ".join(x for x in (f"{len(held)} held" * (which != "Sold out"), f"{len(gone)} sold out" * (which != "Held")) if x)):
+        chosen = table(desk, shown, at)
+    if chosen:
+        _act(desk, at, *chosen)
+
+
+_PARTS = [dict(k="name", label="Asset"), dict(k="value", label="Current value", num=True), dict(k="part", label="Of the whole", num=True, keep=True),
+          dict(k="so_far", label="With those above", num=True)]
+
+
+def _allocation(desk: Desk, at: Scope, held: list[Holding], more) -> None:
+    """Each share's part of the whole, largest first."""
+    order = sorted(held, key=lambda h: -h.value)
+    whole = sum((h.value for h in order), ZERO)
+    parts = [float(rate(h.value, whole) or 0) for h in order]
+    even = 10000 / sum(p * p for p in parts) if any(parts) else 0
+    render_kpi_strip([
+        dict(label="Largest", value=f"{parts[0]:.1f}%", subtext=order[0].name),
+        dict(label="Top five", value=f"{sum(parts[:5]):.1f}%", subtext="Of the whole, together"),
+        dict(label="Top ten", value=f"{sum(parts[:10]):.1f}%", subtext="Of the whole, together"),
+        dict(label="As spread as", value=f"{even:.0f} equal", subtext=f"Holdings of one size; there are {len(held)}"),
+    ], max_cols=4, key="kpi-allocation")
+    more("map")
+    rows, so_far = [], 0.0
+    for h, part in zip(order, parts):
+        so_far += part
+        rows.append({"id": str(h.asset), "cells": {"name": [h.name, h.symbol], "value": money(h.value), "part": f"{part:.2f}%", "so_far": f"{so_far:.1f}%"},
+                     "sort": {"value": float(h.value), "part": part, "so_far": so_far}, "find": f"{h.name} {h.symbol}"})
+    with panel("ledger-parts", "Parts of the whole", context=scope_name(desk, at).upper(), meta="Largest first"):
+        chosen = ledger_table(_PARTS, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="parts", search="Search holdings",
+                              foot={"cells": {"name": "Net worth", "value": money(whole), "part": "100.00%", "so_far": ""}})
+    if chosen:
+        _act(desk, at, *chosen)
+    if st.toggle("More measures", key="more_measures", help="How evenly it is spread, and how each holding stands against its cost"):
+        more("measures")
 
 
 def _sold_out(desk: Desk, at: Scope, held: list[Holding]) -> list[Holding]:
@@ -158,13 +169,28 @@ def _title(desk: Desk, at: Scope, held: list[Holding]) -> None:
         f" The largest, {escape(top.name)}, is {float(rate(top.value, value)):.0f}% of it." if n > 1 and value else ""))
 
 
-def _toolbar(desk: Desk, at: Scope) -> None:
+def _toolbar(desk: Desk, at: Scope, held: list[Holding], gone: list[Holding]) -> str:
+    """Which of them are listed, and the file of what is held."""
     with st.container(key="ledger-toolbar", horizontal=True, gap="small", vertical_alignment="center"):
-        st.toggle("Show sold out", key="sold_out")
+        which = st.segmented_control("Show", ("Held", "Sold out", "All"), default="Held", key="held_or_sold", label_visibility="collapsed") or "Held" if gone else "Held"
         if at[0] == "strategy" and may_choose(desk, at) and st.button("Choose what belongs to it"):       # a view of other portfolios: nothing is entered in it
             go("settings", "Strategies")
-        if at[0] != "strategy" and writable(desk) and desk.unmatched(at) and st.button("Enter missing purchases"):
-            _ask(kind="missing")
+        if held:
+            st.download_button("Download", _file(desk, at, held), f"Holdings {today():%Y-%m-%d}.xlsx",
+                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="holdings_file", on_click="ignore", help="What is held, as an Excel file")
+    return which
+
+
+def _file(desk: Desk, at: Scope, held: list[Holding]) -> bytes:
+    from core.reports import excel
+    whole = sum((h.value for h in held), ZERO)
+    rows = [[h.name, h.symbol, h.qty, h.average, h.cost, h.price, {"market": "Market", "hand": "By hand", "cost": "At cost"}[h.source], h.today, h.gain, rate(h.gain, h.cost),
+             h.value, rate(h.value, whole), None if h.xirr is None else h.xirr * 100] for h in held]
+    rows.append(["Net worth", "", None, None, sum((h.cost for h in held), ZERO), None, "", sum((h.today for h in held), ZERO), sum((h.gain for h in held), ZERO),
+                 rate(sum((h.gain for h in held), ZERO), sum((h.cost for h in held), ZERO)), whole, Decimal(100), None])
+    head = ["Asset", "Symbol", "Quantity", "Average price", "Invested", "Price", "Price from", "Today", "Unrealised gain", "Gain %", "Current value", "Of the whole %", "XIRR %"]
+    return excel("Holdings", [f"Portfolio: {scope_name(desk, at)}", f"As on {today():%d %b %Y}"], desk.settings(), (head, rows),
+                 ["@" if h in ("Asset", "Symbol", "Price from") else "#,##0.######" if h == "Quantity" else "#,##0.00" for h in head])
 
 
 def may_choose(desk: Desk, at: Scope) -> bool:
@@ -180,7 +206,7 @@ def _act(desk: Desk, at: Scope, act: str, row: str) -> None:
     if aid not in desk.assets():
         return
     if act == "open":
-        st.session_state["holding"] = aid
+        st.session_state["holding"], st.session_state["tab_share"] = aid, "Transactions"
         st.rerun()
     if act == "actions":
         go("update", "Corporate actions", _ca_asset=aid, ca_view="From the exchange")
@@ -261,7 +287,7 @@ def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding], price) -> Non
             dict(label="XIRR", value=a_year(h.xirr * 100) if h.xirr is not None else NONE, subtext="A year, with dividends",
                  color_class=_colour(Decimal(str(h.xirr or 0)))),
         ], key="kpi-holding")
-    if tabs("holdings", None if h and h.symbol else ("Transactions",)) == "Price":
+    if tabs("share", None if h and h.symbol else ("Transactions",)) == "Price":
         return price(h.symbol, float(h.average))
     rows = every = desk.register(at, aid)
     first, second, third, last = st.columns([1.6, 1.2, 1.2, 1.6], vertical_alignment="bottom")

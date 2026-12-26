@@ -187,8 +187,8 @@ def writable(desk: Desk, right: str = "write") -> list[dict]:
     return [p for p in desk.portfolios() if desk.can(p["id"], right) and not p["locked"]]
 
 
-#: The views within a place. The first is what it opens on. Those of Holdings are a share's own.
-TABS = {"holdings": ("Transactions", "Price"), "performance": ("Return", "Risk"), "update": ("Trades", "Corporate actions", "Check with broker"),
+#: The views within a place, and of an open share. The first is what it opens on.
+TABS = {"holdings": ("List", "Allocation"), "share": ("Transactions", "Price"), "performance": ("Return", "Risk"), "update": ("Trades", "Corporate actions", "Check with broker"),
         "settings": ("Portfolios", "Strategies", "Advisers", "Benchmarks", "People", "Reports", "The record")}
 
 

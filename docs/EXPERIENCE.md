@@ -298,7 +298,7 @@ Nothing beneath changes: no calculation, record or right. Each stage can be rele
 | Stage | Builds | Proven when |
 |---|---|---|
 | **1. The frame** (done, 4.0) | Rail in three parts, header with chooser and Add, addresses, old links, phone bar | Every present page works inside it; every old address lands; Back returns to what was open |
-| **2. Overview, Holdings, the share** | The two read most, and the share's page | Portfolio, Dashboard and Position can be removed, and every figure on them is found |
+| **2. Overview, Holdings, the share** (Overview and Holdings done, 4.1) | The two read most, and the share's page | Portfolio, Dashboard and Position can be removed, and every figure on them is found |
 | **3. Update** | Four steps and *To settle* | A month of trades goes from file to *up to date* without leaving it |
 | **4. Performance and Reports** | Three tabs; the library | Analytics can be removed; every report is two clicks away |
 | **5. Settings and words** | Rows that open; every label, empty page and message read again | No button left that asks *which one?* |
