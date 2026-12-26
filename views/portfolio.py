@@ -11,6 +11,7 @@ import streamlit as st
 
 from core import tax
 from core.engine import ZERO
+from core.strategy import CHOSEN
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
 from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail, render_top_bar
 from ui.ledger_table import ledger_table
@@ -52,7 +53,7 @@ def _figures(h: Holding, today_known: bool) -> tuple[dict, dict, dict, dict]:
 
 
 def table(desk: Desk, held: list[Holding], at: Scope, key: str = "holdings") -> tuple[str, str] | None:
-    names = {p["id"]: p["name"] for p in desk.portfolios()}
+    names = {p: desk.portfolio(p)["name"] for p in desk.members(at)}
     can_write = any(desk.can(p, "write") for p in desk.members(at))
     groups = []
     total = Holding(0, "Net worth", "", "", ZERO, sum((h.cost for h in held), ZERO), value=sum((h.value for h in held), ZERO),
@@ -86,10 +87,12 @@ def notices(desk: Desk, at: Scope, held: list[Holding]) -> list[dict]:
     out = []
     if missing := desk.unmatched(at):
         every = list(Counter(m["asset"] for m in missing))
+        why = ("sold here with no purchase of theirs in this strategy. Give it the purchases too, or their gain is not counted." if at[0] == "strategy" else
+               "sold with no purchase recorded: bought before the record begins, or allotted in an IPO. Their gain is not counted until the earlier "
+               "trades are imported or the purchase is entered.")
         names = ", ".join(escape(n) for n in every[:4]) + (f" and {len(every) - 4} more" if len(every) > 4 else "")
         out.append({"kind": "warning", "title": "Sales with no purchase", "body":
-                    f"{names}: sold with no purchase recorded: bought before the record begins, or allotted in an IPO. Their gain is not "
-                    f"counted until the earlier trades are imported or the purchase is entered."})
+                    f"{names}: {why}"})
     if blank := [h.name for h in held if h.source == "cost"]:
         more = f" and {len(blank) - 4} more" if len(blank) > 4 else ""
         out.append({"kind": "info", "title": "No market price", "body":
@@ -161,6 +164,14 @@ def _shell(desk: Desk, at: Scope, held: list[Holding], live: bool, as_of: str) -
 
 def _toolbar(desk: Desk, at: Scope) -> None:
     write, imports = writable(desk), writable(desk, "import")
+    if at[0] == "strategy":             # a view of other portfolios: nothing is entered in it
+        with st.container(key="ledger-toolbar", horizontal=True, gap="small"):
+            if st.button("Choose what belongs to it", type="primary"):
+                go("tools", tool="Strategies")
+            if st.button("All transactions"):
+                go("transactions")
+            st.toggle("Show sold out", key="sold_out")
+        return
     with st.container(key="ledger-toolbar", horizontal=True, gap="small"):
         if write:
             if st.button("Buy or sell", type="primary"):
@@ -217,7 +228,8 @@ def register_table(desk: Desk, rows: list[dict], key: str, *, named: bool, place
             for t in done:
                 if t.id in after and t.date == day:
                     after[t.id] = left
-    out = []
+    out, families = [], {f["id"] for f in desk.families() if desk.can_family(f["id"], "write")}
+    over = {p for p in {r["portfolio_id"] for r in rows} if desk.portfolio(p)["family_id"] in families}
     for r in rows:
         amount, qty, price = dec(r["amount"]), dec(r["qty"]), dec(r["price"])
         extra = dec(r["charges"]) + dec(r["brokerage"])
@@ -235,10 +247,12 @@ def register_table(desk: Desk, rows: list[dict], key: str, *, named: bool, place
             "sort": {"date": date.fromisoformat(r["date"]).toordinal(), "qty": float(qty), "price": float(price), "amount": float(amount),
                      "charges": float(extra), "balance": float(after.get(r["id"], ZERO))},
             "find": f"{KINDS[r['kind']]} {r['asset']} {r['portfolio']} {r['broker'] or ''} {r['date']} {date.fromisoformat(r['date']):%d %b %Y}",
-            "can": ["write"] if desk.can(r["portfolio_id"], "write") and not desk.portfolio(r["portfolio_id"])["locked"] else [], "plain": True,
-            "nomenu": not desk.can(r["portfolio_id"], "write")})
+            "can": [*(["write"] if desk.can(r["portfolio_id"], "write") and not desk.portfolio(r["portfolio_id"])["locked"] else []),
+                    *(["strategy"] if r["kind"] in CHOSEN and r["portfolio_id"] in over else [])], "plain": True,
+            "nomenu": not desk.can(r["portfolio_id"], "write") and r["portfolio_id"] not in over})
     return ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": out}], key=key, search="Search transactions",
-                        menu=[dict(id="edit", label="Edit", when="write"), dict(id="delete", label="Delete", when="write")],
+                        menu=[dict(id="edit", label="Edit", when="write"), dict(id="delete", label="Delete", when="write"),
+                              dict(id="strategy", label="Add to a strategy or goal", when="strategy")],
                         empty="No transactions.")
 
 
@@ -275,7 +289,7 @@ def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding]) -> None:
     one = len({r["portfolio_id"] for r in rows}) == 1
     with panel("ledger-txns", asset["name"], context=asset["symbol"] or "NO SYMBOL", meta=f"Opening {count(opened)} · {len(rows)} transactions · closing {count(closed)}"):
         chosen = register_table(desk, rows, f"txns_{aid}", named=False, placed=not one, balance=one)
-    if chosen and chosen[0] in ("edit", "delete"):
+    if chosen and chosen[0] in ("edit", "delete", "strategy"):
         _ask(kind=chosen[0], txn=int(chosen[1]))
     dialog(desk, at)
 
@@ -289,7 +303,7 @@ def render_transactions(desk: Desk, at: Scope) -> None:
     since = middle.date_input("From", value=max(first, today() - timedelta(days=365)), min_value=date(1950, 1, 1), max_value=today(),
                               key=f"reg_from_{at}", format="DD/MM/YYYY")
     until = right.date_input("To", value=today(), min_value=date(1950, 1, 1), max_value=today(), key=f"reg_to_{at}", format="DD/MM/YYYY")
-    if desk.is_admin or writable(desk):
+    if at[0] != "strategy" and (desk.is_admin or writable(desk)):
         with st.container(key="ledger-toolbar", horizontal=True, gap="small"):
             if st.button("Delete many"):
                 _ask(kind="many")
@@ -300,7 +314,7 @@ def render_transactions(desk: Desk, at: Scope) -> None:
         chosen = register_table(desk, shown[:1500], "register", named=True, placed=len(desk.members(at)) > 1, balance=False)
     if len(shown) > 1500:
         st.caption("The latest 1,500 are shown. Choose a shorter period to see earlier ones.")
-    if chosen and chosen[0] in ("edit", "delete"):
+    if chosen and chosen[0] in ("edit", "delete", "strategy"):
         _ask(kind=chosen[0], txn=int(chosen[1]))
     dialog(desk, at)
 
@@ -330,8 +344,31 @@ def dialog(desk: Desk, at: Scope) -> None:
         _share_form(desk, what["asset"])
     elif kind == "edit":
         _edit_form(desk, at, what["txn"])
+    elif kind == "strategy":
+        _strategy_form(desk, at, what["txn"])
     elif kind == "delete":
         _delete_form(desk, at, what["txn"])
+
+
+@st.dialog("Add to a strategy or goal")
+def _strategy_form(desk: Desk, at: Scope, tid: int) -> None:
+    r = next((x for x in desk.register(at) if x["id"] == tid), None)
+    if r is None:
+        return st.error("That transaction is no longer there.")
+    if r["portfolio_id"] < 0:           # seen in a strategy, which may have only a part of it
+        r = next(x for x in desk.register(("portfolio", desk.real(r["portfolio_id"]))) if x["id"] == tid)
+    family = desk.portfolio(r["portfolio_id"])["family_id"]
+    st.markdown(f"**{KINDS[r['kind']]}**, {count(dec(r['qty']))} {_md(r['asset'])}, {date.fromisoformat(r['date']):%d %b %Y}")
+    have = {s["name"]: s["id"] for s in desk.strategies(family)}
+    name = st.selectbox("Strategy or goal", list(have), index=list(have.values()).index(at[1]) if at[0] == "strategy" else None, accept_new_options=True, placeholder="Choose, or type a new name")
+    qty = st.text_input("How many of these shares", placeholder=f"All {count(dec(r['qty']))}")
+    st.caption("Dividends, bonuses and splits follow the shares by themselves.")
+    if name in have and (now := desk.assigned(have[name]).get(tid)) is not None:
+        st.caption(f"{'All' if not now else count(dec(now))} of them belong to it already.")
+        if st.button("Take it out"):
+            attempt(lambda: desk.unassign(have[name], [tid]), "Taken out")
+    if st.button("Save", type="primary", width="stretch", disabled=not name):
+        attempt(lambda: desk.assign(have[name] if name in have else desk.save_strategy(family, name), [tid], qty), "Added")
 
 
 def _place(desk: Desk, at: Scope, key: str) -> int | None:

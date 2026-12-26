@@ -73,6 +73,37 @@ def excel(title: str, about: list[str], firm: dict[str, str], table: Table, form
     return out.getvalue()
 
 
+def _fit(head: list[str], rows: list[list], places: list[int], width: float) -> tuple[float, list[float]]:
+    """The size of type, and each column's width: no figure, date or word is broken, and names get what room is left."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    def wide(words: str, size: float) -> float:
+        return stringWidth(words, "Helvetica-Bold", size)
+    size = 8.0
+    while True:
+        least, best = [], []
+        for i, h in enumerate(head):
+            need = most = max(wide(w, size) for w in h.split() or [""])
+            for v in {row[i] for row in rows}:
+                if isinstance(v, str):
+                    need = max(need, *(min(wide(w, size), 110) for w in v.split() or [""]))
+                    most = max(most, min(wide(v, size), 260 if i == 0 else 150))
+                elif v is not None:
+                    need = max(need, wide("00/00/0000" if isinstance(v, date) else indian(v, places[i]).replace("\u2212", "-"), size))
+            least.append(need + 14)
+            best.append(max(need, most) + 14)
+        if sum(least) <= width or size <= 5.5:
+            break
+        size -= 0.5
+    if (spare := width - sum(least)) < 0:
+        return size, [w * width / sum(least) for w in least]
+    want = sum(b - n for b, n in zip(best, least))
+    share = min(1.0, spare / want) if want else 0.0
+    out = [n + (b - n) * share for n, b in zip(least, best)]
+    rest = (width - sum(out)) / len(out)
+    return size, [w + rest for w in out]
+
+
 def pdf(title: str, about: list[str], firm: dict[str, str], table: Table, places: list[int], total: bool = True,
         strong: frozenset[int] | set[int] = frozenset()) -> bytes:
     from reportlab.lib import colors
@@ -83,27 +114,29 @@ def pdf(title: str, about: list[str], firm: dict[str, str], table: Table, places
     from reportlab.platypus import Table as Grid
 
     ink, dim = colors.HexColor("#141920"), colors.HexColor("#5E6979")
+    head, rows = table
+    sheet = landscape(A3 if len(head) > 11 else A4)         # so that a long row of figures is not broken
+    size, widths = _fit(head, rows, places, sheet[0] - 24 * mm)
     base = ParagraphStyle("b", fontName="Helvetica", fontSize=8, leading=10.5, textColor=ink)
     right, bold = ParagraphStyle("r", base, alignment=2), ParagraphStyle("h", base, fontName="Helvetica-Bold")
     story = [Paragraph(escape(firm[k]), bold if k == "firm" else base) for k in ("firm", "address", "contact") if firm.get(k)]
     story += [Spacer(1, 4 * mm), Paragraph(escape(title), ParagraphStyle("t", bold, fontSize=14, leading=18))]
     story += [Paragraph(escape(a), ParagraphStyle("a", base, textColor=dim)) for a in about] + [Spacer(1, 4 * mm)]
-    head, rows = table
-    sheet = landscape(A3 if len(head) > 11 else A4)         # so that a long row of figures is not broken
+    base = ParagraphStyle("c", base, fontSize=size, leading=size + 2.5)
+    right, bold = ParagraphStyle("cr", base, alignment=2), ParagraphStyle("ch", base, fontName="Helvetica-Bold")
+    words = [i == 0 or any(isinstance(row[i], str) and row[i] for row in rows) for i in range(len(head))]
 
     def show(v, i, last):
         if isinstance(v, date):
             return Paragraph(f"{v:%d/%m/%Y}", right if i else base)
         if i == 0 or isinstance(v, str):
-            return Paragraph(escape(str(v or "")), bold if last else base)
+            return Paragraph(escape(str(v or "")).replace("\u2003", "&nbsp;" * 4), bold if last else base)
         text = "" if v is None else indian(v, places[i]).replace("\u2212", "-")
         return Paragraph(f"<b>{text}</b>" if last else text, right)
 
-    data = [[Paragraph(f"<b>{escape(h)}</b>", right if i else base) for i, h in enumerate(head)]]
+    data = [[Paragraph(f"<b>{escape(h)}</b>", base if words[i] else right) for i, h in enumerate(head)]]
     data += [[show(v, i, total and n == len(rows) or n - 1 in strong) for i, v in enumerate(row)] for n, row in enumerate(rows, 1)]
-    width = sheet[0] - 24 * mm
-    first = width * (0.2 if len(head) > 11 else 0.28)
-    grid = Grid(data, colWidths=[first, *[(width - first) / (len(head) - 1)] * (len(head) - 1)], repeatRows=1)
+    grid = Grid(data, colWidths=widths, repeatRows=1)
     grid.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EEF1F5")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                               ("LINEBELOW", (0, 0), (-1, -2), 0.25, colors.HexColor("#DDE2E9")), ("LINEABOVE", (0, -1), (-1, -1), 0.8, dim),
                               ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))

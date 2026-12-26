@@ -73,7 +73,7 @@ def _year(d: date) -> int:
     return d.year if d.month >= 4 else d.year - 1
 
 
-def _together(txns: list[Txn]) -> dict[int, set[int]]:
+def together(txns: list[Txn]) -> dict[int, set[int]]:
     """Each share with those it came from or turned into: one cannot be counted without the others."""
     group: dict[int, set[int]] = {}
     for t in txns:
@@ -94,7 +94,7 @@ def due(txns: list[Txn], found: list[Action], symbols: dict[int, str], portfolio
     for a in {t.asset for t in txns}:
         if symbols.get(a):
             assets[symbols[a]].append(a)
-    group = _together(txns)
+    group = together(txns)
     mine: dict[int, list[Txn]] = defaultdict(list)      # by the shares that go together
     for t in txns:
         mine[id(group[t.asset])].append(t)

@@ -38,7 +38,9 @@ class Choice:
 
 #: The report window's list, as MProfit groups it.
 GROUPS = {
-    "Performance": {"Portfolio summary": "as on", "Transaction-wise returns": "period", "Historical valuation": "as on",
+    "Prime": {"Advanced performance review": "period", "Advanced performance snapshot": "period", "Multi-period returns": "spans",
+              "Multi-period returns, detailed": "spans"},
+    "Performance": {"Portfolio summary": "as on", "Annualised return (XIRR)": "as on", "Transaction-wise returns": "period", "Historical valuation": "as on",
                     "Profit and loss summary": "period", "Holding period": "as on", "Stock in trade": "as on"},
     "Capital gains": {"Capital gains summary": "period", "Capital gains, ITR format": "period", "Schedule 112A": "period",
                       "Unrealised capital gains": "as on"},
@@ -53,6 +55,8 @@ PRICED = {"Portfolio summary", "Transaction-wise returns", "Holding period", "Hi
           "Unrealised capital gains"}
 #: Those that ask which shares, and whether to set aside a stripped loss.
 TAXED = {*GROUPS["Capital gains"], *GROUPS["Tax software"]}
+#: Those made by core/performance.py, beside an index.
+EARNED = {*GROUPS["Prime"], "Annualised return (XIRR)"}
 
 
 def _rate(a: Decimal, b: Decimal) -> Decimal | None:
@@ -153,7 +157,7 @@ def stock_register(desk: Desk, at: Scope, since: date, until: date) -> Report:
 
 
 def closing(desk: Desk, at: Scope, until: date) -> Report:
-    names, places = desk.assets(), {p["id"]: p["name"] for p in desk.portfolios()}
+    names, places = desk.assets(), {p: desk.portfolio(p)["name"] for p in desk.members(at)}
     rows = [[names[a]["name"], names[a]["symbol"], names[a]["isin"], places[pid], q]
             for pid in desk.members(at) for a, (q, _) in desk.book(pid, until).holdings().items()]
     return Report("Closing balance", ["Asset name", "Symbol", "ISIN", "Portfolio", "Quantity"], sorted(rows, key=lambda r: (r[0].casefold(), r[3])),

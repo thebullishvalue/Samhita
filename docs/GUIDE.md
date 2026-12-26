@@ -207,6 +207,18 @@ portfolio and the statement's date. Pledged shares are counted as held.
 Choose the report, then its period or date. Excel, PDF and CSV are made from what is on the screen. For a past date
 the prices are the NSE's closing prices of that day; a share it has no price for stands at cost, and the page says so.
 
+Choices can be kept under *Saved settings*. *Report log* lists what you downloaded, to make again. With several portfolios in view, *Batch* makes
+the report for each of them, in one zip.
+
+### Performance
+Choose a period and up to five indices. *The same money in an index* gives the index every rupee you put in or took out, on the same day. The table
+below opens by share, portfolio, person, kind of asset or adviser. A return over less than a year is not made yearly unless you ask.
+
+### Strategies, advisers and benchmarks
+- **Strategy or goal**: *Tools → Strategies*, then *Assign many*; or a transaction's menu, for one or a part of one. It then stands in the rail.
+- **Adviser**: *Tools → Advisers*. A share's own adviser comes before its portfolio's.
+- **Benchmark**: *Tools → Benchmarks*, for everything, a family, a group or a portfolio. A blend joins two to five indices.
+
 ### How it counts
 
 - Sales are matched to the oldest purchase first, after purchases of the same day.

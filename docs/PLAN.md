@@ -118,3 +118,22 @@ Stocks and ETFs only. Due dates belong to bonds and wait for them.
 
 **Checked.** MProfit's four worked examples are tests, with its figures. On the private record every line of MProfit's gains report agrees, intraday, short and long, and so does income. The exchange's
 dividends equal those MProfit had added.
+
+---
+
+# Samhita 3.3 · Analytics and performance
+
+| Question | Settled |
+|---|---|
+| Where a period opens | At the closing prices of the day before it, from the exchange's file of that day, with the quantities held then |
+| Shares that moved without money | A transfer, merger or demerger is taken out of one line and put into another: at that day's price within a period, at cost for *All to date*. Inside the chosen portfolios the two cancel |
+| Under a year | The plain return, as MProfit starts. A yearly rate is a choice. Each figure says which it is |
+| Beside an index | The same rupees, on the same days, in the index. A blend is bought in its parts each time and never evened out after |
+| Dividends of an index | Not in it: the exchange's total-return service no longer answers. Every screen says so |
+| Which benchmark | The portfolio's own, else its group's, its family's, the one for everything, and at last the Nifty 50 |
+| Bad closes in an index's history | One that stands a quarter off both its neighbours is dropped |
+| Strategy or goal | Purchases, sales and transfers are given to it, whole or in part. The rest follows in the part of the holding it had the day before. Tax is worked out on whole accounts, so tax reports are not made for it. No targets: nothing here plans |
+| Who sees a strategy | Whoever may see the whole family; whoever may change the family may change it. The same as groups |
+| The report log | Goes in with the next change saved, since a download is not worth a version of the record |
+| A share with no price on a day | Stands at cost, and the page says how many do |
+| Waiting for 3.4 | Custom categories, equity exposure and the global reports |

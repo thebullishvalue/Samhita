@@ -20,6 +20,7 @@ from typing import Any
 from core import access, corporate, engine, tax
 from core.access import AccessError
 from core.engine import ZERO, Txn
+from core.marks import EntryError, Marks, clean as _clean
 from core.store import Record
 
 #: What each kind of transaction is called on screen. The order is that of the form.
@@ -37,10 +38,6 @@ _NEEDS_AMOUNT = {"DIVIDEND", "DISTRIBUTION", "INSTALMENT", "CAPITAL_RETURN"}
 _PAIRED = {"DEMERGER", "DEMERGER_IN", "MERGER", "MERGER_IN", "TRANSFER_IN", "TRANSFER_OUT"}
 _RENAMED = "renamed here"              # the source of a share's own earlier names, among the aliases
 Scope = tuple[str, int]
-
-
-class EntryError(Exception):
-    """What was entered cannot be saved. The message is for the reader."""
 
 
 class NothingNew(EntryError):
@@ -66,15 +63,6 @@ def text(value: Decimal) -> str:
     """How a number is stored: exactly, and without an exponent."""
     out = format(value, "f")
     return out.rstrip("0").rstrip(".") if "." in out else out
-
-
-def _clean(name: str, what: str) -> str:
-    name = " ".join(str(name or "").split())
-    if not name:
-        raise EntryError(f"Enter a name for the {what}.")
-    if len(name) > 120:
-        raise EntryError(f"That name for the {what} is too long.")
-    return name
 
 
 def today() -> date:
@@ -160,7 +148,7 @@ def _txn(r: sqlite3.Row) -> Txn:
                Decimal(r["ratio"]) if r["ratio"] else None, Decimal(r["tds"]))
 
 
-class Desk:
+class Desk(Marks):
     def __init__(self, record: Record, user_id: int):
         self.record = record
         self.user_id = user_id
@@ -222,8 +210,16 @@ class Desk:
         return memo[key]
 
     def _save(self, message: str, change: Callable[[sqlite3.Connection], Any]) -> Any:
+        rows = list(self.record.waiting)
+
+        def both(con):
+            out = change(con)
+            self._put_waiting(con, rows)
+            return out
         try:
-            return self.record.save(change, message)
+            got = self.record.save(both, message)
+            del self.record.waiting[:len(rows)]
+            return got
         except sqlite3.IntegrityError as e:
             if "UNIQUE" in str(e):
                 raise EntryError("That name is already in use.") from e
@@ -252,6 +248,8 @@ class Desk:
         for p in self.portfolios():
             if p["id"] == pid:
                 return p
+            if pid < 0 and p["id"] == self.real(pid):       # what a strategy holds in it: read, never written to
+                return {**p, "id": pid, "locked": 1}
         raise AccessError("That portfolio is not open to you.")
 
     def entities(self, family: int) -> list[dict]:
@@ -291,6 +289,8 @@ class Desk:
                 for g in self.groups(f["id"]):
                     if g["id"] == key:
                         return [m for m in g["members"] if m in mine]
+        if kind == "strategy":
+            return self.strategy_places(key)
         return []
 
     def add_family(self, name: str) -> int:
@@ -358,6 +358,7 @@ class Desk:
                         (*values, pid))
             if old["family_id"] != family:
                 con.execute("DELETE FROM grp_member WHERE portfolio_id=?", (pid,))
+                con.execute("DELETE FROM assignment WHERE txn_id IN (SELECT id FROM txn WHERE portfolio_id=?)", (pid,))
             self._log(con, "Portfolio changed", name, pid, before=old)
             return pid
         return self._save("portfolio saved", change)
@@ -497,6 +498,7 @@ class Desk:
             con.execute("UPDATE txn SET asset_id=? WHERE asset_id=?", (into, aid))
             con.execute("UPDATE txn SET link=? WHERE link=?", (into, aid))
             con.execute("UPDATE alias SET asset_id=? WHERE asset_id=?", (into, aid))
+            con.execute("UPDATE OR IGNORE advised SET asset_id=? WHERE asset_id=?", (into, aid))
             con.execute("INSERT OR IGNORE INTO price SELECT ?, date, price FROM price WHERE asset_id=?", (into, aid))
             if not new["symbol"] and old["symbol"]:
                 con.execute("UPDATE asset SET symbol=?, isin=? WHERE id=?", (old["symbol"], old["isin"], into))
@@ -539,7 +541,7 @@ class Desk:
 
     def txns(self, pid: int) -> list[Txn]:
         self.portfolio(pid)
-        return self._memo(("txns", pid), lambda: [_txn(r) for r in self._rows(self.record.con, pid)])
+        return self._memo(("txns", pid), lambda: self.strategy_txns(pid) if pid < 0 else [_txn(r) for r in self._rows(self.record.con, pid)])
 
     def book(self, pid: int, upto: date | None = None) -> engine.Book:
         trading = self.portfolio(pid)["trading"]
@@ -551,6 +553,19 @@ class Desk:
         pids = [p for p in self.members(scope)]
         if not pids:
             return []
+        if scope[0] == "strategy":      # the same lines, in the quantity that belongs to it
+            part = {t.id: (t, p) for p in pids for t in self.txns(p)}
+            out = []
+            for r in self.register_of([self.real(p) for p in pids], names, asset):
+                if r["id"] in part:
+                    t, p = part[r["id"]]
+                    share = t.qty / dec(r["qty"]) if dec(r["qty"]) else t.amount / dec(r["amount"]) if dec(r["amount"]) else 1
+                    out.append({**r, "portfolio_id": p, "qty": text(t.qty), "amount": text(t.amount), "tds": text(t.tds), "levies": None,
+                                **{k: text(dec(r[k]) * share) for k in ("brokerage", "charges")}})
+            return out
+        return self.register_of(pids, names, asset)
+
+    def register_of(self, pids: list[int], names: dict[int, str], asset: int | None) -> list[dict]:
         marks = ",".join("?" * len(pids))
         return [{**dict(r), "portfolio": names[r["portfolio_id"]]} for r in self.record.con.execute(
             f"""SELECT t.*, a.name asset, b.name broker, x.name other FROM txn t JOIN asset a ON a.id=t.asset_id
@@ -1196,7 +1211,7 @@ class Desk:
 
     def unmatched(self, scope: Scope) -> list[dict]:
         """Sales with no purchase behind them."""
-        assets, names = self.assets(), {p["id"]: p["name"] for p in self.portfolios()}
+        assets, names = self.assets(), {p: self.portfolio(p)["name"] for p in self.members(scope)}
         return [{"date": s.sold, "asset": assets[s.asset]["name"], "qty": s.qty, "proceeds": s.proceeds, "portfolio": names[p],
                  "portfolio_id": p} for p in self.members(scope) for s in self.book(p).shorts]
 

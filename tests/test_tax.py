@@ -19,7 +19,7 @@ from core.access import AccessError  # noqa: E402
 from core.engine import Txn  # noqa: E402
 from core.ledger import EntryError, NothingNew, Row  # noqa: E402
 from core.reports import excel, pdf  # noqa: E402
-from core.statements import KINDS_OF, Choice, build  # noqa: E402
+from core.statements import EARNED, KINDS_OF, Choice, build  # noqa: E402
 from test_ledger import buy, member, owner, rec, two  # noqa: E402, F401
 
 EQ = lambda a: "EQUITY"                                                                                               # noqa: E731
@@ -381,7 +381,7 @@ def test_every_report_is_made_and_saved(owner, two):  # noqa: F811
     held = owner.holdings(at, {}, days[1])
     names = owner.assets()
     how = Choice(lambda a: tax.class_of(names[a]["name"]), lambda a: D(150))
-    got = {k: build(k, owner, at, *days, held, how) for k in KINDS_OF}
+    got = {k: build(k, owner, at, *days, held, how) for k in KINDS_OF.keys() - EARNED}
     for k, r in got.items():
         assert all(len(row) == len(r.head) == len(r.places) for row in r.rows), k
         assert excel(r.title, ["x"], {}, (r.head, r.rows), ["0"] * len(r.head), r.total, r.strong)[:2] == b"PK"

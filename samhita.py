@@ -31,7 +31,7 @@ from plotly.subplots import make_subplots
 from streamlit.components.v1 import html as components_html
 
 from views import common as ledger
-from views import actions, gate, importing, portfolio, rail, reports, tools
+from views import actions, gate, importing, performance, portfolio, rail, reports, tools
 from ui.theme import (
     _zero_unsigned,
     COMPANY,
@@ -1176,7 +1176,7 @@ def _restore_from_url() -> None:
     if (window := asked.get("window", "").upper()) in TIMEFRAMES:
         st.session_state["tf_selected"] = window
     kind, _, number = asked.get("at", "").partition("-")
-    if kind in ("family", "group", "entity", "portfolio") and number.isdigit():
+    if kind in ("family", "group", "entity", "strategy", "portfolio") and number.isdigit():
         st.session_state["scope"] = (kind, int(number[:9]))  # whether it is open to this user is checked where it is used
     if symbol := asked.get("symbol", ""):
         st.session_state["position"] = symbol.upper()      # checked against the book where it is used
@@ -1221,7 +1221,7 @@ def _save_view(page: str, home: str = "dashboard") -> None:
     components_html(f"""<script>/* sidebar-popover-guard · {page} */(function(){{try{{
         var w = window.parent, l = w.location, at = l.pathname.replace(/\\/+$/, '');
         w.document.cookie = {cookie};
-        var here = /\\/(portfolio|transactions|import|reports|dashboard|analytics|position|tools)$/.exec(at);
+        var here = /\\/(portfolio|transactions|import|actions|reports|performance|dashboard|analytics|position|tools)$/.exec(at);
         if ((here ? here[1] : '{home}') === '{page}' && l.search !== {address})
             w.history.replaceState(w.history.state, '', l.pathname + {address} + l.hash);
     }}catch(e){{}}}})();</script>""", height=0)
@@ -1426,7 +1426,7 @@ def main() -> None:
         if desk is None:
             # Every address is still a page, so a link opened before signing in leads where it should afterwards.
             st.navigation([st.Page(lambda: None, title=p.title(), url_path=p, default=p == "portfolio") for p in (
-                "portfolio", "transactions", "import", "actions", "reports", "dashboard", "analytics", "position", "tools")], position="hidden")
+                "portfolio", "transactions", "import", "actions", "reports", "performance", "dashboard", "analytics", "position", "tools")], position="hidden")
             with st.sidebar:
                 _render_appearance_control()
             _render_footer()
@@ -1447,6 +1447,8 @@ def main() -> None:
         "actions": st.Page(lambda: actions.render(desk, scope), title="Corporate actions", icon=":material/call_split:", url_path="actions"),
         "reports": st.Page(lambda: reports.render(desk, scope, _pairs(), _as_of()), title="Reports", icon=":material/description:",
                            url_path="reports"),
+        "performance": st.Page(lambda: performance.render(desk, scope, _pairs(), _as_of()), title="Performance", icon=":material/trending_up:",
+                               url_path="performance"),
     }
     if desk is not None and not desk.is_admin and not ledger.writable(desk, "import"):
         own.pop("import")
@@ -1509,7 +1511,7 @@ def main() -> None:
     if desk is not None:
         quotes, fetched = {}, None
         ledger_page = page_name in own or page_name == "tools"
-        if ledger_page and scope and page_name in ("portfolio", "reports"):
+        if ledger_page and scope and page_name in ("portfolio", "reports", "performance"):
             symbols = desk.symbols(scope)
             if symbols:
                 if st.session_state.get("_ledger_epoch") != (epoch, symbols):
@@ -1760,6 +1762,11 @@ def _render_today(df: pd.DataFrame, metrics: dict) -> None:
     render_section_header("Today", f"{when} · what each holding added to or took from the portfolio",
                           icon="activity", accent="cyan")
     render_interpretation_card("In short", today_read(df))
+    if ledger.configured() and (beside := _indices(_epoch())):
+        lines = [("This portfolio", float(metrics['Today Return %']))]
+        lines += [(name, (last / prev - 1) * 100) for name, (last, prev) in beside.items() if prev and last == last and prev == prev]
+        render_kpi_strip([dict(label=name, value=_stat(v, "+.2f", "%").replace("-", "\u2212"), subtext="Today", color_class=_by_sign(v)) for name, v in lines],
+                         key="kpi-today")
     moves = (df.assign(BASE=df['CURR. VALUE'] - df['TODAY CHANGE'])
              .groupby('SYMBOL', sort=False)[['TODAY CHANGE', 'BASE', 'WT']].sum())
     moves = moves[moves['TODAY CHANGE'].abs() >= 0.005]

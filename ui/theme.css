@@ -3661,3 +3661,18 @@ html body [data-testid^="stBaseButton-primary"]:disabled p { color: var(--ink-te
    that was, and a turn to landscape then leaves blank at the side (see the turn guard in
    ui/theme.py, which makes it measure again). */
 html, body { max-width: 100%; overflow-x: clip; }
+
+/* A popover's button and its body: Streamlit's dark base paints them, and on Paper they stood as black pills. */
+html body [data-testid="stPopoverButton"] {
+    background: var(--surface-1) !important; color: var(--ink-secondary) !important;
+    border: 1px solid var(--line-strong) !important; border-radius: var(--r-md);
+    font-family: var(--mono); font-size: var(--fs-2xs); font-weight: 600; min-height: 30px; box-shadow: none;
+}
+html body [data-testid="stPopoverButton"]:hover { background: var(--surface-2) !important; color: var(--ink) !important; }
+html body [data-testid="stPopoverButton"] p { letter-spacing: 0.1em; text-transform: uppercase; font-size: var(--fs-2xs); }
+html body [data-testid="stPopoverBody"], html body [data-testid="stPopoverBody"] > div {
+    background: var(--surface-1) !important; color: var(--ink) !important;
+}
+html body [data-testid="stPopoverBody"] { border: 1px solid var(--line-strong); border-radius: var(--r-md); max-width: min(560px, 94vw); }
+html body [data-testid="stPopoverBody"] [data-testid^="stBaseButton"] { height: auto; text-align: left; }
+html body [data-testid="stPopoverBody"] [data-testid^="stBaseButton"] p { white-space: normal; }

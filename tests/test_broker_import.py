@@ -238,7 +238,7 @@ def test_every_report_adds_up(desk, pid):
     desk.add_note(pid, date(2025, 5, 6), [{"side": "SELL", "asset": "Beta", "qty": 2, "price": 10, "brokerage": 0}])
     since, until = date(2025, 4, 1), date(2026, 3, 31)
     held = desk.holdings(at, {"name:Alpha": (200.0, 190.0)}, until)
-    made = {k: statements.build(k, desk, at, since, until, held) for k in statements.KINDS_OF}
+    made = {k: statements.build(k, desk, at, since, until, held) for k in statements.KINDS_OF.keys() - statements.EARNED}
     for r in made.values():
         assert {len(x) for x in r.rows} <= {len(r.head)} == {len(r.places)} and as_csv(r)
     assert made["Portfolio summary"].rows[-1][-1] == 1200

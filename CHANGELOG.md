@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v3.3.0] - 2026-12-26
+Analytics and performance: the fourth release of the ledger.
+### Added
+- **Performance**, a page for any period: opening value, put in, taken out, income, closing value, gain and XIRR; the return beside up to five
+  indices given the same money on the same days; and what each share, portfolio, person, kind of asset or adviser brought.
+- **Prime reports**: performance review, performance snapshot, multi-period returns, in short and in detail. *Annualised return (XIRR)* under Performance.
+- **Strategies and goals**: purchases and sales given to one, whole or in part, are seen as a portfolio of their own. Dividends, bonuses,
+  splits, mergers and demergers follow the shares.
+- **Benchmarks** for everything, a family, a group or a portfolio, and **blends** of two to five indices.
+- **Advisers**, set on a portfolio or on single shares.
+- **Saved settings** for each report, a **report log**, and a **batch**: one report for every portfolio, in a zip.
+- More periods: months, calendar years, and the last 3 months to 5 years.
+- The dashboard sets the portfolio's day beside the Nifty 50 and the Sensex.
+### Changed
+- In a PDF, columns take the width their figures need: long figures and dates no longer break across lines.
+### Fixed
+- A company known by its symbol, such as *ONGC Limited*, and shares of the NSE's SME list are recognised, so they have prices on past days.
+
 ## [v3.2.3] - 2026-12-26
 A fourth reading of 3.0, 3.1 and 3.2, by thousands of random records and damaged files.
 ### Fixed

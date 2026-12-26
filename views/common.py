@@ -124,7 +124,7 @@ def scope(desk: Desk) -> Scope | None:
     if now:
         try:
             kind, key = now
-            if kind == "family" and any(f["id"] == key for f in families) or desk.members(now):
+            if kind == "family" and any(f["id"] == key for f in families) or kind == "strategy" and desk.strategy(key) or desk.members(now):
                 return now
         except AccessError:
             pass
@@ -134,6 +134,8 @@ def scope(desk: Desk) -> Scope | None:
 
 def scope_family(desk: Desk, at: Scope) -> int:
     kind, key = at
+    if kind == "strategy":
+        return desk.strategy(key)["family_id"]
     if kind == "family":
         return key
     if kind == "portfolio":
@@ -148,6 +150,8 @@ def scope_name(desk: Desk, at: Scope) -> str:
     kind, key = at
     if kind == "portfolio":
         return desk.portfolio(key)["name"]
+    if kind == "strategy":
+        return desk.strategy(key)["name"]
     family = scope_family(desk, at)
     if kind == "family":
         return next(f["name"] for f in desk.families() if f["id"] == key)
@@ -179,22 +183,39 @@ def year_start(d: date) -> date:
     return date(d.year if d.month >= 4 else d.year - 1, 4, 1)
 
 
-def period(desk: Desk, at: Scope, key: str, left, right, start: str = "This financial year") -> tuple[date, date]:
-    """Choose the days, as MProfit does; ``left`` and ``right`` hold the two dates when they are the reader's own."""
+def preset(key: str, value: Any) -> None:
+    """A widget's first value, given so that it can be set again from elsewhere: a saved setting, another page."""
+    if key not in st.session_state:
+        st.session_state[key] = value
+
+
+def period(desk: Desk, at: Scope, key: str, left, right, start: str = "This financial year", more: bool = False) -> tuple[date, date]:
+    """Choose the days, as MProfit does; ``left`` and ``right`` hold the two dates when they are the reader's own. ``more``: months, calendar
+    years, and the years up to today as well."""
     now, first = today(), year_start(today())
     choices = {"This financial year": (first, now), "Last financial year": (date(first.year - 1, 4, 1), first - timedelta(days=1)),
                "All to date": (date(1950, 1, 1), now), "Own dates": None}
     begun = min((t.date for p in desk.members(at) for t in desk.txns(p)), default=now)
+    if more:
+        from core.tax import after
+        month = date(now.year, now.month, 1)
+        choices |= {"This month": (month, now), "Last month": (after(month, -1), month - timedelta(days=1)), "This calendar year": (date(now.year, 1, 1), now),
+                    "Last calendar year": (date(now.year - 1, 1, 1), date(now.year - 1, 12, 31))}
+        choices |= {name: (after(now, -n) + timedelta(days=1), now) for name, n in (("Last 3 months", 3), ("Last 1 year", 12), ("Last 2 years", 24),
+                                                                                  ("Last 3 years", 36), ("Last 5 years", 60))}
     choices |= {f"{y}-{(y + 1) % 100:02d}": (date(y, 4, 1), date(y + 1, 3, 31)) for y in range(first.year - 2, year_start(begun).year - 1, -1)}
-    pick = st.selectbox("Period", list(choices), index=list(choices).index(start), key=f"{key}_period")
+    if st.session_state.get(f"{key}_period", start) not in choices:        # a year this portfolio does not have
+        st.session_state.pop(f"{key}_period", None)
+    preset(f"{key}_period", start)
+    pick = st.selectbox("Period", list(choices), key=f"{key}_period")
     if choices[pick]:
         since, until = choices[pick]
-        if pick == "All to date":
-            since = begun
-        return since, until
+        return (begun if pick == "All to date" else since), until
     # Neither box limits the other: a limit that moves would throw away what was chosen in it.
-    days = [place.date_input(label, value=start_on, min_value=date(1950, 1, 1), max_value=now, key=f"{key}_{label.lower()}", format="DD/MM/YYYY")
-            for place, label, start_on in ((left, "From", first), (right, "To", now))]
+    for label, start_on in (("from", first), ("to", now)):
+        preset(f"{key}_{label}", start_on)
+    days = [place.date_input(label, min_value=date(1950, 1, 1), max_value=now, key=f"{key}_{label.lower()}", format="DD/MM/YYYY")
+            for place, label in ((left, "From"), (right, "To"))]
     return min(days), max(days)
 
 
@@ -202,6 +223,38 @@ def period(desk: Desk, at: Scope, key: str, left, right, start: str = "This fina
 def exchange_day(d: date):
     from core import market
     return market.last_session(d)
+
+
+@st.cache_resource(show_spinner=False)
+def _closes() -> dict:
+    return {}
+
+
+def closes(days: list[date]) -> dict:
+    """Day → (its latest session, that session's closes). A past close never changes, so it is read once; one still to come is asked for again."""
+    import sys
+    from concurrent.futures import ThreadPoolExecutor
+    from time import time
+
+    from core import market
+    kept, now = _closes(), today()
+    wanted = [d for d in dict.fromkeys(days) if d not in kept or kept[d][2] < time()]
+
+    def read(d: date):
+        on, f = market.last_session(d)
+        if on is None:
+            return None
+        f = f[["SYMBOL", "ISIN", "CLOSE", "PREV"]].copy()
+        for c in ("SYMBOL", "ISIN"):    # the same words every day: kept once
+            f[c] = [sys.intern(x) for x in f[c]]
+        return on, f, time() + 3600 if on != d and (now - d).days < 6 else float("inf")
+    with ThreadPoolExecutor(6) as pool:
+        for d, got in zip(wanted, pool.map(read, wanted)):
+            if got:
+                kept[d] = got
+    while len(kept) > 200:
+        kept.pop(next(iter(kept)))
+    return {d: kept[d][:2] for d in days if d in kept}
 
 
 @st.cache_data(show_spinner=False, max_entries=1, ttl=86400)
@@ -250,19 +303,95 @@ def tax_choice(desk: Desk, at: Scope, equity: bool, stripping: bool):
 def quotes_on(desk: Desk, at: Scope, d: date) -> tuple[dict[str, tuple[float, float]], date | None]:
     """The exchange's closing prices on a past day, as they were, so they agree with the quantities held then."""
     with st.spinner("Reading that day's prices"):
-        on, f = exchange_day(d)
-    if on is None:
-        exchange_day.clear()
-        return {}, None
-    by_symbol = {s: (c, p) for s, c, p in zip(f["SYMBOL"], f["CLOSE"], f["PREV"])}
-    by_isin = {i: (c, p) for i, c, p in zip(f["ISIN"], f["CLOSE"], f["PREV"]) if i}
-    from core import listing
+        got = Past(desk, [d])
+    return got.quotes(d), got.on(d)
+
+
+class Past:
+    """The record's shares at the closes of past days, all read at once."""
+
+    def __init__(self, desk: Desk, days: list[date]):
+        from core import listing
+        from views.portfolio import listed
+        self.days = closes([d for d in days if d < today()])
+        self._made: dict[date, dict] = {}
+        self._assets = desk.assets()
+        self._meant = listing.match([a["name"] for a in self._assets.values() if not a["symbol"]], listed())    # sold long ago, so never given a symbol
+
+    def on(self, d: date) -> date | None:
+        return self.days[d][0] if d in self.days else None
+
+    @staticmethod
+    def key(a: dict) -> str:
+        return a["symbol"] or f"name:{a['name']}"
+
+    def quotes(self, d: date) -> dict[str, tuple[float, float]]:
+        if d not in self.days:
+            return {}
+        if d not in self._made:
+            f = self.days[d][1]
+            by_symbol = {s: (c, p) for s, c, p in zip(f["SYMBOL"], f["CLOSE"], f["PREV"])}
+            by_isin = {i: (c, p) for i, c, p in zip(f["ISIN"], f["CLOSE"], f["PREV"]) if i}
+            out = {}
+            for a in self._assets.values():
+                symbol, isin = (a["symbol"], a["isin"]) if a["symbol"] else self._meant.get(a["name"], ("", ""))
+                if got := by_isin.get(isin) or by_symbol.get(symbol):
+                    out[self.key(a)] = got
+            self._made[d] = out
+        return self._made[d]
+
+
+# ── earnings ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+@st.cache_data(show_spinner=False, max_entries=16, ttl=21600)
+def _index(symbol: str, day: date):
+    from core import indices
+    got = indices.history(symbol)
+    return (got.days, got.close) if got else None
+
+
+def measure(desk: Desk, what: str):
+    """An index or a blend, with its history; None when that could not be read."""
+    from core.indices import Index
+    from core.performance import Measure
+    parts = []
+    for symbol, weight in desk.weights(what).items():
+        got = _index(symbol, today())
+        if got is None:
+            _index.clear(symbol, today())
+            return None
+        parts.append((Index(*got), float(weight) / 100))
+    return Measure(desk.measures()[what], tuple(parts)) if parts else None
+
+
+#: How the kinds of asset are named where they are read, not taxed.
+KIND = {"EQUITY": "Shares and equity funds", "OTHER": "Gold, silver and overseas funds", "DEBT": "Debt funds"}
+
+
+def teller(desk: Desk, at: Scope, quotes: dict, days: list[date], what: str = "", **how):
+    """What core/performance.py asks for: holdings and prices on these days, the kinds of asset, and the index ``what``."""
+    from core import tax
+    from core.performance import Told
     from views.portfolio import listed
-    assets = list(desk.assets().values())
-    meant = listing.match([a["name"] for a in assets if not a["symbol"]], listed())     # sold long ago, so never given a symbol
-    out = {}
-    for a in assets:
-        symbol, isin = (a["symbol"], a["isin"]) if a["symbol"] else meant.get(a["name"], ("", ""))
-        if got := by_isin.get(isin) or by_symbol.get(symbol):
-            out[a["symbol"] or f"name:{a['name']}"] = got
-    return out, on
+    assets, df = desk.assets(), listed()
+    index = dict(zip(df["SYMBOL"], df["INDEX"])) if len(df) else {}
+    kinds = {k: KIND[tax.class_of(a["name"], a["isin"], index.get(a["symbol"], ""), a["tax"])] for k, a in assets.items()}
+    moved = {t.date for p in desk.members(at) for t in desk.txns(p) if t.kind in ("TRANSFER_IN", "TRANSFER_OUT", "MERGER", "DEMERGER")}
+    first, last = min(days, default=today()), max(days, default=today())
+    with st.spinner("Reading the prices of those days"):
+        past = Past(desk, [*days, *(d for d in moved if first < d <= last)])
+    made: dict[date, list] = {}
+
+    def held(d: date) -> list:
+        if d not in made:
+            made[d] = desk.holdings(at, quotes) if d >= today() else desk.holdings(at, past.quotes(d), d)
+        return made[d]
+
+    def worth(asset: int, d: date) -> Decimal | None:
+        got = (quotes if d >= today() else past.quotes(d)).get(past.key(assets[asset]))
+        return Decimal(str(got[0])) if got and got[0] == got[0] else None
+    return Told(held, worth, kinds.get, measure(desk, what) if what else None, **how)
+
+
+def unpriced(told, days: list[date]) -> list[str]:
+    """Shares that stand at cost on one of these days, for want of a price."""
+    return sorted({h.name for d in days for h in told.held(d) if h.source == "cost"}, key=str.casefold)

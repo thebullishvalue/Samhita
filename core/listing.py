@@ -13,7 +13,7 @@ import re
 import pandas as pd
 import requests
 
-_BASE = "https://nsearchives.nseindia.com/content/equities/"
+_BASE = "https://nsearchives.nseindia.com/"
 _AGENT = {"User-Agent": "Mozilla/5.0"}
 _SAME = {"serv": "services", "corp": "corporation", "co": "company"}
 _PLAIN = {"limited", "ltd", "the", "company", "of", "and", "growth", "plan", "fund", "etf"}
@@ -46,8 +46,9 @@ def _index_key(name: str) -> str:
 def fetch(http=requests) -> pd.DataFrame:
     """SYMBOL, NAME, ISIN, INDEX (for ETFs) of what the NSE lists. Empty when the exchange does not answer."""
     out = []
-    for file, cols in (("EQUITY_L.csv", ["SYMBOL", "NAME OF COMPANY", "ISIN NUMBER", None]),
-                       ("eq_etfseclist.csv", ["Symbol", "Underlying Asset", "ISINNumber", "Underlying Asset"])):
+    for file, cols in (("content/equities/EQUITY_L.csv", ["SYMBOL", "NAME OF COMPANY", "ISIN NUMBER", None]),
+                       ("content/equities/eq_etfseclist.csv", ["Symbol", "Underlying Asset", "ISINNumber", "Underlying Asset"]),
+                       ("emerge/corporates/content/SME_EQUITY_L.csv", ["SYMBOL", "NAME_OF_COMPANY", "ISIN_NUMBER", None])):
         try:
             r = http.get(_BASE + file, timeout=20, headers=_AGENT)
             r.raise_for_status()
@@ -56,7 +57,7 @@ def fetch(http=requests) -> pd.DataFrame:
             out.append(pd.DataFrame({n: df[c].str.strip() if c else "" for n, c in zip(("SYMBOL", "NAME", "ISIN", "INDEX"), cols)}))
         except Exception:               # noqa: BLE001 — without the list a symbol is chosen by hand
             continue
-    return pd.concat(out, ignore_index=True).fillna("") if out else pd.DataFrame(columns=["SYMBOL", "NAME", "ISIN", "INDEX"])
+    return pd.concat(out, ignore_index=True).fillna("").drop_duplicates("SYMBOL") if out else pd.DataFrame(columns=["SYMBOL", "NAME", "ISIN", "INDEX"])
 
 
 def match(names: list[str], listed: pd.DataFrame) -> dict[str, tuple[str, str]]:
@@ -67,9 +68,15 @@ def match(names: list[str], listed: pd.DataFrame) -> dict[str, tuple[str, str]]:
         companies.setdefault(key(name), set()).add((symbol, isin))
         if index:
             funds.setdefault((isin[:6], _index_key(index)), set()).add((symbol, isin))
+    symbols = {s.lower(): (s, i) for s, i in zip(listed["SYMBOL"], listed["ISIN"])}
     out = {}
     for name in names:
         got = companies.get(key(name), set())
+        alone = re.fullmatch(r"(\w{3,})\s+(limited|ltd\.?)", name.strip().lower())
+        if not got and alone and alone[1] in symbols:               # a company known by its symbol: ONGC Limited
+            it = symbols[alone[1]]
+            if not any(alone[1] == n.split(" ")[0].lower() and s != it[0] for s, n in zip(listed["SYMBOL"], listed["NAME"])):
+                got = {it}
         low = " ".join(_words(name))
         house = next((h for h in _HOUSES if low.startswith(h + " ")), None)
         if len(got) != 1 and house and "etf" in low.split() + ["etf"] * ("nifty" in low or "bse" in low):

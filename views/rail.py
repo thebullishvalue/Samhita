@@ -33,6 +33,7 @@ def render(desk: Desk) -> None:
     options: dict[tuple, str] = {("family", family): "All portfolios" if len(families) > 1 else names[family]}
     options |= {("group", g["id"]): f"{g['name']} · group" for g in desk.groups(family)}
     options |= {("entity", e["id"]): f"{e['name']} · person" for e in desk.entities(family)}
+    options |= {("strategy", s["id"]): f"{s['name']} · {'goal' if s['goal'] else 'strategy'}" for s in desk.strategies(family)}
     options |= {("portfolio", p["id"]): p["name"] + (" · locked" if p["locked"] else "") + (" · set aside" if p["aside"] else "")
                 for p in desk.portfolios(family)}
     keys = list(options)

@@ -138,6 +138,7 @@ class Record:
         self._con: sqlite3.Connection | None = None
         self.version = 0                # changes with every save; what was worked out from the record is kept by it
         self.memo: dict = {}
+        self.waiting: list[tuple] = []          # small notes that go in with the next save
 
     def open(self) -> None:
         """Load the stored record. On failure nothing is opened, so an empty record can never replace the real one."""

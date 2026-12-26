@@ -553,7 +553,7 @@ User ──(access)── Family ── Portfolio ── Transaction
 | **Unrealised gain** | Current value − amount invested |
 | **Realised gain** | Sale amount − cost of what was matched |
 | **Total gain** | Closing value + outflow + income − inflow − opening value. **Percentage:** over the money put in |
-| **XIRR** | The yearly rate at which every inflow, outflow and income, with the closing value, nets to nothing. Net of charges. For a period, the opening value counts as put in on its first day |
+| **XIRR** | The yearly rate at which every inflow, outflow and income, with the closing value, nets to nothing. Net of charges. For a period, the opening value counts as put in at the close of the day before it |
 | **Under twelve months** | The report's own choice, as in MProfit: absolute gain or XIRR. Samhita starts on **absolute** |
 | **Benchmark return** | The same cash flows, on the same dates, in the index or blend; then its XIRR |
 | **Index CAGR** | The index's own yearly growth over the period |
@@ -683,7 +683,7 @@ each portfolio is imported.
 | **3.0 The working screen** | `samhita-data`; sign-in, **users and access**; families, entities, portfolios, groups; the table, asset menu, transactions; contract note form; **stocks, ETFs, traded bonds, NCDs**; prices by hand; **MProfit's export**; opening balances; the workbook brought in; portfolio summary; audit | Value equals today's Samhita to the paisa. Two users save at once and nothing is lost. A user sees only what was ticked |
 | **3.1 Import and reconcile** | Broker templates and both broker files; reconcile; transaction reports | Files import; again, nothing changes. Quantities equal the broker's. **Built** |
 | **3.2 Corporate actions, income and tax** | Auto and manual actions; interest and dividends; capital gains reports; ClearTax and Winman; due dates; lock | MProfit's examples pass. One year agrees with MProfit's own report, line by line |
-| **3.3 Analytics and performance** | Dashboard's three views; XIRR; benchmarks and blends; Prime reports; saved settings; batch; strategies and goals; advisers | XIRR agrees with MProfit's for the same transactions |
+| **3.3 Analytics and performance** | Dashboard's three views; XIRR; benchmarks and blends; Prime reports; saved settings; batch; strategies and goals; advisers | XIRR agrees with MProfit's for the same transactions. **Built**; MProfit's own XIRR report is still awaited for the comparison |
 | **3.4 Funds and exposure** | Mutual funds and their statement; equity exposure; categories; global reports; PDF contract notes | Exposure adds up to the holdings |
 | **3.5 All other savings** | Deposits, retirement, insurance, gold, property, private equity | The whole net worth on one screen |
 | **3.6 PMS, AIF, international, F&O** | | |
@@ -770,7 +770,7 @@ files in the second phase.
 | Charges can be un-transferred; Edit and Delete leave a trail | The user sees MProfit's behaviour; nothing is lost beneath |
 | Sales with no purchase are listed above the gains total | MProfit leaves them out silently |
 
-**3.0, 3.1 and 3.2 are built**, for stocks and ETFs. Next is 3.3. `samhita-data` exists and is private. Names of people and accounts are entered in the app, never in the code.
+**3.0 to 3.3 are built**, for stocks and ETFs. Next is 3.4. `samhita-data` exists and is private. Names of people and accounts are entered in the app, never in the code.
 
 ---
 

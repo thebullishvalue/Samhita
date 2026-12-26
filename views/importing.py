@@ -492,7 +492,7 @@ def _log(desk: Desk) -> None:
     live = [r for r in rows if not r["undone_at"] and desk.can(r["portfolio_id"], "import")]
     if live:
         with st.container(key="import-undo", horizontal=True, vertical_alignment="bottom"):
-            pick = st.selectbox("Undo an import", live, index=None, placeholder="Choose the import to undo",
+            pick = st.selectbox("Undo an import", live, index=None, placeholder="Choose the import to undo", label_visibility="collapsed",
                                 format_func=lambda r: f"{r['portfolio']} · {r['added']:,} added · {r['file']}")
             if st.button("Undo it", disabled=pick is None):
                 attempt(lambda: desk.undo_import(pick["id"]), "Import undone")

@@ -56,6 +56,10 @@ def _said(desk: Desk, tid: int, n: int) -> None:
 def _found(desk: Desk, at: Scope) -> None:
     mine = {p["id"] for p in writable(desk)}
     pids = [p for p in desk.members(at) if p in mine]
+    if at[0] == "strategy":
+        render_empty_state("They follow by themselves", "Add bonuses, splits and dividends to the portfolio itself, chosen in the rail. A strategy takes its part of them.",
+                           eyebrow="Corporate actions")
+        return
     if not pids:
         render_empty_state("Locked, or not yours to change", "Choose another portfolio in the rail.", eyebrow="Corporate actions")
         return

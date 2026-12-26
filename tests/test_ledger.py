@@ -314,10 +314,11 @@ def test_a_sale_with_no_purchase_adds_nothing_to_the_return(owner, two):
 def test_names_are_matched_only_when_certain():
     listed = pd.DataFrame([("ALPHA", "Alpha Industries Limited", "INE1", ""), ("BETA", "Beta & Co Limited", "INE2", ""),
                            ("AUTOX", "Nifty Auto Index", "INF109AAAA", "Nifty Auto Index"), ("M50", "Nifty 50", "INF247A", "Nifty 50"),
-                           ("M500", "Nifty 500", "INF247B", "Nifty 500")], columns=["SYMBOL", "NAME", "ISIN", "INDEX"])
+                           ("M500", "Nifty 500", "INF247B", "Nifty 500"), ("OGC", "Oil & Gas Company Limited", "INE3", ""),
+                           ("DELTA", "Dee Works Limited", "INE4", ""), ("DELTACORP", "Delta Corp Limited", "INE5", "")], columns=["SYMBOL", "NAME", "ISIN", "INDEX"])
     got = listing.match(["Alpha Industries Ltd", "Beta and Co", "ICICI Prudential Nifty Auto ETF", "Motilal Oswal Nifty 50 ETF",
-                         "Kotak Nifty Auto ETF", "Alpha"], listed)
-    assert {k: v[0] for k, v in got.items()} == {"Alpha Industries Ltd": "ALPHA", "Beta and Co": "BETA",
+                         "Kotak Nifty Auto ETF", "Alpha", "OGC Limited", "Delta Limited"], listed)
+    assert {k: v[0] for k, v in got.items()} == {"Alpha Industries Ltd": "ALPHA", "Beta and Co": "BETA", "OGC Limited": "OGC",
                                                  "ICICI Prudential Nifty Auto ETF": "AUTOX", "Motilal Oswal Nifty 50 ETF": "M50"}
 
 
