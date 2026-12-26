@@ -82,3 +82,23 @@ def test_a_day_is_marked_once_at_its_close_and_one_with_no_market_at_the_next():
     x, y, words = samhita._marks(closes, done, True)
     assert y == [11.0, 12.0] and words[0] == "4 at ₹175.00"
     assert samhita._marks(closes, done, False)[1] == [10.0]
+
+
+def test_a_price_is_asked_for_only_where_the_market_gives_none_or_tax_needs_one(desk, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(page, "kinds", lambda d: {k: "Single companies" for k in d.assets()})
+    monkeypatch.setattr(page, "ledger_table", lambda columns, groups, **k: seen.update({r["id"]: r["can"] for g in groups for r in g["rows"]}))
+    desk.import_rows(1, [Row(1, date(2017, 5, 5), "BUY", "Old Ltd", D(1), D(10), D(10))], "c.csv", "test")
+    ids = {a["name"]: k for k, a in desk.assets().items()}
+    held = desk.holdings(AT, {f"name:{n}": (100.0, 99.0) for n in ("Alpha Ltd", "Old Ltd")})
+    page.table(desk, held, [], AT)
+    assert {n: "price" in seen[str(k)] for n, k in ids.items()} == {"Alpha Ltd": False, "Beta Ltd": True, "Old Ltd": True}
+    asked = []
+    monkeypatch.setattr(page, "_ask", lambda **what: asked.append(what.get("for_tax")))
+    page._act(desk, "price", str(ids["Old Ltd"]), held)
+    page._act(desk, "price", str(ids["Beta Ltd"]), held)
+    assert asked == [True, False]
+
+
+def test_each_portfolio_says_how_much_is_of_the_long_term(desk):
+    assert page.lots(desk, AT, alpha(desk), None)[0]["cells"]["term"] == ["6 long term", "5 short term"]

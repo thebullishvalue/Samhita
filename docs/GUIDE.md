@@ -198,7 +198,7 @@ file asks once which column is which.
   certain is asked for, and its trades wait until it is chosen.
 - A file whose columns were matched wrongly has **Match its columns again** beside it.
 - MProfit's export and the broker's files may come in either order. If a share still stands under two names, **Join**
-  makes them one: *Trades* lists those it finds, and a share's *Details* offers it.
+  makes them one: *Trades* lists those it finds, and *Correct* on a share's page offers it.
 - Bonds, and sheets whose columns differ from the first, are set aside and named.
 - The client's code is remembered with its portfolio, so the next file goes to the same place.
 - Trades already here from MProfit's export or typed by hand are left out, unless you tick them.
@@ -214,7 +214,7 @@ file asks once which column is which.
 
 ### Tax reports
 
-*Reports › Capital gains* uses the law of each day of sale. Shares and equity funds stand apart from gold, silver, debt and overseas funds; if one is on the wrong side, change it under its *Details*. A sale with no purchase in the record is named above the report and is not counted.
+*Reports › Capital gains* uses the law of each day of sale. Shares and equity funds stand apart from gold, silver, debt and overseas funds; if one is on the wrong side, change it with *Correct* on its page. A sale with no purchase in the record is named above the report and is not counted.
 
 The ClearTax and Winman files have the columns of those programs' own sheets. Copy the figures across and leave blank columns blank. The return's Schedule 112A has its own template on the portal, which changes by year.
 

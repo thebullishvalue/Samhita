@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.4.1] - 2026-12-26
+### Changed
+- **A price is asked for only where the market gives none**, or for 31 January 2018 on a share held since before it, which tax needs. Every other price comes by itself.
+- A share's symbol, ISIN and kind stand on one line above its name, with *Correct* for a wrong name, symbol or tax class.
+- The chart on a share's page has no toolbar over it.
+- What is left of each purchase says, for each portfolio, how much would be sold as long and as short term. The chart says what its marks mean.
+### Removed
+- The share's *Details* tab. It was three repair forms, and answered no question.
+
 ## [v4.4.0] - 2026-12-26
 ### Added
 - **A share's own page answers what was paid, what it is worth and what it did.** All that was gained on it, split into what is held, what was sold and dividends,

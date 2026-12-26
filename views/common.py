@@ -188,7 +188,7 @@ def writable(desk: Desk, right: str = "write") -> list[dict]:
 
 
 #: The views within a place, and of an open share. The first is what it opens on.
-TABS = {"share": ("Overview", "Transactions", "Details"), "performance": ("Return", "Risk"), "update": ("Trades", "Corporate actions", "Check with broker"),
+TABS = {"share": ("Overview", "Transactions"), "performance": ("Return", "Risk"), "update": ("Trades", "Corporate actions", "Check with broker"),
         "settings": ("Portfolios", "Strategies", "Advisers", "Benchmarks", "People", "Reports", "The record")}
 
 

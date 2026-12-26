@@ -156,15 +156,16 @@ are analysis, which this record does not offer.
 ### A share — *what did we pay, what is it worth, what did it do?*
 
 Opened from any name. Its header says the price and all that was gained on it; then what it is worth, the gain on what is held, the gain on what was sold, dividends, and XIRR.
-The three gains add up to the one in the header, and every share's to the whole on Overview. Three tabs:
+The three gains add up to the one in the header, and every share's to the whole on Overview. Two tabs:
 
 | Tab | Holds |
 |---|---|
 | **Overview** | Its price, with our cost and every buy and sale marked on it. Then what is left of each purchase, under the portfolio that holds it: date, days held, cost, gain, value, and whether a sale now is of the short or the long term |
 | **Transactions** | Its register, with the balance after each |
-| **Details** | Symbol, ISIN, kind; name, symbol and tax class; price by hand; join with another |
 
 *Who holds it* and *Lots* were to be two things in two tabs. Purchases that stand under their portfolio answer both.
+*Tried and dropped:* a tab of *Details*, with forms for the name and the price. It answered no question, and asked for a price the market gives. What identifies a share stands
+on one line above its name; *Correct* mends a wrong one; *Set price* is offered only where the market has none.
 
 ### Performance — *how are we doing, against what, and why?*
 
@@ -263,7 +264,7 @@ Nothing is lost. Every page, tab and button of 3.3.3, and its place.
 | · Buy or sell · Other transaction · Import | Add |
 | · Corporate actions · Enter missing purchases | *Update* |
 | · All transactions | The rail |
-| · a holding: figures, register, Set price | The share: header, Transactions, Details |
+| · a holding: figures, register, Set price | The share: header, Transactions; the price only where the market gives none |
 | **Transactions** · table, kind, period | Transactions |
 | · Delete many · Transfer charges | Transactions › ⋯ |
 | **Import** · files, preview, columns, names, symbols | *Update* › Trades |

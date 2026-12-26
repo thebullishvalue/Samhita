@@ -9,7 +9,7 @@ from html import escape
 import streamlit as st
 
 from core import tax
-from core.engine import PURCHASES, SALES, ZERO
+from core.engine import FAIR_DAY, PURCHASES, SALES, ZERO
 from core.strategy import CHOSEN
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
 from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail
@@ -30,7 +30,7 @@ _MENU = [
     dict(id="add:SPLIT", label="Split", when="write"), dict(id="add:DIVIDEND", label="Dividend", when="write"), dict(id="actions", label="Corporate actions", when="write"),
     dict(id="add:DEMERGER", label="Demerger", when="write"), dict(id="add:MERGER", label="Merger", when="write"),
     dict(id="add:TRANSFER_OUT", label="Transfer to another portfolio", when="write"), dict(id="add:", label="Any other", when="write"),
-    dict(label="Share"), dict(id="price", label="Set price", when="write"), dict(id="details", label="Details"),
+    dict(label="Share", when="write"), dict(id="price", label="Set price", when="price"), dict(id="share", label="Correct name or symbol", when="write"),
 ]
 #: How the list may be grouped. MProfit has it by asset class.
 _GROUPED = {"kind": "By kind", "portfolio": "By portfolio", "person": "By person", "": "Not grouped"}
@@ -73,11 +73,17 @@ def grouped(desk: Desk, held: list[Holding], by: str) -> list[tuple[str, list[Ho
     return sorted(out.items(), key=lambda x: -sum(h.value for h in x[1]))
 
 
+def _old(desk: Desk, at: Scope) -> set[int]:
+    """The shares held here by 31 January 2018. Tax asks for that day's price, and only for these."""
+    return {t.asset for p in desk.members(at) for t in desk.txns(p) if (t.acquired or t.date) <= FAIR_DAY}
+
+
 def table(desk: Desk, held: list[Holding], gone: list[Holding], at: Scope, by: str = "", key: str = "holdings") -> tuple[str, str] | None:
     """``gone``: what is sold out, under a heading of its own."""
     names = {p: desk.portfolio(p)["name"] for p in desk.members(at)}
     can_write = any(desk.can(p, "write") for p in desk.members(at))
     total = _sum("Net worth", held)
+    old = _old(desk, at)
     groups = []
     for name, mine in [*grouped(desk, held, by), *([("Sold out", gone)] if gone else [])]:
         rows = []
@@ -89,7 +95,8 @@ def table(desk: Desk, held: list[Holding], gone: list[Holding], at: Scope, by: s
                     k_cells, _, k_tones, _ = _figures(part, part.prev is not None, total.value)
                     kids.append({"id": f"{h.asset}-{part.portfolio}", "cells": {**k_cells, "name": names[part.portfolio]}, "tone": k_tones})
             rows.append({"id": str(h.asset), "cells": {**cells, "name": [h.name, h.symbol]}, "sort": sort, "tone": tones, "tip": tip,
-                         "find": f"{h.name} {h.symbol}", "kids": kids, "can": ["write"] if can_write else []})
+                         "find": f"{h.name} {h.symbol}", "kids": kids,
+                         "can": ["write", *(["price"] if h.asset in old or h.qty and h.source != "market" else [])] if can_write else []})
         head = {"id": name or "all", "label": name, "rows": rows, "cells": {"name": [name, f"{len(rows)} sold out" if mine is gone else f"{len(rows)} held"]}}
         if mine is not gone:
             cells, _, tones, _ = _figures(_sum(name, mine), True, total.value)
@@ -132,7 +139,7 @@ def render(desk: Desk, at: Scope, quotes: Quotes, retry, price) -> None:
                meta=" · ".join(x for x in (f"{len(held)} held" * (which != "Sold out"), f"{len(gone)} sold out" * (which != "Held")) if x)):
         chosen = table(desk, held if which != "Sold out" else [], gone if which != "Held" else [], at, by, f"holdings_{by}")
     if chosen:
-        _act(desk, at, *chosen)
+        _act(desk, *chosen, held)
 
 
 def _sold_out(desk: Desk, at: Scope, held: list[Holding]) -> list[Holding]:
@@ -194,10 +201,10 @@ def _ask(**what) -> None:
 
 
 #: What opens a share, and at which of its views.
-_TABS = {"open": "Overview", "register": "Transactions", "details": "Details"}
+_TABS = {"open": "Overview", "register": "Transactions"}
 
 
-def _act(desk: Desk, at: Scope, act: str, row: str) -> None:
+def _act(desk: Desk, act: str, row: str, held: list[Holding]) -> None:
     aid = int(row)
     if aid not in desk.assets():
         return
@@ -206,6 +213,8 @@ def _act(desk: Desk, at: Scope, act: str, row: str) -> None:
         st.rerun()
     if act == "actions":
         go("update", "Corporate actions", _ca_asset=aid, ca_view="From the exchange")
+    if act == "price":          # with a price from the market, or nothing held, only the day that tax asks about is left
+        return _ask(kind=act, asset=aid, for_tax=not any(h.asset == aid and h.source != "market" for h in held))
     _ask(kind=act, asset=aid)
 
 
@@ -274,6 +283,12 @@ def term(cls: str, bought: date, on: date) -> tuple[str, str]:
     return ("Long term", f"since {last + timedelta(days=1):%d %b %Y}") if on > last else ("Short term", f"long from {last + timedelta(days=1):%d %b %Y}")
 
 
+def _terms(some: list[tuple[Decimal, str]]) -> list[str]:
+    """How many of these would be of the long term, and how many of the short."""
+    total = {k: sum((q for q, t in some if t == k), ZERO) for k in ("Long term", "Short term")}
+    return [f"{count(q)} {k.lower()}" for k, q in total.items() if q]
+
+
 def lots(desk: Desk, at: Scope, aid: int, price: Decimal | None) -> list[dict]:
     """What is left of each purchase, oldest first, for each portfolio that holds the share: as the rows of a table."""
     asset, df, on = desk.assets()[aid], listed(), today()
@@ -288,18 +303,19 @@ def lots(desk: Desk, at: Scope, aid: int, price: Decimal | None) -> list[dict]:
         own = sorted(desk.book(pid).lots.get(aid, ()), key=lambda x: (x.acquired, x.txn))
         if not own:
             continue
-        rows = []
+        rows, trading = [], desk.portfolio(pid)["trading"]
         for i, x in enumerate(own):
             row = cells(x.qty, x.cost)
             days = (on - x.acquired).days
             row["cells"] |= {"name": [f"{x.acquired:%d %b %Y}", f"{days:,} day{'' if days == 1 else 's'}{' · bonus' if x.bonus else ''}"],
-                             "term": ["Business income", ""] if desk.portfolio(pid)["trading"] else list(term(cls, x.acquired, on))}
+                             "term": ["Business income", ""] if trading else list(term(cls, x.acquired, on))}
             value = x.qty * price if price is not None else x.cost
             rows.append({"id": f"{pid}-{i}", "plain": True, **row, "sort": {
                 "name": x.acquired.toordinal(), "qty": float(x.qty), "each": float(x.cost / x.qty), "cost": float(x.cost), "gain": float(value - x.cost), "value": float(value)}})
         name = desk.portfolio(pid)["name"]
         group = cells(sum((x.qty for x in own), ZERO), sum((x.cost for x in own), ZERO))
-        group["cells"] |= {"name": [name, f"{len(own)} purchase{'' if len(own) == 1 else 's'}"], "term": ""}
+        group["cells"] |= {"name": [name, f"{len(own)} purchase{'' if len(own) == 1 else 's'}"], "term": ["Business income", ""] if trading else _terms(
+            [(x.qty, term(cls, x.acquired, on)[0]) for x in own])}
         out.append({"id": str(pid), "label": name, "rows": rows, **group})
     if len(out) == 1:
         out[0]["label"] = ""
@@ -313,15 +329,22 @@ def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding], price) -> Non
     """One share: what was paid, what it is worth, and what it did."""
     asset = desk.assets()[aid]
     h = next((x for x in held if x.asset == aid), None)
-    with st.container(key="ledger-back"):
+    with st.container(key="ledger-back", horizontal=True, vertical_alignment="center", gap="small"):
         if st.button("Holdings", icon=":material/arrow_back:", type="tertiary", key="to_holdings"):
             st.session_state["holding"] = None
             st.rerun()
+        with st.container(key="share-facts", width="stretch"):
+            st.markdown(f'<div class="facts">{" · ".join(escape(x) for x in (asset["symbol"], asset["isin"], kinds(desk)[aid]) if x)}</div>', unsafe_allow_html=True)
+        if writable(desk):
+            if h and h.source != "market" and st.button("Set price", type="tertiary", key="share_price", help="The market gives none for this share"):
+                _ask(kind="price", asset=aid)
+            if st.button("Correct", icon=":material/edit:", type="tertiary", key="share_correct", help="Its name, symbol or tax class, or join it with another"):
+                _ask(kind="share", asset=aid)
     every = desk.register(at, aid)
     r = desk.returns(at, h.value if h else ZERO, asset=aid)
     whose, first = escape(scope_name(desk, at)), min(date.fromisoformat(x["date"]) for x in every)
     before = rate(h.today, h.value - h.today) if h and h.prev is not None else None
-    said = ("" if not h else "No price is known, so it stands at cost. " if h.price is None else f"₹{money(h.price)} a share{f', {percent(before)} today' if before is not None else ''}. ")
+    said = ("" if not h else "No price is known, so it stands at cost. " if h.price is None else f"₹{money(h.price)} a share{', set by hand' if h.source == 'hand' else f', {percent(before)} today' if before is not None else ''}. ")
     earned = "stands where it began on it" if not tone(r["gain"]) else f"has {'gained' if r['gain'] > 0 else 'lost'} ₹{money(abs(r['gain']), 0)} on it"
     title(asset["name"], f"{said}{whose} {earned} since {first:%d %b %Y}{'' if h else ', and has sold it all'}.")
     render_kpi_strip([
@@ -332,13 +355,10 @@ def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding], price) -> Non
         dict(label="Dividends", value=f"₹{money(r['income'], 0)}" if r["income"] else NONE, subtext="Received"),
         dict(label="XIRR", value=a_year(r["xirr"] * 100) if r["xirr"] is not None else NONE, subtext="A year, on all of it", color_class=_colour(r["xirr"] or 0)),
     ], key="kpi-holding")
-    tab = tabs("share")
-    if tab == "Overview":
+    if tabs("share") == "Overview":
         _worth(desk, at, aid, h, every, price)
-    elif tab == "Transactions":
-        _history(desk, at, aid, every)
     else:
-        _details(desk, aid, h)
+        _history(desk, at, aid, every)
 
 
 def _worth(desk: Desk, at: Scope, aid: int, h: Holding | None, every: list[dict], price) -> None:
@@ -374,24 +394,6 @@ def _history(desk: Desk, at: Scope, aid: int, every: list[dict]) -> None:
         chosen = register_table(desk, rows, f"txns_{aid}", named=False, placed=not one, balance=one)
     if chosen and chosen[0] in ("edit", "delete", "strategy"):
         _ask(kind=chosen[0], txn=int(chosen[1]))
-
-
-def _details(desk: Desk, aid: int, h: Holding | None) -> None:
-    """What the record knows of the share itself, and where it is put right."""
-    a = desk.assets()[aid]
-    source = "Nothing is held" if not h else {"market": "The market", "hand": "Set by hand", "cost": "None: it stands at cost"}[h.source]
-    facts = {"Symbol": a["symbol"] or NONE, "ISIN": a["isin"] or NONE, "Kind": kinds(desk)[aid], "Price from": source}
-    st.markdown('<dl class="facts">' + "".join(f"<div><dt>{k}</dt><dd>{escape(v)}</dd></div>" for k, v in facts.items()) + "</dl>", unsafe_allow_html=True)
-    if not writable(desk):
-        return
-    left, right = st.columns(2, gap="small")
-    with left, panel("share-name", "Name and tax"):
-        _share_form(desk, aid)
-    with right:
-        with panel("share-price", "Price by hand"):
-            _price_fields(desk, aid)
-        with panel("share-join", "The same as another share"):
-            _join_form(desk, aid)
 
 
 def render_transactions(desk: Desk, at: Scope) -> None:
@@ -439,7 +441,9 @@ def dialog(desk: Desk, at: Scope) -> None:
     elif kind == "missing":
         _missing_form(desk, at)
     elif kind == "price":
-        _price_form(desk, what["asset"])
+        _price_form(desk, what["asset"], what.get("for_tax", False))
+    elif kind == "share":
+        _share_form(desk, what["asset"])
     elif kind == "many":
         _many_form(desk, at)
     elif kind == "charges":
@@ -657,26 +661,24 @@ def _missing_form(desk: Desk, at: Scope) -> None:
 
 
 @st.dialog("Set price")
-def _price_form(desk: Desk, aid: int) -> None:
+def _price_form(desk: Desk, aid: int, for_tax: bool) -> None:
+    """For a share the market gives no price for; or ``for_tax``, for the one day of the past that the law asks about."""
     st.markdown(f"**{_md(desk.assets()[aid]['name'])}**")
-    _price_fields(desk, aid)
-
-
-def _price_fields(desk: Desk, aid: int) -> None:
-    asset = desk.assets()[aid]
-    a, b = st.columns(2)
-    day, price = a.date_input("On", value=today(), max_value=today(), min_value=date(1950, 1, 1), format="DD/MM/YYYY"), b.text_input("Price")
-    if st.button("Set price", type="primary", key="price_save"):
+    st.caption("The market gives today's price by itself. This is its highest price on 31 January 2018, which the capital gains report needs for shares bought by then, "
+               "where the exchange's own list has none." if for_tax else "The market gives no price for this share, so it stands at what was paid. The latest price set here is used in its place.")
+    if for_tax:
+        day, price = FAIR_DAY, st.text_input("Price on 31 January 2018")
+    else:
+        a, b = st.columns(2)
+        day, price = a.date_input("On", value=today(), max_value=today(), min_value=date(1950, 1, 1), format="DD/MM/YYYY"), b.text_input("Price")
+    if st.button("Save", type="primary", width="stretch"):
         def work():
             if not price.strip():
                 raise EntryError("Enter the price.")
             desk.set_price(aid, day, price)
             return True
         attempt(work, "Price set")
-    if asset["symbol"]:
-        st.caption(f"The market's price for {asset['symbol']} is used when there is one. A price set here stands in when there is not.")
-    old = desk.prices(aid)
-    if old:
+    if old := desk.prices(aid):
         gone = st.selectbox("Prices set before", old, format_func=lambda x: f"{x[0]:%d %b %Y}: ₹{money(x[1])}")
         if st.button("Remove it"):
             attempt(lambda: desk.clear_price(aid, gone[0]), "Price removed")
@@ -710,6 +712,7 @@ def isin_of(symbol: str) -> str:
     return str(got.iloc[0]) if len(got) else ""
 
 
+@st.dialog("Correct name or symbol")
 def _share_form(desk: Desk, aid: int) -> None:
     asset = desk.assets()[aid]
     name = st.text_input("Name", asset["name"])
@@ -718,7 +721,7 @@ def _share_form(desk: Desk, aid: int) -> None:
     by_name = tax.CLASSES[tax.class_of(asset["name"], asset["isin"])]
     kinds = ["", *tax.CLASSES]
     cls = st.selectbox("Taxed as", kinds, index=kinds.index(asset["tax"]), format_func=lambda k: tax.CLASSES.get(k, f"By its name: {by_name.lower()}"))
-    if st.button("Save", type="primary", key="share_save"):
+    if st.button("Save", type="primary", width="stretch"):
         def work():
             if name.strip() != asset["name"]:
                 desk.rename_asset(aid, name)
@@ -728,6 +731,8 @@ def _share_form(desk: Desk, aid: int) -> None:
                 desk.set_tax(aid, cls)
             return True
         attempt(work, "Saved")
+    with st.expander("It is the same as another share"):
+        _join_form(desk, aid)
 
 
 def _join_form(desk: Desk, aid: int) -> None:

@@ -2939,7 +2939,7 @@ def _price_chart(symbol: str, cost: float, book: list[str], progress_slot=None, 
     window = st.session_state.setdefault("tf_selected", "1Y")
     prices, _ = _load_history(book, _window_start(window), progress_slot)
     closes = prices[symbol].dropna() if symbol in prices.columns else pd.Series(dtype=float)
-    context = f"{symbol} · {window} · daily close ₹"
+    context = f"{symbol} · {window} · daily close ₹" + (" · ▲ bought ▼ sold" if done else "")
     if len(closes) < 2:
         reason = ("Price history could not be fetched. This is usually a passing fault at the source."
                   if prices.empty else f"Yahoo has no price history for {symbol} in this window.")

@@ -109,7 +109,7 @@ def _found(desk: Desk, at: Scope) -> None:
                       "the NSE lists no actions for these. Enter them by hand."})
     if blank:
         notes.append({"kind": "info", "title": "Not looked up", "body": f"{', '.join(escape(n) for n in blank[:5])}{f' and {len(blank) - 5} more' if len(blank) > 5 else ''} "
-                      f"{'has' if len(blank) == 1 else 'have'} no NSE symbol. Give one from the share's menu, under Details."})
+                      f"{'has' if len(blank) == 1 else 'have'} no NSE symbol. Give one from the share's menu, under Correct name or symbol."})
     render_notice_rail(notes)
     if blank and not st.session_state.get("_ca_looked"):
         if st.button("Look up their symbols", help="By their names, and by the prices paid on the days they were traded. It can take a minute."):

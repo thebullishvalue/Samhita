@@ -92,7 +92,7 @@ html body .stApp .st-key-refresh button { min-width: 40px; min-height: 40px; pad
 [data-testid="stMarkdown"]:has(.page-title), [data-testid="stMarkdown"]:has(.page-title) > div { width: 100% !important; }
 .page-title h1 { font: 650 26px/1.2 Inter, system-ui, sans-serif !important; letter-spacing: -.015em; color: var(--ink) !important; margin: 4px 0 4px !important; padding: 0 !important; text-transform: none !important; }
 .page-title p { font: 15px/1.5 Inter, system-ui, sans-serif !important; color: var(--ink-secondary) !important; margin: 0 0 6px !important; max-width: 78ch; overflow-wrap: anywhere; }
-html body .stApp .st-key-ledger-back button { border: 0 !important; background: transparent !important; padding: 0 !important; color: var(--accent) !important; min-height: 32px; }
+html body .stApp .st-key-ledger-back button { min-width: max-content; border: 0 !important; background: transparent !important; padding: 0 !important; color: var(--accent) !important; min-height: 32px; }
 .st-key-ledger-back { margin-bottom: -14px; }
 
 /* The views of a place: a line of tabs. */
@@ -135,14 +135,15 @@ html body .stApp .st-key-ledger-back button { border: 0 !important; background: 
 /* The app's own scripts stand in frames of no height: no stop for the keyboard. */
 iframe[srcdoc*="sidebar-popover-guard"] { visibility: hidden; }
 
-/* What the record knows of a share. */
-.facts { display: flex; flex-wrap: wrap; gap: 10px 40px; margin: 4px 0 8px; }
-.facts dt { font: 500 12.5px/1.4 Inter, system-ui, sans-serif; color: var(--ink-tertiary); margin: 0; }
-.facts dd { font: 500 14.5px/1.5 Inter, system-ui, sans-serif; color: var(--ink); margin: 0; }
-[class*="st-key-panel-share-"] { padding-bottom: 14px !important; gap: 10px !important; }
-[class*="st-key-panel-share-"] > :not(:first-child) { width: calc(100% - 28px) !important; min-width: 0 !important; margin: 0 14px !important; flex: 0 0 auto !important; }
+/* A share's symbol, ISIN and kind, on the line that leads back. */
+.facts { font: 13px/1.5 Inter, system-ui, sans-serif; color: var(--ink-tertiary); }
 .st-key-share-wait { min-height: 120px; }
 /* While a share's prices are awaited, the page it was opened from does not linger beneath it. */
 .stApp:has(.st-key-share-wait) [class*="st-key-page-"] :is([data-testid="stElementContainer"][data-stale="true"], [class*="st-key-panel-"]:not(:has([data-stale="false"]))) { display: none !important; }
-[class*="st-key-panel-share-"] [data-testid="stCaptionContainer"] { margin: 0 !important; }
-[class*="st-key-panel-share-"] > :nth-child(2) { margin-top: 8px !important; }
+.st-key-share-facts [data-testid="stMarkdownContainer"] { margin: 0 !important; }
+.st-key-share-price .modebar-container { display: none !important; }      /* the window is chosen above it */
+@media (max-width: 768px) {
+    .st-key-ledger-back { flex-wrap: wrap !important; justify-content: space-between; margin-bottom: 0; row-gap: 2px !important; }
+    .st-key-ledger-back > [data-testid="stLayoutWrapper"]:has(> .st-key-share-facts) { order: 3; flex: 1 0 100% !important; }
+}
+@media (min-width: 769px) { .st-key-share-facts .facts { line-height: 32px; } }
