@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.8.6] - 2026-12-27
+### Changed
+- **What you bought and sold stands in a strip under a share's price**, on the same days: bars up for bought, down for sold, as tall as the amount. The triangles on the line hid it and one another, were all of one size, and wore the colours of gain and loss. Point at a bar, or touch it, for the quantity and the price.
+### Fixed
+- On a phone what opens under a name stands under that name, not to the left of it, and a gain or a loss there has its colour. The lines of each portfolio under a share are moved in likewise, on a wide screen too.
+- **On a phone or tablet a tap on a chart shows its figures**, until you touch elsewhere. They were gone before they could be seen, and 4.8.5 wrongly said they showed.
+- The chart's chosen period keeps its mark when it is pressed again.
+
 ## [v4.8.5] - 2026-12-27
 ### Fixed
 - **On a phone or tablet a chart no longer holds the page.** A finger moved up or down over it zoomed the chart, and the page stood still. Now the page moves, and a tap still shows the figures. With a mouse a chart zooms as before.

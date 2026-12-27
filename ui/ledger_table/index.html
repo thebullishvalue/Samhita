@@ -53,7 +53,7 @@ tr.foot td { position:sticky; bottom:0; z-index:2; background:var(--head); borde
 td.none { white-space:normal; line-height:1.5; padding:28px 12px; text-align:center; color:var(--dim); font:14px Inter,system-ui,sans-serif; }
 .detail { display:none; }
 tr.in td.name { padding-left:40px; } body.small tr.in td.name { padding-left:20px; }
-body.tight td, body.tight th { padding-left:5px; padding-right:5px; } body.tight th { letter-spacing:.03em; } body.tight th button::before { inset:-8px -5px; } body.tight td.name { min-width:min(120px, 40vw); } body.tight tr.in td.name { padding-left:34px; } body.tight .act { padding:6px; }
+body.tight td, body.tight th { padding-left:5px; padding-right:5px; } body.tight th { letter-spacing:.03em; } body.tight th button::before { inset:-8px -5px; } body.tight td.name { min-width:min(120px, 40vw); } body.tight tr.in td.name { padding-left:34px; } tr.kid.in td.name { padding-left:68px; } body.tight tr.kid.in td.name { padding-left:62px; } body.tight .act { padding:6px; }
 body.small .side { display:none; }
 body.small td, body.small th { padding-left:8px; padding-right:8px; } body.small td { padding-top:10px; padding-bottom:10px; }
 body.small th { white-space:normal; }      /* a long heading runs to a second line; it pushed the figures out of sight */
@@ -61,8 +61,8 @@ body.small #q { max-width:none; }
 /* Wider than its frame, and so moved sideways: the names stay where they are, and get their room. */
 body.wide td.name, body.wide th:first-child { position:sticky; left:0; z-index:1; border-right:1px solid var(--line); min-width:200px; } body.wide th:first-child, body.wide tr.foot td.name { z-index:3; }
 body.small td.name { min-width:0; width:100%; } .up small.down, small.down { color:var(--down); } small.up { color:var(--up); }
-body.small td.name small { white-space:normal; } body.small tr.kid td.name { padding-left:20px; }
-body.small tr.detail { display:table-row; } body.small tr.detail td { white-space:normal; }
+body.small td.name small { white-space:normal; } body.small tr.kid td.name { padding-left:46px; } body.small tr.kid.in td.name { padding-left:58px; }
+body.small tr.detail { display:table-row; } body.small tr.detail td { white-space:normal; padding-left:46px; } body.small tr.detail.in td { padding-left:58px; }
 tr.told td { border-bottom:0; } body.small tr.told td { padding-bottom:4px; } body.small tr.told .act { margin-bottom:0; }
 body.small tr.tell td { white-space:normal; padding:0 8px 10px 46px; font:14px/1.45 Inter,system-ui,sans-serif; color:var(--dim); }
 body.small tr.tell.in td { padding-left:58px; } body.small tr.tell.plain td { padding-left:8px; } body.small tr.tell.in.plain td { padding-left:20px; }
@@ -209,12 +209,12 @@ function draw() {
       if (tells(r)) { const t = el('tr', 'tell' + (single ? '' : ' in')), td = el('td', '', r.when); td.colSpan = A.columns.length; t.append(td); out.push(t); tr.classList.add('told'); if (!hides(r)) t.classList.add('plain'); }
       if (!open.has(r.at)) return;
       if (small) {
-        const d = el('tr', 'detail'), td = el('td'), dl = el('dl'); td.colSpan = A.columns.length;
-        A.columns.forEach((c, i) => { if (i && !c.keep && !A.columns.some(x => x.under === c.k) && !((c.k === 'date' || c.lead) && r.when)) { const v = [].concat(r.cells[c.k] ?? ''); dl.append(el('dt', '', c.label), el('dd', words(v[0]) ? 'words' : '', v.filter(Boolean).join('  ·  ') || '—')); }
+        const d = el('tr', 'detail' + (single ? '' : ' in')), td = el('td'), dl = el('dl'); td.colSpan = A.columns.length;
+        A.columns.forEach((c, i) => { if (i && !c.keep && !A.columns.some(x => x.under === c.k) && !((c.k === 'date' || c.lead) && r.when)) { const v = [].concat(r.cells[c.k] ?? ''); dl.append(el('dt', '', c.label), el('dd', (words(v[0]) ? 'words ' : '') + ({ '1': 'up', '-1': 'down', '2': 'warn' }[Math.sign((r.tone || {})[c.k] ?? 0) * ((r.tone || {})[c.k] === 2 ? 2 : 1)] || ''), v.filter(Boolean).join('  ·  ') || '—')); }
           if ((r.tip || {})[c.k]) { dl.append(el('dt', '', 'Return'), el('dd', '', r.tip[c.k])); } });
         td.append(dl); d.append(td); out.push(d);
       }
-      (r.kids || []).forEach(k => { const t = line(k, 'kid'); const v = [].concat(k.cells[A.columns[0].k]); t.cells[0].textContent = v[0]; out.push(t); });
+      (r.kids || []).forEach(k => { const t = line(k, 'kid' + (single ? '' : ' in')); const v = [].concat(k.cells[A.columns[0].k]); t.cells[0].textContent = v[0]; out.push(t); });
     });
   });
   if (!whole && drawn > FEW) {

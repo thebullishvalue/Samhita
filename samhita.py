@@ -2691,31 +2691,64 @@ def _render_position(df: pd.DataFrame, progress_slot=None) -> None:
     _price_chart(symbol, cost, list(df['SYMBOL'].drop_duplicates()), progress_slot)
 
 
-def _marks(closes: pd.Series, done: list, bought: bool) -> tuple[list, list, list]:
-    """The days on which it was bought, or sold, in the window: each at that day's close, and in words. The prices paid before a split
-    would stand far from a line that is adjusted for it."""
-    days: dict[date, list] = {}
-    for day, buy, qty, price in done:
+#: How many bars the trades of a window are gathered into, so that each is wide enough to see and none covers another.
+_SLOTS = 60
+
+
+def _trades(closes: pd.Series, done: list, bought: bool) -> tuple[list, list, list, float]:
+    """What was bought, or sold, in the window: where on the days' axis, for how much, in words, and a bar's width in milliseconds.
+    A day with no market counts at the next. In a long window neighbouring days are one bar, and its words say which."""
+    step = -(-len(closes) // _SLOTS)
+    slots: list[tuple[int, list]] = []
+    for day, buy, qty, price in sorted(done, key=lambda d: d[0]):
         if buy is bought and day >= closes.index[0].date():
-            days.setdefault(day, []).append((qty, price))
+            at = min(int(closes.index.searchsorted(pd.Timestamp(day, tz=closes.index.tz))), len(closes) - 1)
+            if not slots or at - slots[-1][0] >= step:
+                slots.append((at, []))
+            slots[-1][1].append((day, qty, price))
     x, y, words = [], [], []
-    for day, trades in sorted(days.items()):
-        at = min(int(closes.index.searchsorted(pd.Timestamp(day, tz=closes.index.tz))), len(closes) - 1)
-        qty = sum(q for q, _ in trades)
+    for at, trades in slots:
+        qty, amount, days = sum(q for _, q, _ in trades), sum(q * p for _, q, p in trades), sorted({d for d, _, _ in trades})
         x.append(closes.index[at])
-        y.append(float(closes.iloc[at]))
-        words.append(f"{qty:,.0f} at {format_currency(float(sum(q * p for q, p in trades) / qty))}")
-    return x, y, words
+        y.append(float(amount))
+        words.append(f"{qty:,.0f} at {format_currency(float(amount / qty))}" + (f"<br>{days[0]:%d %b} to {days[-1]:%d %b}" if len(days) > 1 else ""))
+    span = (closes.index[-1] - closes.index[0]).total_seconds() * 1000
+    return x, y, words, 0.72 * step * span / max(len(closes) - 1, 1)
+
+
+def _draw_trades(fig, closes: pd.Series, done: list) -> bool:
+    """The trades in a strip of their own under the price, on the same days: bars up for bought, down for sold, as tall as the amount.
+    On the line itself they hid it and one another, and a purchase of five looked like one of five thousand. Direction tells them apart:
+    green and red are for gain and loss."""
+    both = [(name, sign, tone, _trades(closes, done, bought)) for name, bought, sign, tone in (("Bought", True, 1, chart_color("accent")), ("Sold", False, -1, ink_subtle()))]
+    both = [b for b in both if b[3][0]]
+    if not both:
+        return False
+    most = max(max(y) for _, _, _, (_, y, _, _) in both)
+    ends = {}
+    for name, sign, tone, (x, y, words, width) in both:
+        tall = [sign * max(v, most * 0.12) for v in y]          # the least of them can still be seen
+        ends[name] = tall
+        fig.add_trace(go.Bar(x=x, y=tall, width=width, name=name, customdata=words, hovertemplate=f"{name}: %{{customdata}}<extra></extra>",
+                             marker=dict(color=tone, line_width=0), yaxis="y2"))
+    top, low = max(ends.get("Bought", [0])), min(ends.get("Sold", [0]))
+    room = most * 0.55                                          # for its word, however small its bars
+    top, low = max(top, room if "Bought" in ends else 0), min(low, -room if "Sold" in ends else 0)
+    fig.update_layout(barmode="overlay", hoversubplots="axis", yaxis_domain=[0.32, 1], xaxis_anchor="y2",
+                      yaxis2=dict(domain=[0, 0.25], anchor="x", side="right", range=[low * 1.05, top * 1.05], showgrid=False, fixedrange=True, zeroline=True, zerolinewidth=1,
+                                  zerolinecolor=ink_subtle(), showline=False, showspikes=False, ticks="", tickfont=fig.layout.yaxis.tickfont,
+                                  tickvals=[(top if k == "Bought" else low) / 2 for k in ends], ticktext=list(ends)))
+    return True
 
 
 def _price_chart(symbol: str, cost: float, book: list[str], progress_slot=None, done: list | None = None,
                  changed: dict[str, list] | None = None) -> None:
-    """A share's price against what was paid for it. ``done``: (day, bought?, quantity, price), marked on the line."""
+    """A share's price against what was paid for it. ``done``: (day, bought?, quantity, price), in a strip below."""
     window = st.session_state.setdefault("tf_selected", "1Y")
     prices, _ = _load_history(book, _window_start(window), progress_slot)
     prices = mend(prices, changed or {})
     closes = prices[symbol].dropna() if symbol in prices.columns else pd.Series(dtype=float)
-    context = f"{symbol} · {window} · daily close ₹" + (" · ▲ bought ▼ sold" if done else "")
+    context = f"{symbol} · {window} · daily close ₹"
     if len(closes) < 2:
         reason = ("Price history could not be fetched. This is usually a passing fault at the source."
                   if prices.empty else f"Yahoo has no price history for {symbol} in this window.")
@@ -2738,16 +2771,13 @@ def _price_chart(symbol: str, cost: float, book: list[str], progress_slot=None, 
     if cost > 0:
         fig.add_hline(y=cost, line_dash="dash", line_color=ink_subtle(), line_width=1,
                       )     # named in the panel's heading: on the plot the price ran through its name
-    for name, bought, tone, shape in (("Bought", True, "emerald", "triangle-up"), ("Sold", False, "rose", "triangle-down")):
-        x, y, words = _marks(closes, done or [], bought)
-        if x:
-            fig.add_trace(go.Scatter(x=x, y=y, mode='markers', name=name, customdata=words, hovertemplate=f"{name}: %{{customdata}}<extra></extra>",
-                                     marker=dict(symbol=shape, size=10, color=chart_color(tone))))
     _apply_theme(fig, height=CHART_HEIGHT_LG, margin=CHART_MARGIN_NOTITLE)
     fig.update_yaxes(side='right', tickformat=",.6~g")
     lo, hi = min(closes.min(), cost or closes.min()), max(closes.max(), cost)       # a shape does not stretch the axis
     pad = (hi - lo) * 0.08 or hi * 0.05 or 1
     fig.update_yaxes(range=[lo - pad, hi + pad])
+    if _draw_trades(fig, closes, done or []):
+        context += " · below, what you bought and sold"
     render_chart_panel(fig, key="position-price", window=True,
                        context=context + (f" · dashed = your cost {format_currency(cost)}" if cost > 0 else ""))
 

@@ -320,3 +320,5 @@ html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role=
 [data-testid="stForm"] [data-testid="InputInstructions"], [role="dialog"] [data-testid="InputInstructions"] { display: none !important; }
 /* An iPhone enlarges the whole page, and leaves it so, when a box with smaller letters than this is touched. */
 @media (hover: none) { @layer family-inputs { :is(html, #none) :is(input, textarea):not([type="checkbox"], [type="radio"], #none) { font-size: 16px !important; } } }
+/* The period that is chosen has nothing to do when pressed: it lost its mark, while the chart stayed on it. */
+[class*="st-key-tf_"] button[data-testid$="Active"] { pointer-events: none; }
