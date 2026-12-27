@@ -193,6 +193,7 @@ class Record:
         self.version = 0                # changes with every save; what was worked out from the record is kept by it
         self.memo: dict = {}
         self.waiting: list[tuple] = []          # small notes that go in with the next save
+        self._closed = False
 
     def open(self) -> None:
         """Load the stored record. On failure nothing is opened, so an empty record can never replace the real one."""
@@ -202,6 +203,13 @@ class Record:
             if self._con is None:
                 self.store.check()
                 self._publish(_whole(self.store.fetch()))
+
+    def close(self) -> list[tuple]:
+        """No more saves here: the app was updated, and another opens the record. One under way is let end, so that what is opened next has it.
+        Returns the notes that still wait."""
+        with self.saving:
+            self._closed = True
+            return self.waiting
 
     def _publish(self, data: bytes | None) -> None:
         con = _open(data)
@@ -221,6 +229,8 @@ class Record:
     def save(self, change: Callable[[sqlite3.Connection], T], message: str) -> T:
         """Apply ``change`` and store the result. If this raises, nothing was saved."""
         with self.saving:
+            if self._closed:
+                raise StoreError("Samhita was updated a moment ago. Nothing was saved. Reload the page and do it again.")
             for _ in range(4):
                 con = _open(self._data)
                 self._migrate(con)

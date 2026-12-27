@@ -293,3 +293,32 @@ def test_a_page_opens_while_another_saves():
     on.set()
     t.join(5)
     assert not stuck and rec.con.execute("SELECT count(*) FROM family").fetchone()[0] == 1
+
+
+def test_after_an_update_the_old_record_takes_no_more_saves():
+    """Two loadings of the app would each hold the record: what one saved, the other did not show."""
+    store = Memory()
+    old = Record(store, migrate)
+    old.open()
+    begun, go = threading.Event(), threading.Event()
+
+    def slow(con):
+        begun.set()
+        go.wait(5)
+        create = "INSERT INTO family (name) VALUES ('Under way')"
+        con.execute(create)
+
+    saving = threading.Thread(target=lambda: old.save(slow, "x"))
+    saving.start()
+    begun.wait(5)
+    old.waiting.append(("a note",))
+    left: list = []
+    closing = threading.Thread(target=lambda: left.extend(old.close()))
+    closing.start()
+    go.set()
+    saving.join(5), closing.join(5)
+    new = Record(store, migrate)
+    new.open()
+    assert [r["name"] for r in new.con.execute("SELECT name FROM family")] == ["Under way"] and left == [("a note",)]
+    with pytest.raises(StoreError, match="updated"):
+        old.save(lambda con: None, "y")

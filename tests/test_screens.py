@@ -89,6 +89,8 @@ def test_a_sign_in_outlives_a_lost_connection(app, ticked, monkeypatch):
         app.checkbox[0].check()
     press(app)
     keep, days, _ = app.session_state["_stay_token"]
+    if not ticked:
+        keep = access.token(rec.con, 1, .25)             # half used up
     assert access.user_of(rec.con, keep) and days == (access.STAY_DAYS if ticked else access.VISIT_DAYS)
 
     from streamlit.runtime.context import ContextProxy
@@ -97,7 +99,8 @@ def test_a_sign_in_outlives_a_lost_connection(app, ticked, monkeypatch):
     again.secrets["store"] = {"file": str(app.file), "setup_code": "a test phrase"}
     again.run()
     assert not again.exception and not any(i.label == "Password" for i in again.text_input)
-    assert ("_stay_token" in again.session_state) == ticked         # written again, to the same day, only where it was asked for
+    now = again.session_state["_stay_token"][0]
+    assert now == keep if ticked else access.days_left(now) > .49   # thirty days end on the same day; the half day begins anew with use
 
 
 def test_an_update_while_a_page_loads_is_ridden_out(app):

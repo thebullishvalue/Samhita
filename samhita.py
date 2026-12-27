@@ -87,6 +87,7 @@ for _try in range(1, 9):
                 raise ImportError("Samhita was updated while it was being read. Reload the page.")
             if _BOOT.code is not ledger:
                 if _BOOT.code is not None:
+                    ledger.take_over(_BOOT.code)
                     st.cache_data.clear()
                     st.cache_resource.clear()
                 _BOOT.code = ledger

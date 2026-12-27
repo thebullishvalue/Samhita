@@ -15,7 +15,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 STAY_DAYS = 30
-VISIT_DAYS = 0.5                     # not asked to stay: long enough for a lost connection, a refresh or an update
+VISIT_DAYS = 0.5                     # not asked to stay: counted from the last use: long enough for a lost connection, a refresh or an update
 INVITE_DAYS = 7
 MIN_PASSWORD = 10
 _N, _R, _P = 2 ** 14, 8, 1

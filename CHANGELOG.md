@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.4.5] - 2026-12-28
+### Fixed
+- **A save made in the very moment of an update could go unseen until the next one.** It was stored, but the updated app had already read the record. The old record is now closed, after any save under way, before the new one is opened; a save that comes later is refused, and says so.
+- Without "Stay signed in" ticked, the half day is counted from the last use, not from signing in: someone at work all day is not signed out.
+- An update no longer drops the latest downloads from *Used lately* in Reports.
+
 ## [v5.4.4] - 2026-12-28
 ### Fixed
 - **You were signed out whenever the connection dropped**: a phone put aside, a refresh, an update. Without "Stay signed in" ticked, nothing was kept in the browser. A sign-in now lasts until the browser is closed, for half a day at most; with it ticked, 30 days as before.

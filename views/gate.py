@@ -15,7 +15,7 @@ from ui.components import render_nav_brand
 from views.common import REFUSALS, guard, record, settled, setup_code
 
 _COOKIE = "samhita_stay"
-_USER, _MARK, _KEEP, _DAYS, _LEFT = "_user_id", "_user_mark", "_stay_token", "_stay_days", "_left"
+_USER, _MARK, _KEEP, _DAYS, _SINCE, _LEFT = "_user_id", "_user_mark", "_stay_token", "_stay_days", "_stay_since", "_left"
 
 
 def _write_cookie() -> None:
@@ -33,7 +33,7 @@ def _write_cookie() -> None:
 
 
 def _remember(rec: Record, user_id: int, days: float) -> None:
-    st.session_state[_DAYS] = days
+    st.session_state[_DAYS], st.session_state[_SINCE] = days, time.time()
     st.session_state[_KEEP] = access.token(rec.con, user_id, days), days, time.time()
 
 
@@ -87,6 +87,8 @@ def desk() -> Desk | None:
         try:
             out = Desk(rec, user_id)
             st.session_state[_USER] = user_id
+            if st.session_state.get(_DAYS) == access.VISIT_DAYS and time.time() - st.session_state.get(_SINCE, 0) > 1800:
+                _remember(rec, user_id, access.VISIT_DAYS)      # in use still
             _write_cookie()
             return out
         except access.AccessError:
@@ -122,7 +124,7 @@ def _sign_in(rec: Record) -> None:
         else:
             password = st.text_input("Password", type="password", autocomplete="current-password")
         keep = st.checkbox(f"Stay signed in on this device for {access.STAY_DAYS} days",
-                           help="Without it you stay signed in until the browser is closed, for half a day at most.")
+                           help="Without it you stay signed in until the browser is closed, or for half a day without use.")
         if not st.form_submit_button("Join" if first else "Sign in", type="primary", width="stretch"):
             return
         try:

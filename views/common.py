@@ -42,11 +42,26 @@ def setup_code() -> str:
     return str(_secret("store").get("setup_code") or "")
 
 
+_opened: Record | None = None           # the one this loading of the app opened
+_carried: list[tuple] = []              # what waited in the one before it
+_shut = False                           # an update has put another loading in the place of this one
+
+
+def take_over(before) -> None:
+    """The app was updated: ``before`` is this module as it was. Its record is closed before another is opened, or a save there would not be seen here."""
+    before._shut = True
+    if (rec := getattr(before, "_opened", None)) is not None:
+        _carried.extend(rec.close())
+
+
 @st.cache_resource(show_spinner=False)
 def _record(repo: str, file: str, _token: str, code: int) -> Record:
     """``code``: which loading of the app opened it. A record opened by the code of before an update has its layout too, and is not used."""
+    global _opened, _carried
     from pathlib import Path
-    return Record(FileStore(Path(file)) if file else GitHubStore(repo, _token), migrate)
+    _opened = Record(FileStore(Path(file)) if file else GitHubStore(repo, _token), migrate)
+    _opened.waiting, _carried = _carried, []
+    return _opened
 
 
 @st.cache_resource(show_spinner=False)
@@ -60,6 +75,8 @@ def guard() -> Guard:
 
 def record() -> Record:
     """The one record of this server, opened. Raises ``StoreError`` when the store cannot be read."""
+    if _shut:
+        raise StoreError("Samhita was updated a moment ago. Reload the page.")
     s = _secret("store")
     rec = _record(str(s.get("repo", "")), str(s.get("file", "")), str(s.get("token", "")), id(migrate))
     rec.open()
