@@ -124,8 +124,12 @@ html body .stApp .st-key-ledger-back button { min-width: max-content; border: 0 
 .stApp:is(:has(.st-key-head), :has([data-testid="stForm"] input[type="password"])) [data-testid="stExpandSidebarButton"] { width: 40px !important; height: 40px !important; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
 .stApp:is(:has(.st-key-head), :has([data-testid="stForm"] input[type="password"])) [data-testid="stExpandSidebarButton"] > * { display: none !important; }
 .stApp:is(:has(.st-key-head), :has([data-testid="stForm"] input[type="password"])) [data-testid="stExpandSidebarButton"]::before { content: ""; width: 18px; height: 12px; border-block: 2px solid var(--ink); background: linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat; }
+/* Folded, the rail's button has a bar of its own: over the page itself it lay on whatever was scrolled under it. */
+.stApp:has(.st-key-head):has([data-testid="stExpandSidebarButton"]) [data-testid="stHeader"] { height: 52px !important; min-height: 0 !important; background: var(--bg) !important; border-bottom: 1px solid var(--line); pointer-events: auto; }
+.stApp:has(.st-key-head):has([data-testid="stExpandSidebarButton"]) [data-testid="stToolbar"] { height: 100%; min-height: 0; }
+.stApp:has(.st-key-head):has([data-testid="stExpandSidebarButton"]) [data-testid="stMain"] { scroll-padding-top: 60px; }
+.stApp:has(.st-key-head):has([data-testid="stExpandSidebarButton"]) [data-testid="stMain"] .block-container { padding-top: 64px !important; }
 @media (max-width: 768px) {          /* where Streamlit folds the rail away */
-    .stApp:has(.st-key-head) [data-testid="stMain"] .block-container { padding-top: 58px !important; }
     .st-key-head { flex-wrap: wrap !important; padding-right: 0; gap: 4px 8px !important; padding-bottom: 6px; }
     .st-key-head > [data-testid="stLayoutWrapper"]:has(> .st-key-head-day) { order: 3; flex: 1 0 100% !important; margin: 0; }
     .st-key-head-day { width: 100% !important; justify-content: space-between; }
@@ -322,3 +326,9 @@ html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role=
 @media (hover: none) { @layer family-inputs { :is(html, #none) :is(input, textarea):not([type="checkbox"], [type="radio"], #none) { font-size: 16px !important; } } }
 /* The period that is chosen has nothing to do when pressed: it lost its mark, while the chart stayed on it. */
 [class*="st-key-tf_"] button[data-testid$="Active"] { pointer-events: none; }
+
+/* Streamlit hides the menu's « until a mouse is over the menu: under a finger the first tap on it did nothing. */
+@media (pointer: coarse) {
+    [data-testid="stSidebar"][aria-expanded="true"] [data-testid="stSidebarCollapseButton"] { visibility: visible !important; }
+    [data-testid="stSidebar"] .nav-brand .tagline { letter-spacing: 0; white-space: nowrap; }          /* beside it, the line under the name broke in three */
+}

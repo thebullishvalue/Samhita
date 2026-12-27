@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.8.10] - 2026-12-27
+### Fixed
+- On a tablet the menu's « folds it at the first tap. It was hidden until the menu was touched, so the first tap did nothing.
+
+## [v4.8.9] - 2026-12-27
+### Fixed
+- **On a phone the menu button has a bar of its own.** It floated over the page with nothing behind it, and lay on whatever was scrolled under it. The same on a wide screen when the menu is folded away.
+
 ## [v4.8.8] - 2026-12-27
 ### Fixed
 - Under a heading that opens, every row stands further in than the heading. On a phone, *To settle* had its shares to the left of theirs; on a wide screen the holdings of one portfolio, Settings and *To settle* stood level with it.

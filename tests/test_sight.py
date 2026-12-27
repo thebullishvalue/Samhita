@@ -192,3 +192,14 @@ def test_the_turn_guard_compares_the_page_with_the_window():
     js = theme._TURN_GUARD_JS
     assert "outerWidth" in js and "visibilitychange" in js and "innerWidth" not in js
     assert not set('"\\\n') & set(js)
+
+
+def test_every_colour_and_size_samhita_names_exists():
+    """A name nobody set paints nothing: the phone's menu bar was see-through for one."""
+    import re
+    from pathlib import Path
+    ui = Path(theme.__file__).parent
+    sheets = "\n".join((ui / f).read_text() for f in ("ledger.css", "theme.css", "theme.py"))
+    set_ = set(re.findall(r"(--[\w-]+)[\"']?\s*:", sheets))
+    used = set(re.findall(r"var\((--[\w-]+)\)", (ui / "ledger.css").read_text()))
+    assert not used - set_, sorted(used - set_)
