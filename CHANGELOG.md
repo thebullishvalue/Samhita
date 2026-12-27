@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.2.4] - 2026-12-27
+### Fixed
+- **A contract note's *Sell*, pressed twice, was entered as a purchase.** No side was marked, and the line counted as *Buy*. A pressed side now stays, until the other is pressed.
+- In the same way *Admin* became *User* when a user was added or changed, *Goal* became *Strategy*, and *First time here* went back to the sign-in form.
+- A test now keeps any such button from being added without this.
+
 ## [v5.2.3] - 2026-12-27
 ### Fixed
 - **Back from *Sold out* or *All* returns to the list before it**, as Back from a tab does. It left Holdings altogether.

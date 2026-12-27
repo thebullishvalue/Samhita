@@ -10,7 +10,7 @@ import streamlit as st
 from core import indices
 from core.ledger import Desk
 from ui.ledger_table import ledger_table
-from views.common import apart, attempt, card, delete_box, today
+from views.common import apart, attempt, card, delete_box, settled, today
 from views.portfolio import _k
 
 _HALF = 400                 # two tables stand side by side; one folds as on a phone only when it is narrower than this
@@ -52,7 +52,8 @@ def strategy_form(desk: Desk, sid: int | None) -> None:
     may = {f["id"]: f["name"] for f in desk.families() if desk.can_family(f["id"], "write")}
     family = r.get("family_id") or (st.selectbox("Family", list(may), format_func=may.get, key=k + "family") if len(may) > 1 else next(iter(may)))
     name = st.text_input("Name", r.get("name", ""), key=k + "name", placeholder="Such as Retirement")
-    kind = st.segmented_control("Kind", ["Strategy", "Goal"], default="Goal" if r.get("goal") else "Strategy", key=k + "kind") or "Strategy"
+    kind = settled(k + "kind", ("Strategy", "Goal"), "Goal" if r.get("goal") else "Strategy")
+    st.segmented_control("Kind", ("Strategy", "Goal"), key=k + "kind")
     if not r:
         st.caption("Then choose the purchases and sales that belong to it. Dividends, bonuses and splits follow the shares. The portfolios do not change.")
     if st.button("Save", type="primary", width="stretch"):

@@ -244,3 +244,20 @@ def test_pressing_the_marked_button_again_keeps_it_and_what_is_not_offered_falls
     s["k"] = None
     assert common.settled("k", ("A", "B", "C")) == s["k"] == "B"
     assert common.settled("k", ("A", "C"), "C") == "C"
+
+
+def test_no_row_of_buttons_answers_for_the_reader_when_none_is_marked():
+    """Pressing the marked one clears it. ``or "Buy"`` then made a purchase of a sale: ``settled`` keeps what was chosen."""
+    import ast
+    from pathlib import Path
+    found = 0
+    for f in (Path(__file__).resolve().parents[1] / "views").glob("*.py"):
+        tree = ast.parse(f.read_text())
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "segmented_control":
+                given = {k.arg: ast.unparse(k.value) for k in n.keywords}
+                if given.get("selection_mode") == "'multi'" or "tabs_" in given["key"]:      # ``tabs`` draws its own anew
+                    continue
+                found += 1
+                assert "default" not in given, f"{f.name}:{n.lineno}"
+    assert found >= 9

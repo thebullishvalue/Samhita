@@ -676,7 +676,8 @@ def _note_form(desk: Desk, at: Scope, asset: int | None) -> None:
             top, side = st.columns([3, 1.4])
             with top:
                 name = _pick(desk, "Share", _k(f"note_asset_{i}"), asset if i == 0 else None)
-            kind = side.segmented_control("Side", ["Buy", "Sell"], default="Buy", key=_k(f"note_side_{i}")) or "Buy"
+            kind = settled(_k(f"note_side_{i}"), ("Buy", "Sell"))       # Sell, pressed twice, was entered as a purchase
+            side.segmented_control("Side", ("Buy", "Sell"), key=_k(f"note_side_{i}"))
             q, p, k = st.columns(3)
             lines.append({"side": kind.upper(), "asset": name, "qty": q.text_input("Quantity", key=_k(f"note_qty_{i}")),
                           "price": p.text_input("Price", key=_k(f"note_price_{i}")), "brokerage": k.text_input("Brokerage", key=_k(f"note_brk_{i}"))})

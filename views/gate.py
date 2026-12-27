@@ -11,7 +11,7 @@ from core import access
 from core.ledger import Desk, create_owner, has_owner, join
 from core.store import Record
 from ui.components import render_nav_brand
-from views.common import REFUSALS, guard, record, setup_code
+from views.common import REFUSALS, guard, record, settled, setup_code
 
 _COOKIE = "samhita_stay"
 _USER, _MARK, _KEEP, _LEFT = "_user_id", "_user_mark", "_stay_token", "_left"
@@ -92,8 +92,9 @@ def _mark() -> None:
 
 
 def _sign_in(rec: Record) -> None:
-    first = st.segmented_control("Sign in", ["Sign in", "First time here"], default="Sign in", label_visibility="collapsed",
-                                 key="gate_mode") == "First time here"
+    ways = ("Sign in", "First time here")
+    first = settled("gate_mode", ways) == ways[1]
+    st.segmented_control("Sign in", ways, key="gate_mode", label_visibility="collapsed")
     with st.form("join" if first else "signin", border=True):
         email = st.text_input("Email", autocomplete="username")
         if first:

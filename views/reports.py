@@ -229,9 +229,11 @@ def _ask(desk: Desk, at: Scope, kind: str) -> Asked:
         if kind in TAXED or toggles:
             with st.container(key="report-tax", horizontal=True, gap="medium", vertical_alignment="center"):
                 if kind in TAXED:
-                    settled("report_of", _FUNDS)
+                    of = settled("report_of", _FUNDS)
                     preset("report_strip", True)
-                    out.of = _FUNDS[0] if kind == "Schedule 112A" else st.segmented_control("Of", _FUNDS, key="report_of", label_visibility="collapsed") or _FUNDS[0]
+                    out.of = _FUNDS[0] if kind == "Schedule 112A" else of
+                    if kind != "Schedule 112A":
+                        st.segmented_control("Of", _FUNDS, key="report_of", label_visibility="collapsed")
                     out.stripping = kind == "Unrealised capital gains" or st.toggle("Bonus stripping", key="report_strip", help="A loss on shares bought within "
                         "three months before a bonus and sold within nine months after it is set aside, and joins the cost of the bonus shares.")
                 elif kind == "Advanced performance review":

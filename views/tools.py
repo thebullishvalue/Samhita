@@ -14,7 +14,7 @@ from core.store import StoreError
 from ui.components import panel_foot
 from ui.ledger_table import ledger_table
 from views import gate, marks
-from views.common import attempt, card, delete_box, go, n_of, nothing_yet, tabs, title, today, when
+from views.common import attempt, card, delete_box, go, n_of, nothing_yet, settled, tabs, title, today, when
 from views.portfolio import _k, _md
 
 
@@ -304,8 +304,9 @@ def _user_form(desk: Desk, uid: int | None) -> None:
         email = st.text_input("Email", key=k + "email")
     role = "user"
     if desk.role == "owner":
-        role = st.segmented_control("Type", ["user", "admin"], default=u.get("role", "user"), format_func={"user": "User", "admin": "Admin"}.get,
-                                    key=k + "role", help="An admin sees and does everything, except to manage other admins.") or "user"
+        role = settled(k + "role", ("user", "admin"), u.get("role", "user"))        # Admin, pressed twice, was saved as a user
+        st.segmented_control("Type", ("user", "admin"), format_func={"user": "User", "admin": "Admin"}.get, key=k + "role",
+                             help="An admin sees and does everything, except to manage other admins.")
     grid = []
     if role == "user":
         st.caption("Choose what they may do in each. To share a single portfolio, choose on its line alone.")
