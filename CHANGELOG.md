@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.4.7] - 2026-12-28
+### Fixed
+- **A tab signed in without "Stay signed in" could cut short a sign-in made with it.** Left open and used again after half an hour, it put its half day in the place of the browser's 30 days, and one was signed out again. A renewal now never shortens a sign-in.
+
 ## [v5.4.6] - 2026-12-28
 ### Fixed
 - **A tab left open could undo a sign-out made in another tab**: used again after half an hour, it wrote its sign-in back to the browser. Where someone else had signed in since, it took that person's place. A tab now renews only its own user's sign-in, and only while that is there.

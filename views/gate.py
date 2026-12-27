@@ -15,40 +15,47 @@ from ui.components import render_nav_brand
 from views.common import REFUSALS, guard, record, settled, setup_code
 
 _COOKIE = "samhita_stay"
-_USER, _MARK, _KEEP, _DAYS, _SINCE, _LEFT = "_user_id", "_user_mark", "_stay_write", "_stay_days", "_stay_since", "_left"
+_USER, _MARK, _KEEP, _DAYS, _SINCE, _LEFT = "_user_id", "_user_mark", "_stay_cookie", "_stay_days", "_stay_since", "_left"
 
 
 def _write_cookie() -> None:
     """Keep or forget this browser. Only a page's script can write a cookie here; it stands on the page for a minute, as one
     that the next drawing took away at once was not always run, and the browser was then forgotten. ``whose``: written only over
-    that user's own, so a tab left open neither undoes a sign-out in another nor puts its user in the place of who signed in since."""
-    keep, days, since, whose = st.session_state.get(_KEEP) or (None, 0, 0, None)
-    if keep is None or time.time() - since > 60:
+    that user's own, so a tab left open neither undoes a sign-out in another nor puts its user in the place of who signed in since.
+    ``longer``: only over one that ends no later, so a tab that was not asked to stay does not cut short one that was."""
+    put = st.session_state.get(_KEEP) or {}
+    keep, days, whose = put.get("token"), put.get("days", 0), put.get("whose")
+    if keep is None or time.time() - put.get("since", 0) > 60:
         st.session_state.pop(_KEEP, None)
         st.empty()              # its place is kept: a page that moves by one stands there twice until it is drawn
         return
     # Not ticked: a cookie without an age, which goes when the browser is closed.
     age = "" if days == access.VISIT_DAYS else f" max-age={int(days * 86400)};"
-    only = f"if(document.cookie.split('; ').some(function(c){{return c.indexOf('{_COOKIE}={int(whose)}.')===0}}))" if whose else ""
+    until = f"&&+c.split('.')[1]<={int(keep.split('.')[1])}" if put.get("longer") else ""
+    only = f"if(document.cookie.split('; ').some(function(c){{return c.indexOf('{_COOKIE}={int(whose)}.')===0{until}}}))" if whose else ""
     components_html(f"<script>/* sidebar-popover-guard: lifted out of the layout */{only}document.cookie='{_COOKIE}={keep}; path=/;{age} "
                     "SameSite=Lax'+(parent.location.protocol==='https:'?'; Secure':'');</script>", height=0)
 
 
-def _remember(rec: Record, user_id: int, days: float, new: bool = False) -> None:
+def _put(token: str, days: float, whose: int | None, longer: bool = False) -> None:
+    st.session_state[_KEEP] = {"token": token, "days": days, "since": time.time(), "whose": whose, "longer": longer}
+
+
+def _remember(rec: Record, user_id: int, days: float, whose: int | None, longer: bool = False) -> None:
     st.session_state[_DAYS], st.session_state[_SINCE] = days, time.time()
-    st.session_state[_KEEP] = access.token(rec.con, user_id, days), days, time.time(), None if new else user_id
+    _put(access.token(rec.con, user_id, days), days, whose, longer)
 
 
 def _enter(rec: Record, user_id: int, keep: bool) -> None:
     st.session_state[_USER], st.session_state[_MARK] = user_id, access.session_mark(rec.con, user_id)
-    _remember(rec, user_id, access.STAY_DAYS if keep else access.VISIT_DAYS, new=True)
+    _remember(rec, user_id, access.STAY_DAYS if keep else access.VISIT_DAYS, None)
     st.session_state.pop(_LEFT, None)
     st.rerun()
 
 
 def stay(desk: Desk) -> None:
     """After one's own password has changed: this page goes on, every other must sign in again."""
-    _remember(desk.record, desk.user_id, st.session_state.get(_DAYS, access.VISIT_DAYS))
+    _remember(desk.record, desk.user_id, st.session_state.get(_DAYS, access.VISIT_DAYS), desk.user_id)
     st.session_state[_MARK] = access.session_mark(desk.record.con, desk.user_id)
 
 
@@ -57,7 +64,8 @@ def sign_out() -> None:
     kept = {k: v for k, v in st.session_state.items() if k in ("samhita_appearance", "_url_read")}
     st.session_state.clear()
     st.session_state.update(kept)
-    st.session_state[_LEFT], st.session_state[_KEEP] = True, ("", 0, time.time(), who)
+    st.session_state[_LEFT] = True
+    _put("", 0, who)
     st.rerun()
 
 
@@ -81,7 +89,7 @@ def desk() -> Desk | None:
             left = access.days_left(kept)
             st.session_state[_DAYS] = access.STAY_DAYS if left > access.VISIT_DAYS else access.VISIT_DAYS
             if left > access.VISIT_DAYS:        # written again, to the same day: Safari drops after a week what a script wrote
-                st.session_state[_KEEP] = kept, left, time.time(), user_id
+                _put(kept, left, user_id, longer=True)
         st.session_state[_MARK] = user_id and access.session_mark(rec.con, user_id)
     if user_id is not None and st.session_state.get(_MARK) != access.session_mark(rec.con, user_id):
         st.session_state.pop(_USER, None)       # the password was changed, or every sign-in ended, since this page was opened
@@ -91,7 +99,7 @@ def desk() -> Desk | None:
             out = Desk(rec, user_id)
             st.session_state[_USER] = user_id
             if st.session_state.get(_DAYS) == access.VISIT_DAYS and time.time() - st.session_state.get(_SINCE, 0) > 1800:
-                _remember(rec, user_id, access.VISIT_DAYS)      # in use still
+                _remember(rec, user_id, access.VISIT_DAYS, user_id, longer=True)     # in use still
             _write_cookie()
             return out
         except access.AccessError:
