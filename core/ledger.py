@@ -753,7 +753,7 @@ class Desk(Marks):
                 self._two(con, pid, aid, new, day, kind, have, more, keep, note)
             elif kind == "TRANSFER_OUT":
                 if qty > have:
-                    raise EntryError(f"Only {text(have)} were held on that day.")
+                    raise EntryError(f"Only {text(have)} were held on that day." if have else "None were held on that day.")
                 pieces, _ = engine._take(held.lots[aid], qty)
                 first = self._insert(con, pid, aid, day, kind, qty=qty, amount=sum((p.cost for p in pieces), ZERO), note=note)
                 if to is not None:
@@ -766,7 +766,7 @@ class Desk(Marks):
                                      acquired=p.acquired, note=note, pair=first, ratio=(p.base if p.root == aid else ZERO))
             else:
                 if kind == "WRITE_OFF" and qty > have:      # a slip of the finger: no missing purchase stands behind it, as behind a sale
-                    raise EntryError(f"Only {text(have)} were held on that day.")
+                    raise EntryError(f"Only {text(have)} were held on that day." if have else "None were held on that day.")
                 if kind == "TRANSFER_IN":
                     raise EntryError("Record the transfer in the portfolio the shares leave.")
                 self._insert(con, pid, aid, day, kind, qty=qty, price=each, amount=amount, ratio=ratio, note=note, tds=tds)
@@ -973,6 +973,15 @@ class Desk(Marks):
             shown.setdefault(key, name)
             want[key] += qty
         return [shown[k] for k, q in want.items() if q > (held.held(ids[k])[0] if k in ids else ZERO)]
+
+    def doubt(self, pid: int, kind: str, name: str, qty: Any, day: date) -> str:
+        """What is odd in an entry that depends on shares held: said before saving, not refused, for a purchase may be missing here."""
+        if kind == "BUYBACK":
+            return f"More of {name} is given back than was held on that day." if self.short_after(pid, [(name, dec(qty))], day) else ""
+        if kind not in ("RIGHTS", "BONUS", "SPLIT", "DIVIDEND", "DISTRIBUTION", "REINVEST", "INSTALMENT", "CAPITAL_RETURN") or not self.short_after(pid, [(name, Decimal("1e-9"))], day):
+            return ""
+        then = {"BONUS": " It would stand here as shares that cost nothing.", "SPLIT": " It would change nothing."}.get(kind, "")
+        return f"{name} was not held on {day:%d %b %Y} in {self.portfolio(pid)['name']}. Check the share and the date.{then}"
 
     def edit(self, tid: int, *, day: date, qty: Any, price: Any, amount: Any, note: str = "", ratio: Any = None,
              tds: Any = None) -> None:

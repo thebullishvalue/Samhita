@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import samhita                                                              # noqa: E402
-from core.ledger import Desk, Row, create_owner, today                      # noqa: E402
+from core.ledger import Desk, EntryError, Row, create_owner, today                      # noqa: E402
 from core.schema import migrate                                             # noqa: E402
 from core.store import Record                                               # noqa: E402
 from test_store_access import Memory                                        # noqa: E402
@@ -144,3 +144,15 @@ def test_pressing_the_open_list_again_keeps_it_and_with_nothing_held_what_was_so
     s["held_or_sold"] = None
     assert page.shown_now([1], [1]) == "Sold out"
     assert page.shown_now([], [1]) == "Sold out" and page.shown_now([1], []) == "Held"
+
+
+def test_an_event_on_a_share_not_held_that_day_is_asked_about(desk):
+    held, before = today(), date(2020, 1, 1)
+    for kind in ("BONUS", "SPLIT", "DIVIDEND", "DISTRIBUTION", "REINVEST", "RIGHTS", "INSTALMENT", "CAPITAL_RETURN"):
+        assert desk.doubt(1, kind, "alpha ltd", "1", held) == ""
+        assert "was not held on 01 Jan 2020 in Asha" in desk.doubt(1, kind, "Alpha Ltd", "1", before)
+        assert "New Ltd was not held" in desk.doubt(1, kind, "New Ltd", "", held)
+    assert desk.doubt(1, "BUYBACK", "Alpha Ltd", "11", held) == "" and "given back" in desk.doubt(1, "BUYBACK", "Alpha Ltd", "12", held)
+    assert not any(desk.doubt(1, k, "New Ltd", "5", held) for k in ("IPO", "OPENING"))
+    with pytest.raises(EntryError, match="None were held"):
+        desk.add(1, "WRITE_OFF", "New Ltd", held, qty="1")

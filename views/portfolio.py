@@ -585,6 +585,7 @@ def dialog(desk: Desk, at: Scope) -> None:
         st.session_state.pop("_note_warn", None)
         _note_form(desk, at, what.get("asset"))
     elif kind.startswith("add:"):
+        st.session_state.pop("_oth_warn", None)
         _other_form(desk, at, kind[4:], what.get("asset"), what.get("day"))
     elif kind == "password":
         from views.tools import password_form
@@ -788,7 +789,13 @@ def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | 
             given["kept"] = st.text_input("Cost left with the old share, %", key=_k("oth_kept"),
                                           help="How much of the cost stays with the old share. The company publishes it, for instance 95.32.")
     note = st.text_input("Note", key=_k("oth_note"), placeholder="Optional")
-    if st.button("Save", type="primary", width="stretch"):
+    entered = repr((pid, kind, name, day, given))
+    about, warn = st.session_state.get("_oth_warn") or ("", "")
+    if about != entered:                # what was warned of has been changed since: looked at afresh
+        warn = ""
+    if warn:
+        st.warning(_md(warn))
+    if st.button("Save anyway" if warn else "Save", type="primary", width="stretch"):
         if pid is None or not name:
             st.error("Choose a portfolio and a share.")
             return
@@ -796,6 +803,15 @@ def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | 
         if kind == "TRANSFER_OUT" and given["to"] is None:         # the first of them was chosen unasked
             st.error("Choose where they go.")
             return
+        if not warn and any(str(v or "").strip() for v in given.values()):          # left empty, it is refused below
+            try:
+                odd = desk.doubt(pid, kind, name, given.get("qty"), day)
+            except EntryError as e:
+                st.error(str(e))
+                return
+            if odd:
+                st.session_state["_oth_warn"] = (entered, odd)
+                st.rerun(scope="fragment")
 
         def work():
             if kind == "TRANSFER_OUT" and given["to"] == _OUTSIDE:
@@ -806,7 +822,7 @@ def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | 
             desk.add(pid, kind, name, day, note=note, **given)
             return True
         if attempt(work, f"{_SAID.get(kind, KINDS[kind])} saved", rerun=False, undo=desk):
-            _clear("oth_")
+            _clear("oth_", "_oth_warn")
             st.rerun()
 
 

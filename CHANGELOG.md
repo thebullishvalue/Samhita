@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.2.6] - 2026-12-27
+### Added
+- **A bonus, split, dividend or other event on a share not held that day is asked about before it is saved**, as a sale of too many is: *Check the share and the date*, and *Save anyway*. A bonus with
+  the wrong share or day made shares that cost nothing, and a split of before the purchase was saved and did nothing. So for a buyback of more than was held.
+### Fixed
+- *Only 0 were held on that day*: *None were held on that day*.
+
 ## [v5.2.5] - 2026-12-27
 ### Fixed
 - **No form answers for you.** What had an answer in it before it was asked, and could be saved unread, now asks:
