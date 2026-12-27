@@ -228,3 +228,6 @@ html body .stApp .st-key-report-save [data-testid="stPopoverButton"]:is(*, :hove
 @media (max-width: 768px) { [data-testid="stToastContainer"] { top: auto !important; bottom: 12px !important; } }
 /* An address in a form's name is a name, not a link. */
 [role="dialog"] a[href^="mailto:"] { color: inherit !important; text-decoration: none !important; pointer-events: none; }
+
+/* A notice stands on a tint, where the quiet ink is too faint to read. */
+.notice .n-body, .notice.info .n-title { color: var(--ink-secondary); }

@@ -71,6 +71,29 @@ def test_previous_close_is_repaired_from_the_session_before(monkeypatch):
     assert app.resolve_quotes(("AAA",))[0]["AAA"].prev_close == 100.0
 
 
+def test_after_the_session_the_price_is_the_official_close(monkeypatch):
+    """A quote service states the last trade; the exchange's file states the close."""
+    monkeypatch.setattr(app, "_nse_open", lambda: False)
+    for source in ("yahoo:quote", "yahoo:history"):
+        app.st.cache_data.clear()
+        app._BHAV_MEMO.clear()
+        sources(monkeypatch, {"AAA": app.Quote(111.0, 100.0, source, EARLIER)}, nse=({"AAA": (110.0, 100.0)}, EARLIER))
+        q = app.resolve_quotes(("AAA",))[0]["AAA"]
+        assert (q.last, q.prev_close, q.asof, q.source) == (110.0, 100.0, EARLIER, "nse:bhavcopy")
+
+
+def test_a_quote_newer_than_the_exchanges_file_stands_and_a_live_one_asks_for_no_file(monkeypatch):
+    monkeypatch.setattr(app, "_nse_open", lambda: False)
+    sources(monkeypatch, {"AAA": app.Quote(111.0, 100.0, "yahoo:quote", TODAY)}, nse=({"AAA": (100.0, 95.0)}, EARLIER))
+    q = app.resolve_quotes(("AAA",))[0]["AAA"]
+    assert (q.last, q.prev_close) == (111.0, 100.0)
+    app.st.cache_data.clear()
+    monkeypatch.setattr(app, "_nse_open", lambda: True)
+    sources(monkeypatch, {"AAA": app.Quote(111.0, 100.0, "yahoo:quote", TODAY, True)})
+    monkeypatch.setattr(app, "_nse_bhavcopy", lambda: pytest.fail("no file is needed while it trades"))
+    assert app.resolve_quotes(("AAA",))[0]["AAA"].last == 111.0
+
+
 def test_sme_and_trade_to_trade_series_are_found():
     bhav = pd.DataFrame({"TckrSymb": ["EEPL", "TRU", "ONGC", "ONGC"], "SctySrs": ["SM", "BE", "BE", "EQ"],
                          "ClsPric": [1, 2, 9, 3], "PrvsClsgPric": [1, 2, 9, 3]})

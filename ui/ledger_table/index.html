@@ -21,11 +21,12 @@ th { position:sticky; top:0; z-index:2; background:var(--head); color:var(--dim)
      text-transform:uppercase; text-align:left; padding:7px 12px; border-bottom:1px solid var(--line); white-space:nowrap; vertical-align:top; }
 th.num, td.num { text-align:right; }
 th small { display:block; font-size:10px; font-weight:500; letter-spacing:0; text-transform:none; }
+th button { position:relative; } th button::before { content:""; position:absolute; inset:-8px -6px; }     /* the whole height of the head sorts */
 th button:hover, th[aria-sort] button { color:var(--ink); }
 th[aria-sort=ascending] button::after { content:" ↑"; } th[aria-sort=descending] button::after { content:" ↓"; }
 td { padding:7px 12px; border-bottom:1px solid var(--faint); vertical-align:top; white-space:nowrap; background:var(--ground); }
 td small { overflow-wrap:anywhere; display:block; font-size:10.5px; color:var(--dim); min-height:15px; }
-td.name { min-width:200px; max-width:360px; white-space:normal; }
+td.name { min-width:min(200px, 40vw); max-width:360px; white-space:normal; }
 tr.row:hover td { background:linear-gradient(var(--hover),var(--hover)),var(--ground); }
 .pick { font:500 12.5px/1.4 Inter,system-ui,sans-serif; color:var(--ink); } .pick:hover { color:var(--accent); text-decoration:underline; }
 .act { font:500 12px/1 Inter,system-ui,sans-serif; color:var(--accent); padding:6px 10px; border:1px solid var(--line); border-radius:5px; white-space:nowrap; }
@@ -48,6 +49,7 @@ tr.foot td { position:sticky; bottom:0; z-index:2; background:var(--head); borde
 .none { white-space:normal; line-height:1.5; padding:28px 12px; text-align:center; color:var(--dim); font:13px Inter,system-ui,sans-serif; }
 .detail { display:none; }
 tr.in td.name { padding-left:40px; } body.small tr.in td.name { padding-left:20px; }
+body.tight td, body.tight th { padding-left:6px; padding-right:6px; } body.tight th { letter-spacing:.03em; } body.tight td.name { min-width:min(150px, 40vw); }
 body.small .side { display:none; }
 body.small td, body.small th { padding-left:8px; padding-right:8px; }
 body.small td.name { min-width:0; width:100%; } .up small.down, small.down { color:var(--down); } small.up { color:var(--up); }
@@ -200,8 +202,10 @@ function draw() {
   size();
 }
 function size() {
-  const bar = $('#bar').hidden ? 0 : $('#bar').offsetHeight, table = $('table').offsetHeight;
+  document.body.classList.remove('tight');      // a little too wide: closer together before it has to be moved sideways
   $('#wrap').style.maxHeight = small ? 'none' : A.tall + 'px';
+  document.body.classList.toggle('tight', !small && $('#wrap').scrollWidth > $('#wrap').clientWidth);
+  const bar = $('#bar').hidden ? 0 : $('#bar').offsetHeight, table = $('table').offsetHeight;
   const over = $('#wrap').scrollWidth > $('#wrap').clientWidth ? 10 : 0;
   let h = bar + (small ? table : Math.min(table, A.tall)) + over + 1;
   if (menu) h = Math.max(h, menu.offsetHeight + 16);

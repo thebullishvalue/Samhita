@@ -59,7 +59,7 @@ How Samhita is built, how to use each mode, what it reads and how to configure i
 ### Data Flow
 
 1. **Input**: Portfolio data loaded from `Summary Report.xlsx` (asset names, symbols, quantities, average prices)
-2. **Price Enrichment**: Real-time current prices and previous close fetched from Yahoo Finance (primary); any symbols Yahoo cannot price are resolved from secondary NSE/BSE sources (live-first, EOD bhavcopy backstop), with anything still unresolved falling back to the holding's average price
+2. **Price Enrichment**: Real-time current prices and previous close fetched from Yahoo Finance (primary); any symbols Yahoo cannot price are resolved from secondary NSE/BSE sources (live-first, EOD bhavcopy backstop), with anything still unresolved falling back to the holding's average price. **Once a session is over, the price is the exchange's official close** from the NSE's or BSE's own file for that day; until that file is out in the evening, the last quote stands
 3. **Metrics Calculation**: Per-holding and portfolio-level metrics computed (values, gains, weights, returns)
 4. **Page**: Dashboard, Analytics or Position, from the sidebar; each has its own address
 5. **Visualization**: Interactive charts and tables rendered in the family design system (Paper and Slate appearances)
@@ -312,7 +312,7 @@ Defined in `samhita.py` (the version lives in `ui/theme.py`):
 | **plotly** | Interactive charting (bar, scatter, treemap, heatmap, line, histogram) |
 | **yfinance** | Primary market data fetching (real-time prices, historical daily data, NSE + BSE) |
 | **NseKit** | Secondary source — live NSE equity quotes (fallback) |
-| **jugaad-data** (≥0.33.1) | Secondary source — NSE EOD bhavcopy (fallback backstop) |
+| **jugaad-data** (≥0.33.1) | Secondary source — NSE EOD bhavcopy, when the exchange's archive does not answer directly |
 | **bse** | Secondary source — live BSE quotes and BSE EOD bhavcopy (fallback) |
 | **openpyxl** | Excel file reading (input) and writing (export) |
 | **reportlab** | PDF reports |

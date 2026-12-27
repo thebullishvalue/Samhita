@@ -450,7 +450,18 @@ def _bhav(exch: str, loader):
 
 
 def _nse_bhavcopy() -> tuple[dict[str, tuple[float, float]], date | None]:
-    """Most recent NSE EOD bhavcopy (jugaad). Returns (lookup, session_date)."""
+    """Most recent NSE EOD bhavcopy. Returns (lookup, session_date).
+
+    Read as the "as on" values read it. The jugaad downloader is only the second way: it keeps on
+    disk whatever a day's address first answered, so asked before the file was out it never saw it.
+    """
+    from core import market
+    now = _today_ist()
+    files = market.days([now - timedelta(days=back) for back in range(5)])
+    if files:
+        d = max(files)
+        log.detail(f"NSE bhavcopy {d:%d-%b-%Y} · {len(files[d])} scrips")
+        return {x.SYMBOL: (x.CLOSE, x.PREV) for x in files[d].itertuples()}, d
     try:
         import tempfile
         from jugaad_data.nse import bhavcopy_save
@@ -630,6 +641,31 @@ _AUTHORITATIVE_PREV = frozenset({
 })
 
 
+def _settle(resolved: dict[str, Quote]) -> None:
+    """Once a session is over, its price is the exchange's official close.
+
+    A quote service goes on stating the last trade, or an auction's, which is not the close: on
+    24 December 2026 it differed from the exchange's file for 36 of 40 holdings, by up to 0.7%, and
+    the same book read two values for one day depending on which service had answered. So a quote
+    that is not live gives way to the exchange's file for its session or a later one. Until that
+    file is out, in the evening, the quote stands. While every holding trades nothing is asked.
+    """
+    closed = [s for s, q in resolved.items() if q.asof is not None and not q.live and not q.source.endswith(":bhavcopy")
+              and not (q.asof == _today_ist() and _nse_open())]
+    settled = 0
+    for sym, official in (_tier3_bhavcopy(closed) if closed else {}).items():
+        q = resolved[sym]
+        if official.asof is None or official.asof < q.asof:
+            continue
+        # The quote's own basis is kept for its own session: it allows for a split that day.
+        if official.asof == q.asof and q.source in _AUTHORITATIVE_PREV and not pd.isna(q.prev_close):
+            official = official._replace(prev_close=q.prev_close)
+        resolved[sym] = official
+        settled += 1
+    if settled:
+        log.detail(f"Priced at the exchange's official close · {settled} holding(s)")
+
+
 def _repair_prev_close(resolved: dict[str, Quote]) -> None:
     """Replace an inferred previous close with the exchange's own.
 
@@ -792,6 +828,8 @@ def _walk_sources(symbols: tuple[str, ...]) -> dict[str, Quote]:
         log.warning(f"No live source responded for {len(backstopped)} symbol(s); "
                     f"using stale {stale.source} ({stale.asof}) close as the price")
         log.item("Backstopped", _fmt_symlist(sorted(backstopped)))
+
+    _settle(resolved)
 
     # The PRICE is now settled; the BASIS may not be. A holding priced from a
     # bar series carries an inferred previous close, and that is the one input
@@ -1454,6 +1492,7 @@ def _ledger(progress_slot) -> None:
     if desk is None:
         with st.sidebar:
             _render_appearance_control()
+        frame.fold()
         _render_footer()
         return
     ledger.say()
@@ -1512,11 +1551,7 @@ def _ledger(progress_slot) -> None:
             update.render(desk, pairs)
         elif scope is None:
             ledger.title(frame.PLACES[place][0])
-            render_empty_state("Nothing is here yet" if desk.is_admin else "Nothing is open to you yet",
-                               "Start with <strong>Add</strong>, then <strong>Import files</strong>: MProfit's transaction export, one file for each portfolio."
-                               if desk.is_admin else "Whoever added you chooses which portfolios you may see.", eyebrow="Samhita")
-            if desk.is_admin and st.button("Import files", type="primary", key="begin"):
-                ledger.go("update", "Trades")
+            ledger.nothing_yet(desk, None)
         elif place == "overview":
             home()
         elif place == "holdings":

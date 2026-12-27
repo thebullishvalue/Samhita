@@ -261,6 +261,11 @@ def rail(desk: Desk, now: str) -> None:
         with st.container(key="rail-me"):
             with _slot(), st.popover(desk.email.partition("@")[0], icon=":material/person:", width="stretch"):
                 _mine(desk)
+    fold()
+
+
+def fold() -> None:
+    """On a phone the rail closes once a choice in it was made, signing out too: it lies over the page."""
     components_html(f"""<script>/* sidebar-popover-guard {st.session_state.get("_menu", 0)} */(function(){{try{{
         var d = window.parent.document;
         if (!d.getElementById('samhita-calm')) {{ var s = d.createElement('script'); s.id = 'samhita-calm'; s.textContent = {json.dumps(_CALM)}; d.head.appendChild(s); }}

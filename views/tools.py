@@ -11,16 +11,16 @@ from core.access import AccessError
 from core.ledger import Desk, EntryError
 from core.marks import GONE
 from core.store import StoreError
-from ui.components import panel, render_empty_state
+from ui.components import panel
 from ui.ledger_table import ledger_table
 from views import gate, marks
-from views.common import attempt, delete_box, go, tabs, title, today, when
+from views.common import attempt, delete_box, go, nothing_yet, tabs, title, today, when
 from views.portfolio import _k, _md
 
 
 def render(desk: Desk) -> None:
     n, m = len(desk.portfolios()), len(desk.families())
-    title("Settings", f"{n} portfolio{'' if n == 1 else 's'} in {m} famil{'y' if m == 1 else 'ies'}. You are signed in as {escape(desk.email)}, {_ROLE[desk.role].lower()}.")
+    title("Settings", (f"{n} portfolio{'' if n == 1 else 's'} in {m} famil{'y' if m == 1 else 'ies'}. " if n else "") + f"You are signed in as {escape(desk.email)}, {_ROLE[desk.role].lower()}.")
     if not desk.is_admin:
         st.session_state["tab_settings"] = "Portfolios"         # the others are not theirs to open, whatever the address asks
     view = tabs("settings") if desk.is_admin else "Portfolios"
@@ -69,13 +69,7 @@ def _portfolios(desk: Desk) -> None:
     families = desk.families()
     over = {f["id"] for f in families if desk.can_family(f["id"], "write")}
     if not families:
-        render_empty_state("No portfolio yet" if desk.is_admin else "Nothing is open to you yet", "Import a file under Update, and its portfolio is made with it. Or add one here, and enter its trades by hand."
-                           if desk.is_admin else "Whoever added you chooses which portfolios you may see.", eyebrow="Settings")
-        if desk.is_admin:
-            with st.container(horizontal=True):
-                if st.button("Import files", type="primary", key="set_import"):
-                    go("update", "Trades")
-                st.button("Add a portfolio", key="add_portfolio", on_click=_ask, kwargs={"kind": "set:portfolio"})
+        nothing_yet(desk, None)
         return
     _portfolio_table(desk, families, over)
     seen = [f for f in families if desk.can_family(f["id"], "read")]

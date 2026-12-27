@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - An empty page says the same everywhere, with the button that fills it. *To settle* leads to the locked portfolio it skipped.
 - Someone added by mistake who has never been in can be taken off the list.
 ### Fixed
+- **After the market closes, prices are the exchange's official close.** The quote service used first states the last trade, which is not the close: on 24 December 2026 it differed from the NSE's own file for 36 of 40 shares, by up to 0.7%, and the same portfolio could read two values for one day. Now a quote gives way to the exchange's file as soon as that is out, in the evening. While the market trades nothing changes.
+- The exchange's file for the day is asked for again until it is there; asked too early, it was not seen until the app restarted.
+- On a phone the menu no longer covers the sign-in form after signing out.
+- Before anything is entered every page says the same thing and offers the same two ways to begin, importing files or adding a portfolio.
+- On a tablet a table that is a little too wide moves its columns closer, so *Current value* is no longer cut off; on a narrow phone *How it came about* shows its figures whole. The whole height of a column's head sorts.
 - Back and Forward take one press for each step. Between two pages they needed two, and the choice of a portfolio was no step at all.
 - Saving any change to a portfolio that follows the general benchmark gave it that benchmark as its own.
 - A form open on something that someone else deletes meanwhile says so, in place of an error or a "Saved" that saved nothing.

@@ -157,7 +157,7 @@ def render(desk: Desk, at: Scope, quotes: dict, session: date | None, indices: d
     beside = " · ".join(f"{k} {percent(v)}" for k, v in indices.items())
     render_kpi_strip([
         dict(label="Current value", value=f"₹{money(value, 0)}", subtext=f"Cost ₹{money(cost, 0)}" if held else "Nothing is held"),
-        dict(label=when if when in ("", "Today") else f"Change on {when}", value=rupees(change) if priced else NONE, subtext=" · ".join(x for x in (percent(moves), beside) if x) if priced else "No prices",
+        dict(label="Today" if when in ("", "Today") else f"Change on {when}", value=rupees(change) if priced else NONE, subtext=" · ".join(x for x in (percent(moves), beside) if x) if priced else "No prices",
              color_class=_colour(change) if priced else "neutral"),
         dict(label="Total gain", value=rupees(r["gain"]), subtext=f"Since {begun:%d %b %Y}, with dividends", color_class=_colour(r["gain"])),
         dict(label="XIRR", value=NONE if r["xirr"] is None else a_year(r["xirr"] * 100), subtext="A year, since the start", color_class=_colour(r["xirr"] or 0)),

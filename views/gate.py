@@ -54,7 +54,7 @@ def desk() -> Desk | None:
     try:
         rec = record()
     except REFUSALS as e:
-        render_top_bar(eyebrow="Private", target="LEDGER", status_label="NOT OPEN", status_tone="danger")
+        render_top_bar(eyebrow="Samhita", target="PRIVATE LEDGER", status_label="NOT OPEN", status_tone="danger")
         render_empty_state("The record could not be opened", f"{e} Nothing is shown, so that nothing can be saved over it.",
                            eyebrow="Private store")
         if st.button("Try again", key="retry-store"):
@@ -77,7 +77,7 @@ def desk() -> Desk | None:
             st.session_state.pop(_USER, None)
     _write_cookie()
     with slot.container():
-        render_top_bar(eyebrow="Private", target="LEDGER", status_label="SIGN IN", status_tone="neutral")
+        render_top_bar(eyebrow="Samhita", target="PRIVATE LEDGER", status_label="SIGN IN", status_tone="neutral")
         with st.columns([1, 2, 1])[1]:
             if has_owner(rec):
                 _sign_in(rec)

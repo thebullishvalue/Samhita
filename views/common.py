@@ -249,9 +249,20 @@ def title(name: str, answer: str = "") -> None:
     st.markdown(f'<div class="page-title"><h1>{escape(name)}</h1>{f"<p>{answer}</p>" if answer else ""}</div>', unsafe_allow_html=True)
 
 
-def nothing_yet(desk: Desk, at: Scope) -> None:
-    """For any page about a portfolio, a group or a strategy that holds no transaction: why, and the button that fills it."""
+def nothing_yet(desk: Desk, at: Scope | None) -> None:
+    """For any page about a portfolio, a group or a strategy that holds no transaction, or before there is any (None): why, and the button that fills it."""
     from ui.components import render_empty_state
+    if at is None:
+        if not desk.is_admin:
+            return render_empty_state("Nothing is open to you yet", "Whoever added you chooses which portfolios you may see.", eyebrow="Samhita")
+        render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or a broker's trade file, and its portfolio is made with it. "
+                           "Or add a portfolio, and enter its trades by hand.", eyebrow="Samhita")
+        with st.container(key="begin-ways", horizontal=True, horizontal_alignment="center"):
+            if st.button("Import files", type="primary", key="begin"):
+                go("update", "Trades")
+            if st.button("Add a portfolio", key="add_portfolio"):
+                st.session_state["_dialog"] = {"kind": "set:portfolio"}
+        return
     name = scope_name(desk, at)
     if at[0] == "strategy":
         may = desk.can_family(scope_family(desk, at), "write")
