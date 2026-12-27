@@ -11,11 +11,11 @@ import streamlit as st
 from core import importers, listing
 from core.importers import broker, mprofit
 from core.marks import clean
-from core.ledger import KINDS, Aside, Desk, EntryError, NothingNew, Plan, Row
+from core.ledger import KINDS, Aside, Desk, EntryError, NothingNew, Plan, Row, firm
 from ui.components import render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
 from views.common import REFUSALS, attempt, card, count, door, money, n_of, plain_table, scope, scope_family, settled, slug, today, when, writable
-from views.portfolio import isin_of, listed, symbol_box
+from views.portfolio import _md, isin_of, listed, symbol_box
 
 
 def render(desk: Desk) -> None:
@@ -30,33 +30,34 @@ def render(desk: Desk) -> None:
 
 def _files(desk: Desk, places: list[dict]) -> None:
     with card("import-files", "Import trades") as it, st.container(key="import-body-files"):
-        files = st.file_uploader("Files", type=["csv", "xlsx"], accept_multiple_files=True, key=f"up_{st.session_state.get('_up', 0)}", label_visibility="collapsed")
+        files = st.file_uploader("Files", type=["csv", "xlsx", "xls", "txt", "html"], accept_multiple_files=True, key=f"up_{st.session_state.get('_up', 0)}", label_visibility="collapsed")
         if not files:
             it.note = ("From MProfit: open a portfolio, View all transactions, All to date, Export. Or a broker's trade book: the client code in it finds the portfolio, and a broker not met before is asked about once. "
                        "Or a list of holdings, with ASSET NAME, QUANTITY and AVERAGE PRICE. Several at once if you like. What is here already is not added again.")
     if not files:
         return
-    at = scope(desk)
-    families = {f["id"]: f["name"] for f in desk.families()}
-    now = families.get(scope_family(desk, at)) if at else None
-    for f in files:                     # a client's file goes where it went before
-        t = None
-        if _is_trades(f.name, f.getvalue()):
-            kind, sign, *_ = _shape(f.name, f.getvalue())
-            kind, columns, by = (kind, {}, "") if kind else desk.templates().get(sign, ("", {}, ""))
-            t = _trades(f.name, f.getvalue(), tuple(columns.items()), kind, by) if kind else None
-        if t and (pid := desk.account(t.broker, _code(desk, f.name, t))):
-            now = families.get(desk.portfolio(pid)["family_id"], now)
-            break
-    options = list(families.values())
-    family = st.selectbox("Family", options, index=options.index(now) if now else None, accept_new_options=desk.is_admin,
-                          placeholder="Choose, or type a new name" if desk.is_admin else "Choose", key="imp_family")
-    fid = next((k for k, v in families.items() if family and v.casefold() == family.strip().casefold()), None)
+    homes = [_home(desk, f) for f in files]             # a file whose client code is registered goes to that portfolio, whichever family it is in
+    family, fid = "", None
+    if None in homes:
+        at = scope(desk)
+        families = {f["id"]: f["name"] for f in desk.families()}
+        now = families.get(scope_family(desk, at)) if at else None
+        now = next((families.get(desk.portfolio(p)["family_id"]) for p in homes if p), now)
+        options = list(families.values())
+        family = st.selectbox("Family", options, index=options.index(now) if now else None, accept_new_options=desk.is_admin,
+                              placeholder="Choose, or type a new name" if desk.is_admin else "Choose", key="imp_family",
+                              help="For the files whose client code is not registered yet." if any(homes) else None)
+        fid = next((k for k, v in families.items() if family and v.casefold() == family.strip().casefold()), None)
     ready, blocked = [], False
-    for n, f in enumerate(files):
-        got = _one_file(desk, places, fid, f, n)
+    for n, (f, home) in enumerate(zip(files, homes)):
+        got = _one_file(desk, places, fid, f, n, home)
         blocked |= got is None
         ready += [got] if got else []
+    sent: dict[str, str] = {}
+    for r in ready:
+        if r["held"] and sent.setdefault(r["held"], r["portfolio"]).casefold() != r["portfolio"].casefold():
+            st.error(f"{r['held']} is one account, and two of these files would put it in {sent[r['held']]} and in {r['portfolio']}. Choose one portfolio for both.")
+            blocked = True
     named = [(r["portfolio"].casefold(), r.get("held", "")) for r in ready]           # two accounts of one portfolio are as they should be
     if len(set(named)) < len(named):
         st.info("Two files go into one portfolio. That is right only if they are parts of one account's record.")
@@ -64,7 +65,7 @@ def _files(desk: Desk, places: list[dict]) -> None:
     if not todo:
         return
     total = sum(r["new"] for r in todo)
-    if st.button(f"Import {total:,} transaction{'' if total == 1 else 's'}", type="primary", disabled=blocked or not family, width="stretch"):
+    if st.button(f"Import {total:,} transaction{'' if total == 1 else 's'}", type="primary", disabled=blocked or None in homes and not family, width="stretch"):
         attempt(lambda: _do(desk, family, fid, todo), rerun=False)
         if st.session_state.get("_imported"):
             st.session_state["_said"] = st.session_state.pop("_imported")
@@ -73,14 +74,14 @@ def _files(desk: Desk, places: list[dict]) -> None:
 
 
 def _do(desk: Desk, family: str, fid: int | None, todo: list[dict]) -> None:
-    done, added, left = 0, 0, 0
+    done, added, left, went = 0, 0, 0, {}
     try:
-        for name, what in ((family, "family"), *((r["portfolio"], "portfolio") for r in todo)):      # a name refused later would leave an empty family behind
+        for name, what in (*([(family, "family")] if any(not r["pid"] for r in todo) else []), *((r["portfolio"], "portfolio") for r in todo)):      # a name refused later would leave an empty family behind
             clean(name, what)
         if fid is None:
-            fid = desk.add_family(family)
+            fid = desk.add_family(family) if any(not r["pid"] for r in todo) else desk.portfolio(todo[0]["pid"])["family_id"]
         for r in todo:
-            pid = next((p["id"] for p in desk.portfolios(fid) if p["name"].casefold() == r["portfolio"].casefold()), None)
+            pid = r["pid"] or next((p["id"] for p in desk.portfolios(fid) if p["name"].casefold() == r["portfolio"].casefold()), None)
             if pid is None:
                 pid = desk.save_portfolio(fid, r["portfolio"])
             n = 0
@@ -90,21 +91,25 @@ def _do(desk: Desk, family: str, fid: int | None, todo: list[dict]) -> None:
                 n = next(x["added"] for x in desk.imports() if x["id"] == iid)
             except NothingNew:
                 pass
-            done, added, left = done + 1, added + n, left + max(0, r["new"] - n)
+            done, added, left, went[pid] = done + 1, added + n, left + max(0, r["new"] - n), went.get(pid, 0) + n
     finally:                            # what went in stays in, and is said, whatever stopped the rest
         if done:
+            here, now = [desk.portfolio(p)["family_id"] for p in went], scope(desk)         # each file may have gone to a family of its own
+            fid = scope_family(desk, now) if now and scope_family(desk, now) in here else here[0]
             st.session_state["scope"] = ("family", fid)
             st.session_state["_imported"] = f"{done} of {len(todo)} files imported" if done < len(todo) else "Imported"
-            st.session_state["_after"] = (fid, added, left)
+            st.session_state["_after"] = (fid, added, left, went)
             match_symbols(desk, {r.asset.casefold() for f in todo for r in f["rows"]})
 
 
 def _after(desk: Desk) -> None:
     """What the last import did, and where to go from it."""
-    fid, added, left = st.session_state.get("_after") or (None, 0, 0)
+    fid, added, left, went = st.session_state.get("_after") or (None, 0, 0, {})
     if fid not in {f["id"] for f in desk.families()}:
         return
-    render_notice_rail([{"kind": "success", "title": "Imported", "body": f"{added:,} transaction{'' if added == 1 else 's'} came in." + (
+    names = {p["id"]: p["name"] for p in desk.portfolios()}
+    went = {p: n for p, n in went.items() if p in names}
+    render_notice_rail([{"kind": "success", "title": "Imported", "body": f"{added:,} transaction{'' if added == 1 else 's'} came in{': ' + ', '.join(f'{names[p]} {n:,}' for p, n in went.items()) if len(went) > 1 else ''}." + (
         f" {left:,} left out, because another of these files had already brought the same share and day. Add that file again to see them." if left else "")}])
     if any(p["family_id"] == fid for p in writable(desk)):
         door(desk, "Corporate actions", "See the corporate actions")
@@ -148,47 +153,79 @@ def _is_trades(name: str, data: bytes) -> bool:
 
 
 @st.cache_data(**_KEPT)
-def _shape(name: str, data: bytes) -> tuple[str, str, list[str], list[list[str]], dict[str, int], list[int]]:
-    """(its known kind, its heading as one text, the heading, a few lines, which column seems to be which, the columns with a minus)."""
-    s = importers.trades(name, data)[0]
-    return (s.kind, s.sign, s.head, [["" if c is None or c != c else str(c) for c in cells] for _, cells in s.lines[:4]], broker.sense(s),
-            [i for i in range(len(s.head)) if broker.has_minus(s, i)])
+def _opened(name: str, data: bytes, saved: tuple, codes: tuple) -> tuple[broker.Reading, broker.Trades | None, list[str], list[list[str]], list[int], str]:
+    """(how the file is read, its trades, its heading, a few lines, the columns with a minus, and why it could not be read)."""
+    sheets = importers.trades(name, data)
+    s, t, why = sheets[0], None, ""
+    how = broker.recognise(s, name, {sign: (kind, dict(cols), by) for sign, kind, cols, by in saved}, dict(codes))
+    if how.state != "unknown":
+        try:
+            t = broker.read(sheets, None if how.state == "known" else how.columns, how.kind, how.broker)
+            tried, off = t.summed
+            if how.state == "changed" and off * 5 > tried:
+                t, why = None, f"Quantity × price is not the amount in {off:,} of its {tried:,} lines."
+        except REFUSALS as e:
+            why = str(e)
+        if t is None and how.state != "yours":
+            how.state = "unknown"
+    return (how, t, s.head, [["" if c is None or c != c else str(c) for c in cells] for _, cells in s.lines[:4]], [i for i in range(len(s.head)) if broker.has_minus(s, i)], why)
 
 
-@st.cache_data(**_KEPT)
-def _trades(name: str, data: bytes, columns: tuple = (), kind: str = "", by: str = "") -> broker.Trades | None:
-    try:
-        return broker.read(importers.trades(name, data), dict(columns) or None, kind, by)
-    except REFUSALS:
-        return None
+def _open(desk: Desk, name: str, data: bytes) -> tuple:
+    codes = {c["code"]: c["broker"] for c in desk.clients() if c["code"] and c["broker"]}
+    return _opened(name, data, tuple((sign, kind, tuple(cols.items()), by) for sign, (kind, cols, by) in desk.templates().items()), tuple(sorted(codes.items())))
+
+
+def client_of(desk: Desk, file: str, said: str, words: frozenset[str], kind: str = "", by: str = "") -> str:
+    """The client's code in a broker's file: beside its label, or, of those registered, one that stands anywhere above the heading, or in the file's own name."""
+    ours = [c["code"] for c in desk.clients() if c["code"] and (not by or not c["broker"] or firm(c["broker"]) == firm(by))]
+    met = [c for c in ours if c in words]
+    if said.upper() not in ours and len(met) == 1:
+        return met[0]
+    return said.upper() or broker.code_in_name(file, kind, ours)
 
 
 def _code(desk: Desk, name: str, t: broker.Trades) -> str:
-    """The client's code in a broker's file: beside its label, in its lines, or in the file's own name."""
-    return t.account or ("" if t.clients else broker.code_in_name(name, t.kind, [c["code"] for c in desk.clients() if c["code"] and c["broker"] in ("", t.broker)]))
+    return "" if len(t.clients) > 1 else client_of(desk, name, t.account, t.words, t.kind, t.broker)
+
+
+def _home(desk: Desk, f) -> int | None:
+    """The portfolio whose account this file is of."""
+    if not _is_trades(f.name, f.getvalue()):
+        return None
+    t = _open(desk, f.name, f.getvalue())[1]
+    return desk.account(t.broker, _code(desk, f.name, t)) if t else None
+
+
+def _columns(columns: dict[str, int], head: list[str]) -> str:
+    return " · ".join(f"{broker.LABELS[f]}: {head[i].upper()}" for f, i in columns.items() if i < len(head) and f in broker.LABELS)
 
 
 def _broker_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
     """(kind, rows, lines left aside, what to remember, what to say) of a broker's trades; None while something must be chosen."""
-    kind, sign, head, few, guess, minus = _shape(name, data)
-    if not kind and broker.is_money(head):
+    how, t, head, few, minus, why = _open(desk, name, data)
+    sign = "|".join(head)
+    if how.state == "unknown" and broker.is_money(head):
         raise EntryError("This is a ledger of money: what was paid and received, with no shares or quantities in it. Ask your broker's site for the trade book "
                          "instead, also called trade history or contract-wise trades.")
-    columns: dict[str, int] = {}
-    by = ""
-    if not kind:
-        kept = desk.templates().get(sign)
-        if kept is None:
-            _match_columns(desk, sign, head, few, guess, minus, n)
-            return None
-        kind, columns, by = kept
+    if how.state == "unknown" or st.session_state.get(f"col_own_{n}") == sign:
+        _match_columns(desk, sign, head, few, how, minus, n, why)
+        return None
+    if how.state == "changed":
+        lost = "Brokerage is no longer told apart from the price in it, so it stands as 0; what was paid is right. " if {"net"} <= set(how.columns) and "price" not in how.columns else ""
+        render_notice_rail([{"kind": "warning", "title": f"{how.broker or how.kind} has changed this file", "body": " ".join(filter(None, (
+            f"{', '.join(f'{a.upper()} is now {b.upper()}' for a, b in how.renamed)}." if how.renamed else "", f"No longer in it: {_some([h.upper() for h in how.gone])}." if how.gone else "",
+            f"New in it: {_some([h.upper() for h in how.came])}." if how.came else "", lost.strip(), "It was read all the same. Look at a few lines before importing.")))}])
+        if st.button("Match its columns yourself", key=f"col_mine_{n}"):
+            st.session_state[f"col_own_{n}"] = sign
+            st.rerun()
+    if how.state == "yours":
         with st.container(key=f"import-kept-{n}", horizontal=True, vertical_alignment="center"):
-            st.caption(f"Read with your template “{kind}”. " + " · ".join(f"{broker.LABELS[f]}: {head[i].upper()}" for f, i in columns.items() if i < len(head)))
+            st.caption(f"Read with your template “{how.kind}”. {_columns(how.columns, head)}")
             if st.button("Match its columns again", key=f"col_again_{n}"):
                 attempt(lambda: desk.forget_template(sign) or True)
-    t = _trades(name, data, tuple(columns.items()), kind, by)
     if t is None:
-        st.error("No trades could be read from this file.")
+        st.error(why or "No trades could be read from this file.")
         return None
     if listed().empty and set(r.asset for r in t.rows) - set(desk.know(t.kind, t.rows, listed())):
         st.error("The exchange's list of shares could not be read just now, and this file has shares it is needed for. Try again in a minute.")
@@ -204,7 +241,9 @@ def _broker_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
         else:
             waiting.append(Aside(r.line, f"{r.date:%d %b %Y} · {r.asset}", _UNKNOWN))
     more = {"broker": t.broker, "account": _code(desk, name, t), "names": {k: v[0] for k, v in known.items()}}
-    return t.kind, rows, t.aside + waiting, more, {"mended": t.mended}
+    days = {r.date for r in t.rows}
+    idle = sum(d.weekday() > 4 for d in days)
+    return t.kind, rows, t.aside + waiting, more, {"mended": t.mended, "client": t.named, "summed": t.summed, "idle": idle if idle > 2 and idle * 10 > len(days) else 0}
 
 
 def brokers(desk: Desk) -> list[str]:
@@ -212,11 +251,15 @@ def brokers(desk: Desk) -> list[str]:
     return sorted({*desk.brokers(), *(t.broker for t in broker.TEMPLATES.values())}, key=str.casefold)
 
 
-def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]], guess: dict[str, int], minus: list[int], n: int) -> None:
-    st.markdown("**A file Samhita has not met.** Say which broker it is from, and which column is which. It is asked once, and kept as that broker's template; the next file like it comes in by itself.")
+def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]], how: broker.Reading, minus: list[int], n: int, why: str = "") -> None:
+    guess = how.columns
+    st.markdown((f"**This looks like {how.kind}, in a form not met before.** {why} Say which column is which, and that the broker is right." if how.kind else
+                 "**A file Samhita has not met.** Say which broker it is from, and which column is which.") + " It is asked once, and kept as that broker's template; the next file like it comes in by itself.")
     a, b = st.columns(2)
-    by = a.selectbox("Broker", brokers(desk), index=None, accept_new_options=True, placeholder="Choose, or type a new name", key=f"col_broker_{n}")
-    called = b.text_input("Which file it is", placeholder="Such as Trade book", key=f"col_name_{n}")
+    names = brokers(desk)
+    by = a.selectbox("Broker", names, index=names.index(how.broker) if how.broker in names else None, accept_new_options=True, placeholder="Choose, or type a new name", key=f"col_broker_{n}")
+    same = bool(how.kind and by and firm(by) == firm(how.broker))       # one more form of a file known already: what was learnt from the others holds for it
+    called = b.text_input("Which file it is", how.kind if same else "", placeholder="Such as Trade book", key=f"col_name_{n}_{same}", disabled=same)
     named = [h.upper() if h else f"Column {i + 1}" for i, h in enumerate(head)]          # as they are offered below
     plain_table([dict(zip(named, r)) for r in few], f"few_{n}", tall=240, fold=0)
     options = [i for i, h in enumerate(head) if h]
@@ -240,7 +283,8 @@ def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]],
     if lacks:
         st.markdown(f"Still to choose: {', '.join(lacks)}.")
     if st.button("Save and read the file", type="primary", key=f"col_save_{n}", disabled=bool(lacks)):
-        attempt(lambda: desk.save_template(sign, f"{by} {called.strip() or 'trades'}", chosen, by) or True, "Template kept")
+        st.session_state.pop(f"col_own_{n}", None)
+        attempt(lambda: desk.save_template(sign, how.kind if same else f"{by} {called.strip() or 'trades'}", chosen, by) or True, "Template kept")
 
 
 # ── which share a broker's name means ────────────────────────────────────────────────────────────────────────────────
@@ -337,61 +381,75 @@ def _shares(desk: Desk, t: broker.Trades, n: int) -> tuple[dict[str, tuple[str, 
     return known, can
 
 
-def _one_file(desk: Desk, places: list[dict], fid: int | None, f, n: int) -> dict | None:
-    """Draw one file's preview. Returns what to import, {} when there is nothing new, None when it cannot go in yet."""
+def _one_file(desk: Desk, places: list[dict], fid: int | None, f, n: int, home: int | None = None) -> dict | None:
+    """Draw one file's preview. ``home``: the portfolio its client code is registered to. Returns what to import, {} when there is nothing new, None when it cannot go in yet."""
     data = f.getvalue()
     with card(f"import-{n}", f.name if len(f.name) < 60 else f.name[:57] + "…"):
         with st.container(key=f"import-body-{n}"):
+            first = st.container()              # where the file goes is said before what is in it
             try:
                 got = _broker_file(desk, f.name, data, n) if _is_trades(f.name, data) else _record_file(desk, f.name, data, n)
                 if got is None:
                     return None
                 kind, rows, aside, more, said = got
-                mine = [p["name"] for p in places if p["family_id"] == fid]
-                full = guess = mprofit.portfolio_name(f.name)
-                family = str(st.session_state.get("imp_family") or "").strip()
-                if family and full.casefold().startswith(family.casefold() + " "):      # MProfit puts the family's name before the portfolio's
-                    guess = full[len(family):].strip()
                 code = more.get("account", "")
-                before, held = desk.account(more.get("broker", ""), code) if code else None, f"{more.get('broker', '')} {code}".strip()
-                same = next((p["name"] for p in places if p["id"] == before and p["family_id"] == fid), None) or next(
-                    (m for m in mine if m.casefold() in (full.casefold(), guess.casefold())), None)
-                options = mine + ([guess] if guess and not same else [])
+                held = f"{more.get('broker', '')} {code}".strip() if code else ""
+                if held and not home and desk.closed(more["broker"], code):
+                    raise EntryError(f"{held} is the account of a portfolio that is not open to you, so this file cannot go elsewhere.")
                 trades, places_of = desk.where(rows)
-                names_of = {p["id"]: p["name"] for p in places if p["family_id"] == fid}
-                fits = next((names_of[p] for p, k in places_of.most_common(1) if p in names_of and 2 * k >= trades), None)
-                start = same or fits or guess or (mine[0] if len(mine) == 1 and not code else None)
-                name = st.selectbox("Portfolio", options, index=options.index(start) if start else None, accept_new_options=True,
-                                    placeholder="Choose, or type a new name", key=f"imp_pid_{n}_{fid}",
-                                    help="One for each demat account: tax law matches sales to purchases account by account. For a name of your own, "
-                                         "type it and choose “Add”; Enter alone may take the one suggested.")
-                pid = next((p["id"] for p in places if p["family_id"] == fid and name and p["name"].casefold() == name.strip().casefold()), None)
-                plan = desk.plan(pid, rows)
+                fits = None
+                if home:
+                    p = desk.portfolio(home)
+                    name, pid = p["name"], home
+                    with first.container(key=f"import-home-{n}", horizontal=True, vertical_alignment="center"):
+                        st.markdown(f"Goes to **{_md(name)}**: {_md(held)} is its account.")
+                        if desk.can(home, "write"):
+                            st.button("Open its form", key=f"imp_form_{n}", type="tertiary", on_click=_form_of, args=(home,))
+                    if p["locked"] or not desk.can(home, "import"):
+                        raise EntryError(f"{name} is locked. Unlock it on its form to bring this file in." if p["locked"] else f"You do not have the right to import into {name}.")
+                else:
+                    mine = [p["name"] for p in places if p["family_id"] == fid]
+                    full = guess = mprofit.portfolio_name(f.name)
+                    family = str(st.session_state.get("imp_family") or "").strip()
+                    if family and full.casefold().startswith(family.casefold() + " "):      # MProfit puts the family's name before the portfolio's
+                        guess = full[len(family):].strip()
+                    same = next((m for m in mine if m.casefold() in (full.casefold(), guess.casefold())), None)
+                    options = mine + ([guess] if guess and not same else [])
+                    names_of = {p["id"]: p["name"] for p in places if p["family_id"] == fid}
+                    fits = next((names_of[p] for p, k in places_of.most_common(1) if p in names_of and 2 * k >= trades), None) if not same else None
+                    start = same or fits or guess or (mine[0] if len(mine) == 1 and not code else None)
+                    name = st.selectbox("Portfolio", options, index=options.index(start) if start else None, accept_new_options=True,
+                                        placeholder="Choose, or type a new name", key=f"imp_pid_{n}_{fid}",
+                                        help="One for each demat account: tax law matches sales to purchases account by account. For a name of your own, "
+                                             "type it and choose “Add”; Enter alone may take the one suggested.")
+                    pid = next((p["id"] for p in places if p["family_id"] == fid and name and p["name"].casefold() == name.strip().casefold()), None)
+                plan = desk.plan(pid, rows, more.get("broker", ""), code)
             except REFUSALS as e:
                 st.error(str(e))
                 return None
-            if fits and not same and name == fits:
+            if fits and name == fits:
                 st.caption(f"{fits} was chosen because most of these trades are there already.")
             other, k = next(((p, k) for p, k in places_of.most_common() if p != pid), (None, 0))
-            strays = bool(before) and pid != before
-            if name and not strays and k >= 3 and 2 * k >= trades and k > places_of[pid]:
+            if name and k >= 3 and 2 * k >= trades and k > places_of[pid]:
                 st.warning(f"{k:,} of these {trades:,} are already in {desk.portfolio(other)['name']}, on the same days and for the same amounts. Bringing them in here would count them twice.")
-            if strays:
-                st.warning(f"{held} is {desk.portfolio(before)['name']}'s account. Bringing its trades in here would count them twice. If the account has moved, change it in Settings, Brokers.")
-            elif before:
-                st.caption(f"{held} is {name}'s account, as Settings, Brokers has it.")
-            elif code:
-                st.caption(f"{held} is new here." + (f" It will be kept as {name}'s account, and its next file will come here by itself." if name else " Say whose it is, once."))
+            if held and not home:
+                like = next((c for c in desk.clients() if c["code"] == code), None)
+                st.caption(f"{held}{', ' + said['client'] + ',' if said.get('client') else ''} is not registered yet." + (f" It will be kept as {name}'s account, and its next file will come here by itself." if name else " Say whose it is, once.")
+                           + (f" {desk.portfolio(like['portfolio_id'])['name']} has the same code with {like['broker']}: if that is the same broker, correct its name on that portfolio's form." if like else ""))
             aside = sorted([*aside, *plan.aside], key=lambda a: a.line)
             alike, differs = _preview(kind, rows, aside, plan, n, said, bool(name))
             if not name:
                 return None
             new = len(plan.fresh) + (len(plan.alike) if alike else 0) + (len(plan.differs) if differs else 0)
-            if code and not before and pid and not new and desk.can(pid, "write") and more.get("broker"):       # nothing to import, and still something learnt
+            if code and not home and pid and not new and desk.can(pid, "write") and more.get("broker"):       # nothing to import, and still something learnt
                 if st.button(f"Keep {held} as {name}'s account", key=f"imp_keep_{n}"):
                     attempt(lambda: desk.add_client(pid, more["broker"], code) or True, "Broker account kept")
-            return {"portfolio": name.strip(), "rows": rows, "file": f.name, "kind": kind, "aside": len(aside) - len(plan.aside), "alike": alike, "differs": differs,
-                    "new": new, "held": held if code else "", **more} if new else {}
+            return {"pid": home, "portfolio": name.strip(), "rows": rows, "file": f.name, "kind": kind, "aside": len(aside) - len(plan.aside), "alike": alike, "differs": differs,
+                    "new": new, "held": held, **more} if new else {}
+
+
+def _form_of(pid: int) -> None:
+    st.session_state["_dialog"] = {"kind": "set:portfolio", "id": pid}
 
 
 def _some(names: list[str], most: int = 6) -> str:
@@ -417,6 +475,11 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
     if said.get("mended"):
         notes.append({"kind": "warning", "title": "Lines mended", "body": f"{said['mended']} whose cells had moved in the broker's file. Quantity, amount and side "
                       "were read from the other cells; the price is the one after brokerage. Look for “Mended” in their note."})
+    tried, off = said.get("summed", (0, 0))
+    if off * 5 > tried:
+        notes.append({"kind": "warning", "title": "Amounts that do not agree", "body": f"Quantity × price is not the file's own amount in {off:,} of its {tried:,} lines. Look at the lines before importing."})
+    if said.get("idle"):
+        notes.append({"kind": "warning", "title": "Days to check", "body": f"{said['idle']} of its days are Saturdays or Sundays, when the exchanges are shut but for a few special sessions. Day and month may be the other way round in this file."})
     if plan.differs:
         notes.append({"kind": "warning", "title": "Not matching", "body": f"{len(plan.differs)} where that share and day is already here from another file, "
                       "in another quantity. They are left out unless you tick them below."})

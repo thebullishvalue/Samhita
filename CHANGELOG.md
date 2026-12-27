@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.4.1] - 2026-12-27
+### Added
+- **A broker may change its file and it is still read.** Columns renamed, moved, added or left out, another way of writing dates and numbers, a longer top, CSV for Excel, a web page saved as .xls: each is told by its heading and by what stands under it. The page says what changed. Where a column cannot be told for certain it asks, and never guesses.
+- **Checks on what was read.** Quantity and price the wrong way round are refused. Amounts that are not quantity × price, and trades dated on many Saturdays and Sundays, are pointed out before importing.
+- **Files of several families** may be brought in together; each goes to its own portfolio.
+- A portfolio's form, and *Settings, Brokers*, say up to which day trades have come from each account.
+
+### Changed
+- **One place for broker accounts: the portfolio's form.** *Settings, Brokers* shows the same accounts by broker, with the portfolios that have none yet, and opens that form. It had a form of its own before.
+- **A registered client code decides.** Its file goes to that portfolio and to no other; before, another could be chosen after a warning. The same holds for holding statements.
+- "Religare" and "Religare Broking Ltd" are one broker.
+
+### Fixed
+- **Trades could count twice when a broker's file changed.** A file without trade numbers, or with them written otherwise, brought in before or after the usual one, was taken for new trades. They are now compared by day and quantity within the same account.
+- Two brokers' trades alike in day and quantity were taken for one. They are now two.
+- Dates with the month first were read with day and month the wrong way round.
+- Trade numbers that Excel had rounded (2.1E+08) made different trades look the same.
+- A web page saved as .xls stopped the import page.
+
 ## [v5.4.0] - 2026-12-27
 ### Added
 - **Settings, Brokers: broker accounts.** Each has its broker, its client code and its portfolio. A portfolio may have accounts with several brokers, entered there or on its own form. It had one broker before, and no code.

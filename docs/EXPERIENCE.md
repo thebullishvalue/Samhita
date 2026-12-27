@@ -249,7 +249,7 @@ not apply, or says is right is remembered and not asked again. Many short sales 
 | Group | Holds |
 |---|---|
 | **Portfolios** | Families, portfolios, groups, strategies and goals, benchmarks, advisers. One table each; open a row to change it |
-| **Brokers** | Broker accounts: which client code is whose. File templates: how each broker's file is read |
+| **Brokers** | The accounts kept on the portfolios' forms, seen by broker, with how far each is in; nothing is entered here. File templates: how each broker's file is read |
 | **People** | Who may see and do what |
 | **Reports** | The name and address printed on them |
 | **The record** | History of changes, a copy to keep, earlier versions |

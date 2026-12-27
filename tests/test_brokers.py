@@ -1,5 +1,6 @@
 """Broker accounts and file templates: whose file is whose, and how it is told. Every name, code and figure here is invented."""
 
+import io
 import sqlite3
 import sys
 from datetime import date
@@ -59,12 +60,15 @@ def test_a_broker_without_its_code_gives_way_to_the_code(desk):
     assert held(desk, 1) == [("Zerodha", "AB1234")]
 
 
-def test_an_import_neither_moves_nor_forgets_what_was_registered(desk):
-    desk.set_clients(1, [("Zerodha", "AB1234")])
-    n = desk.import_rows(2, [Row(1, DAY, "BUY", "Alpha", D(1), D(10), D(10))], "a", "Zerodha tradebook", broker="Zerodha", account="AB1234")
-    assert desk.account("Zerodha", "AB1234") == 1
-    desk.undo_import(n)
-    m = desk.import_rows(1, [Row(1, DAY, "BUY", "Alpha", D(1), D(10), D(10))], "a", "Zerodha tradebook", broker="Zerodha", account="AB1234")
+def test_an_account_takes_its_trades_to_its_own_portfolio_and_is_not_forgotten(desk):
+    desk.set_clients(1, [("Zerodha Broking Ltd", "AB1234")])
+    row = [Row(1, DAY, "BUY", "Alpha", D(1), D(10), D(10))]
+    with pytest.raises(EntryError, match="the account of Asha"):
+        desk.import_rows(2, row, "a", "Zerodha tradebook", broker="Zerodha", account="ab1234")
+    assert not desk.imports() and not desk.txns(2)
+    m = desk.import_rows(1, row, "a", "Zerodha tradebook", broker="Zerodha", account="AB1234")
+    assert held(desk, 1) == [("Zerodha Broking Ltd", "AB1234")]             # the same broker, not one more
+    assert (desk.imports()[0]["account"], desk.imports()[0]["upto"]) == ("AB1234", "2025-05-05")
     desk.undo_import(m)
     assert desk.account("Zerodha", "AB1234") == 1
 
@@ -134,3 +138,158 @@ def test_a_template_keeps_its_broker(desk):
 def test_a_statement_of_two_columns_is_read_with_its_client():
     s = broker.open_sheet("h.csv", b"Client Code,Q77\n\nSymbol,Quantity\nALPHA,5\nBETA,2\n")
     assert broker.client(s[0]) == "Q77" and [(r.asset, r.qty) for r in broker.read_holdings(s)] == [("ALPHA", 5), ("BETA", 2)]
+
+
+# ── a broker changes its file ────────────────────────────────────────────────────────────────────────────────────────
+Z = ["Symbol", "ISIN", "Trade Date", "Exchange", "Segment", "Series", "Trade Type", "Auction", "Quantity", "Price", "Trade ID", "Order ID", "Order Execution Time"]
+R = ["Transaction Date", "Scrip Name", "Series", "Exchange", "Book Type", "Settlement No", "Order No", "Trade No", "Transaction Type", "Qty", "Market Price", "Transaction Price", "Amount"]
+
+
+def zerodha(head=Z, day="%Y-%m-%d", above=(["Client ID", "AB1234"], ["Tradebook for Equity from 2025-04-01"]), n=12):
+    lines = [[["ALPHA", "BETA"][i % 2], ["INE000A01018", "INE000B01016"][i % 2], date(2025, 5, 5 + i % 5).strftime(day), "NSE", "EQ", "EQ", ["buy", "sell"][i % 3 == 2], False,
+              10 + i, 100 + i / 4, 6_000_000 + i, 13_000 + i, f"2025-05-{5 + i % 5:02}T09:32:22"] for i in range(n)]
+    return csv_of([*above, [], head, *lines])
+
+
+def religare(head=R, drop=None, day="%d %b %Y"):
+    lines = [[date(2025, 5, 5 + i % 5).strftime(day), ["ALPHA IND", "BETA LTD"][i % 2], "EQ", "NSE", "T1-NORMAL", 2025063 + i % 5, 11_000 + i, 212_000 + i, "BS"[i % 3 == 2], 10 + i, 100, 100.25 if i % 3 != 2 else 99.75,
+              (10 + i) * (100.25 if i % 3 != 2 else 99.75)] for i in range(12)]
+    rows = [head, *lines]
+    if drop:
+        at = head.index(drop)
+        rows = [r[:at] + r[at + 1:] for r in rows]
+    return csv_of([["Trade History Cash"], ["Client Id        :", "RX7099"], ["Client Name  :", "ASHA RAO"], [], *rows])
+
+
+def csv_of(rows):
+    return pd.DataFrame(rows).to_csv(index=False, header=False).encode()
+
+
+def opened(data, file="book.csv", saved=None, codes=None):
+    sheets = importers.trades(file, data)
+    how = broker.recognise(sheets[0], file, saved, codes)
+    return how, None if how.state == "unknown" else broker.read(sheets, None if how.state == "known" else how.columns, how.kind, how.broker)
+
+
+def told(t):
+    return [(r.date, r.kind, r.asset, r.qty, r.price, r.amount) for r in t.rows]
+
+
+def test_a_changed_heading_is_read_the_same_and_said():
+    was = told(opened(zerodha())[1])
+    how, t = opened(zerodha([{"Quantity": "Traded Units", "Price": "Rate per share", "Trade Date": "Date of Trade"}.get(h, h) for h in Z]))
+    assert (how.state, how.kind, how.broker, how.gone, how.came) == ("changed", "Zerodha tradebook", "Zerodha", [], []) and dict(how.renamed) == {
+        "quantity": "traded units", "price": "rate per share", "trade date": "date of trade"} and told(t) == was
+    assert not any(r.sure for r in t.rows) and t.account == "AB1234"
+    for same in ([h.upper() for h in Z], [h.replace(" ", "") for h in Z], [h.lower().replace(" ", "_") for h in Z]):
+        how, t = opened(zerodha(same))
+        assert how.state == "known" and told(t) == was and all(r.sure for r in t.rows)
+    was = told(opened(religare())[1])
+    how, t = opened(religare([{"Transaction Price": "Rate incl. brokerage", "Amount": "Net Value", "Scrip Name": "Security"}.get(h, h) for h in R]))
+    assert how.state == "changed" and told(t) == was and t.named == "Asha Rao"
+
+
+def test_what_is_paid_stays_right_when_a_price_is_left_out():
+    was = [(r.date, r.kind, r.qty, r.amount) for r in opened(religare())[1].rows]
+    for gone in ("Transaction Price", "Market Price", "Amount"):
+        how, t = opened(religare(drop=gone))
+        assert how.state == "changed" and [(r.date, r.kind, r.qty, r.amount) for r in t.rows] == was, gone
+    assert sum(r.brokerage for r in opened(religare(drop="Transaction Price"))[1].rows) == sum(r.brokerage for r in opened(religare())[1].rows) > 0
+
+
+def test_what_cannot_be_told_is_asked_never_guessed():
+    odd = [{"Quantity": "Vol", "Price": "Px"}.get(h, h) for h in Z]
+    how, _ = opened(zerodha(odd))
+    assert (how.state, how.kind) == ("unknown", "Zerodha tradebook") and "qty" not in how.columns         # and is said to look like it
+    some = [{"Order ID": "Ref", "Segment": "Part", "Trade Date": "Deal date"}.get(h, h) for h in Z]
+    assert opened(zerodha(some, above=()))[0].state == "unknown"            # nothing in it says whose it is
+    assert opened(zerodha(some, above=(["AB1234"],)), codes={"AB1234": "Zerodha"})[0].state == "changed"
+    turned = [{"Quantity": "Price", "Price": "Quantity"}.get(h, h) for h in Z]
+    with pytest.raises(broker.Mixed):
+        opened(zerodha(turned))
+
+
+def test_your_own_template_outlives_a_change_of_order():
+    head = ["Deal Day", "Paper", "Way", "Units", "Rate", "Ref"]
+    lines = [["05/05/2025", "ALPHA", "Buy", 3, 100, 71], ["06/05/2025", "BETA", "Sell", 4, 50, 72], ["07/05/2025", "BETA", "Buy", 4, 50, 73]]
+    saved = {"|".join(h.lower() for h in head): ("Third trades", {"date": 0, "symbol": 1, "side": 2, "qty": 3, "price": 4, "trade": 5}, "Third")}
+    how, t = opened(csv_of([head, *lines]), saved=saved)
+    assert how.state == "yours" and len(t.rows) == 3
+    moved = csv_of([["Extra", *head[::-1]], *[["x", *x[::-1]] for x in lines]])
+    how, again = opened(moved, saved=saved)
+    assert how.state == "changed" and how.came == ["extra"] and told(again) == told(t)
+
+
+def test_days_with_the_month_first_are_turned_round():
+    was = told(opened(zerodha())[1])
+    assert told(opened(zerodha(day="%d/%m/%Y"))[1]) == was == told(opened(zerodha(day="%d-%b-%y"))[1])
+    late = lambda way: csv_of([Z, *[["ALPHA", "INE000A01018", d.strftime(way), "NSE", "EQ", "EQ", "buy", False, 1, 10, i, i, ""] for i, d in enumerate((date(2025, 5, 7), date(2025, 5, 20)))]])   # noqa: E731
+    assert told(opened(late("%m/%d/%Y"))[1]) == told(opened(late("%d/%m/%Y"))[1])
+    days = [date(2025, 9, d) for d in (1, 2, 3, 4, 5, 8)]                   # every one could be either; the other way round some are Saturdays and Sundays
+    assert broker._month_first([d.strftime("%m/%d/%Y") for d in days]) and not broker._month_first([d.strftime("%d/%m/%Y") for d in days])
+    with pytest.raises(EntryError):
+        broker._day("2025063")
+
+
+def test_a_page_under_a_workbooks_name_and_a_locked_or_old_workbook():
+    grid = [["Client ID", "AB1234"], ["Symbol", "Trade Type", "Trade Date", "Quantity", "Price"], ["ALPHA", "buy", "05-05-2025", "10", "1,100.50"]]
+    page = "<html><table>" + "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in grid) + "</table></html>"
+    t = opened(page.encode(), "book.xls")[0]
+    assert t.columns["price"] == 4
+    old = b"\xd0\xcf\x11\xe0" + bytes(600)
+    with pytest.raises(EntryError, match="old format"):
+        broker.tables("a.xls", old)
+    with pytest.raises(EntryError, match="password"):
+        broker.tables("a.xlsx", old + "EncryptedPackage".encode("utf-16-le"))
+
+
+def test_the_same_trades_in_a_changed_file_are_not_new(desk):
+    def bring(data, pid=1, by="Zerodha", account="AB1234"):
+        t = opened(data)[1]
+        return desk.plan(pid, t.rows, by, account), t
+    first = opened(zerodha())[1]
+    desk.import_rows(1, first.rows, "a", first.kind, broker="Zerodha", account="AB1234")
+    n = len(desk.txns(1))
+    for head in (Z, [{"Trade ID": "Fill No", "Symbol": "Trading Symbol"}.get(h, h) for h in Z], [{"Trade ID": "Reference"}.get(h, h) for h in Z]):
+        plan, t = bring(zerodha(head))
+        assert not plan.fresh and not plan.differs, head
+    isin_only = [{"Symbol": "Paper"}.get(h, h) for h in Z]
+    assert opened(zerodha(isin_only))[0].state in ("changed", "unknown")
+    assert bring(zerodha(n=18))[0].fresh and len(desk.txns(1)) == n         # later trades in the usual form are new
+    other = [r for r in first.rows]                                         # another broker's trades on the same days for the same quantities are other trades
+    for r in other:
+        r.trade = r.trade.replace("|60", "|90")
+    assert len(desk.plan(1, other, "Religare", "RX1").fresh) == n and len(desk.plan(1, other, "Zerodha", "ZZ9").fresh) == n
+
+
+def test_a_brokers_name_with_its_companys_form_is_the_same_broker():
+    from core.ledger import firm
+    assert firm("Religare Broking Ltd.") == firm("RELIGARE") and firm("Zerodha Broking Limited") == "zerodha" and firm("Angel One") != firm("Angel Two") and firm("Broking Ltd")
+
+
+def test_a_file_without_numbers_then_the_full_one_counts_nothing_twice(desk):
+    whole = opened(zerodha())[1]
+    at = Z.index("Trade ID")
+    bare = opened(csv_of([r[:at] + r[at + 1:] if len(r) > at else r for r in ([None if c != c else c for c in x] for x in pd.read_csv(io.BytesIO(zerodha()), header=None, dtype=str, names=range(13), skip_blank_lines=False).values.tolist())]))[1]
+    assert len(bare.rows) == len(whole.rows) and not any(r.trade for r in bare.rows)
+    first = desk.import_rows(1, bare.rows, "a", bare.kind, broker="Zerodha", account="AB1234")
+    for rows in (bare.rows, whole.rows):
+        plan = desk.plan(1, rows, "Zerodha", "AB1234")
+        assert not plan.fresh and not plan.differs
+    later = opened(zerodha(n=18))[1]                                        # more trades on days that are here in part: asked, not added
+    plan = desk.plan(1, later.rows, "Zerodha", "AB1234")
+    assert plan.differs and not {(r.date, r.kind, r.asset) for r, _ in plan.fresh} & {(t.date, t.kind, desk.assets()[t.asset]["name"]) for t in desk.txns(1)}
+    desk.undo_import(first)
+    assert not desk.txns(1) and len(desk.plan(1, whole.rows, "Zerodha", "AB1234").fresh)
+
+
+def test_a_share_renamed_or_a_number_rewritten_is_the_same_trade(desk):
+    def fill(trade, qty=5, place="NSE", name="Alpha"):
+        return Row(1, DAY, "BUY", name, D(qty), D(10), D(qty * 10), exchange=place, trade=trade, fill=True)
+    desk.import_rows(1, [fill("NSE|1"), fill("NSE|2", 7)], "a", "Zerodha tradebook", broker="Zerodha", account="AB1234")
+    plan = lambda *rows: desk.plan(1, list(rows), "Zerodha", "AB1234")      # noqa: E731
+    got = plan(fill("NSE|0001"), fill("NSE|0002", 7))
+    assert not got.fresh and got.alike
+    assert plan(fill("NSE|0001")).differs                                   # a part of it, by other numbers: left to the reader
+    assert plan(fill("NSE|1"), fill("NSE|3")).fresh                         # the day goes on: what is not here yet is new
+    assert plan(fill("BSE|1", place="BSE")).fresh                           # as is another exchange's

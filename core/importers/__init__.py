@@ -33,7 +33,7 @@ def read(name: str, data: bytes, on: date | None = None) -> tuple[str, list[Row]
     """(what kind of file it is, its rows, the lines left aside). ``on``: the date for a list of holdings without dates."""
     if mprofit.is_mine(data):
         return "MProfit transactions", *mprofit.read(data)
-    if name.lower().endswith((".xlsx", ".csv")):
+    if name.lower().endswith((".xlsx", ".csv", ".xls", ".txt", ".html", ".htm")):
         return "Opening balances", *sheet.read(name, data, on)
     raise EntryError("This is not a file Samhita can read. It takes MProfit's transaction export (CSV) and a list of "
                      "holdings (Excel or CSV).")

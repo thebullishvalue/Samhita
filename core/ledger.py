@@ -68,6 +68,15 @@ def text(value: Decimal) -> str:
     return out.rstrip("0").rstrip(".") if "." in out else out
 
 
+def firm(name: str) -> str:
+    """A broker's name without its company's form: Religare Broking Ltd and Religare are one."""
+    words = re.findall(r"[a-z0-9]+", name.casefold())
+    return " ".join([w for w in words if w not in _FORMS] or words)
+
+
+_FORMS = {"ltd", "limited", "pvt", "private", "broking", "brokers", "brokerage", "broker", "co", "company", "india", "securities", "stock", "stockbroking", "services", "financial"}
+
+
 def today() -> date:
     """The day in India, wherever the server is: past midnight there it can still be yesterday."""
     return datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
@@ -96,6 +105,8 @@ class Row:
     exchange: str = ""
     trade: str = ""                     # a fill from a broker's file: what tells it from every other
     marks: list[str] = field(default_factory=list)                  # the fills joined in this line
+    fill: bool = False                  # one of an order's fills, numbered or not: a day's are joined
+    sure: bool = True                   # its number is written as in this broker's files before, so that one not met yet is new
     called: str = ""                    # what the file says, when the share has since been renamed here
     ratio: Decimal | None = None        # a split's: worked out from what was held before it
 
@@ -348,6 +359,11 @@ class Desk(Marks):
             self._log(con, "Family deleted", old["name"], before=old)
         self._save("family deleted", change)
 
+    def _broker(self, con, name: str | None) -> int | None:
+        """The id of a broker, by its name or by one that only its company's form tells from it."""
+        same = next((r["name"] for r in con.execute("SELECT name FROM broker ORDER BY id") if name and firm(r["name"]) == firm(name)), name)
+        return self._named(con, "broker", same)
+
     @staticmethod
     def _named(con, table: str, name: str | None, **more) -> int | None:
         """The id of a broker or entity by its name, made if it is new."""
@@ -412,10 +428,22 @@ class Desk(Marks):
 
     def account(self, broker: str, code: str) -> int | None:
         """The portfolio that a client's code belongs to. Without the broker's name, only when no two brokers use that code."""
-        some = [c for c in self.clients() if code and c["code"].casefold() == code.casefold()]
-        same = [c for c in some if c["broker"].casefold() == broker.casefold()]
+        return self._told(self.clients(), broker, code)
+
+    def closed(self, broker: str, code: str) -> bool:
+        """Whether a client's code belongs to a portfolio that this user may not see."""
+        return self._whose(self.record.con, broker, code) is not None and self.account(broker, code) is None
+
+    @staticmethod
+    def _told(clients: list[dict], broker: str, code: str) -> int | None:
+        some = [c for c in clients if code and c["code"].casefold() == code.casefold()]
+        same = [c for c in some if firm(c["broker"]) == firm(broker)]
         got = {c["portfolio_id"] for c in same or [c for c in some if not broker or not c["broker"]]}
         return got.pop() if len(got) == 1 else None
+
+    def _whose(self, con, broker: str, code: str) -> int | None:
+        """As ``account``, whether or not this user may see that portfolio."""
+        return self._told(self._clients(con), broker, code)
 
     def set_clients(self, pid: int, accounts: list[tuple[str | None, str]]) -> None:
         """All of a portfolio's broker accounts, each a broker and the client's code there, which may not be known yet."""
@@ -428,7 +456,7 @@ class Desk(Marks):
                 raise EntryError(f"Say which broker {code} is with.")
             if code and not re.fullmatch(r"[A-Z0-9/\-]{2,20}", code):
                 raise EntryError(f"{code[:30]} cannot be a client code: it has letters and digits only, 20 at most.")
-            told[broker.casefold(), code] = (_clean(broker, "broker") if broker else "", code)
+            told[firm(broker), code] = (_clean(broker, "broker") if broker else "", code)
 
         def words(con) -> str:
             return ", ".join(f"{c['broker']} {c['code']}".strip() for c in self._clients(con) if c["portfolio_id"] == pid)
@@ -448,7 +476,7 @@ class Desk(Marks):
         self.set_clients(pid, [*((c["broker"], c["code"]) for c in self.clients(pid)), (broker, code)])
 
     def _add_client(self, con, pid: int, broker: str, code: str, import_id: int | None = None) -> None:
-        bid = self._named(con, "broker", broker)
+        bid = self._broker(con, broker)
         had = con.execute("SELECT portfolio_id FROM client WHERE ifnull(broker_id, 0)=ifnull(?, 0) AND code=?", (bid, code)).fetchone() if code else None
         if had and had["portfolio_id"] != pid:
             whose = con.execute("SELECT name FROM portfolio WHERE id=?", (had["portfolio_id"],)).fetchone()["name"]
@@ -808,7 +836,7 @@ class Desk(Marks):
 
         def change(con):
             self._need(con, pid, "write")
-            bid = self._named(con, "broker", broker)
+            bid = self._broker(con, broker)
             for r, part, levy in zip(rows, parts, levies):
                 cost = r["brokerage"] + part
                 amount = r["gross"] + cost if r["side"] == "BUY" else max(ZERO, r["gross"] - cost)
@@ -1342,10 +1370,11 @@ class Desk(Marks):
             out.append(Row(first.line, first.date, first.kind, first.asset, qty, price.quantize(Decimal("0.000001")).normalize() + 0,
                            sum((r.amount for r in rows), ZERO), "; ".join(dict.fromkeys(r.note for r in rows if r.note)), first.symbol, first.isin,
                            brokerage=sum((r.brokerage for r in rows), ZERO), exchange=places.pop() if len(places) == 1 else "",
-                           marks=[m for _, m in got]))
+                           marks=[m for _, m in got], fill=True, sure=all(r.sure for r in rows)))
         return out
 
-    def _fresh_fills(self, con, pid: int | None, rows: list[Row], plan: Plan) -> list[Row]:
+    def _fresh_fills(self, con, pid: int | None, rows: list[Row], plan: Plan, met: set) -> list[Row]:
+        """Those whose number is not here yet, joined by day; ``met``: each share's day of which some are here."""
         have = {r["mark"] for r in con.execute("SELECT mark FROM trade WHERE portfolio_id=?", (pid,))}
         seen: Counter = Counter()
         left = []
@@ -1353,13 +1382,15 @@ class Desk(Marks):
             key = f"{r.trade or f'{r.date}|{r.kind}|{r.asset.casefold()}|{text(r.price)}'}|{text(r.qty)}"
             seen[key] += 1
             mark = hashlib.sha256(f"{key}|{seen[key]}".encode()).hexdigest()[:24]
-            if mark in have:
+            loose = "~" + mark[:23]         # told by what it is, or by a number that may be written otherwise the next time
+            if mark in have or loose in have:
                 plan.already += 1
+                met.add((r.date.isoformat(), r.kind, r.asset.casefold()))
             else:
-                left.append((r, mark))
+                left.append((r, mark if r.trade and r.sure else loose))
         return self._join(left)
 
-    def _plan(self, con, pid: int | None, rows: list[Row]) -> Plan:
+    def _plan(self, con, pid: int | None, rows: list[Row], broker: str = "", account: str = "") -> Plan:
         if bad := next((r for r in rows if r.date > today() or r.date.year < 1950), None):
             raise EntryError(f"Line {bad.line} is dated {bad.date.isoformat()}, which cannot be. If day and month are the other way round in this file, "
                              "correct its dates. Nothing was read.")
@@ -1370,13 +1401,22 @@ class Desk(Marks):
                 except EntryError as e:
                     raise EntryError(f"Line {r.line}, “{name[:40]}”: {e} Nothing was read.") from None
         plan = Plan()
-        fills = any(r.trade for r in rows)
+        fills, met = any(r.trade or r.fill for r in rows), set()
         if fills:
-            rows = self._fresh_fills(con, pid, rows, plan)
+            rows = self._fresh_fills(con, pid, rows, plan, met)
+        # A day's trades of which not one number is here: at which exchange, or "" where its numbers cannot be relied on.
+        unmet = {day: r.exchange if r.sure else "" for r in rows if r.fill and (day := (r.date.isoformat(), r.kind, r.asset.casefold())) not in met}
         have = {r["fp"] for r in con.execute("SELECT fp FROM txn WHERE portfolio_id=? AND fp IS NOT NULL", (pid,))}
         # What is here by another way: typed by hand, or from another file.
-        other = con.execute(f"""SELECT t.*, a.name FROM txn t JOIN asset a ON a.id=t.asset_id WHERE portfolio_id=? AND
-                                {'NOT EXISTS (SELECT 1 FROM trade WHERE txn_id=t.id)' if fills else '1'}""", (pid,)).fetchall()
+        other = con.execute("""SELECT t.*, a.name, ifnull(b.name, '') by, ifnull(i.account, '') account, (SELECT max(mark NOT LIKE '~%') FROM trade WHERE txn_id=t.id) numbered
+                               FROM txn t JOIN asset a ON a.id=t.asset_id LEFT JOIN broker b ON b.id=t.broker_id LEFT JOIN import i ON i.id=t.import_id
+                               WHERE t.portfolio_id=?""", (pid,)).fetchall()
+        # Another broker's trade, or another account's, is another trade, though it be alike. One that came with its number is told by that. But where one
+        # account's trades in a share, on one day and at one exchange, have not one number in common with those here, a number or a name is written
+        # otherwise now, and the quantities decide.
+        other = [r for r in other if not (broker and r["by"] and firm(r["by"]) != firm(broker)) and not (account and r["account"] and r["account"].upper() != account.upper())
+                 and (not fills or r["numbered"] is None or (day := (r["date"], r["kind"], r["name"].casefold())) in unmet
+                      and (not r["numbered"] or not unmet[day] or not r["exchange"] or unmet[day] == r["exchange"]))]
         prints = [None] * len(rows) if fills else self._print(rows)
         mine = set(prints) - {None}
         other = [r for r in other if r["fp"] not in mine]
@@ -1547,10 +1587,10 @@ class Desk(Marks):
                 found[p["id"]] = n
         return len(file), found
 
-    def plan(self, pid: int | None, rows: list[Row]) -> Plan:
+    def plan(self, pid: int | None, rows: list[Row], broker: str = "", account: str = "") -> Plan:
         if pid is not None and not self.can(pid, "import"):
             raise AccessError("You do not have the right to import here.")
-        return self._plan(self.record.con, pid, self._renamed(self.record.con, rows))
+        return self._plan(self.record.con, pid, self._renamed(self.record.con, rows), broker, account)
 
     def import_rows(self, pid: int, given: list[Row], file: str, kind: str, aside: int = 0, also_alike: bool = False,
                     also_differs: bool = False, broker: str = "", account: str = "", names: dict[str, str] | None = None) -> int:
@@ -1559,14 +1599,17 @@ class Desk(Marks):
         def change(con):
             self._need(con, pid, "import")
             rows = self._renamed(con, given)
-            plan = self._plan(con, pid, rows)
+            if account and (whose := self._whose(con, broker, account)) not in (None, pid):
+                name = con.execute("SELECT name FROM portfolio WHERE id=?", (whose,)).fetchone()["name"] if "read" in self._rights(con).get(whose, ()) else "another portfolio"
+                raise EntryError(f"{f'{broker} {account}'.strip()} is the account of {name}, so its trades cannot go elsewhere.")
+            plan = self._plan(con, pid, rows, broker, account)
             todo = plan.fresh + ([x for x in plan.alike if x[0].kind != "SPLIT"] if also_alike else []) + ([(r, fp) for r, fp, _ in plan.differs] if also_differs else [])
             if not todo:
                 raise NothingNew("Everything in this file is already here.")
-            iid = con.execute("INSERT INTO import (portfolio_id,file,kind,rows,added,aside,at,user_id) VALUES (?,?,?,?,?,?,?,?)",
-                              (pid, file[:200], kind, len(rows), len(todo), aside + len(plan.aside), _stamp(), self.user_id)).lastrowid
+            iid = con.execute("INSERT INTO import (portfolio_id,file,kind,rows,added,aside,at,user_id,account,upto) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                              (pid, file[:200], kind, len(rows), len(todo), aside + len(plan.aside), _stamp(), self.user_id, account.upper(), max(r.date for r in rows).isoformat())).lastrowid
             order = {id(r): i for i, r in enumerate(rows)}
-            bid = self._named(con, "broker", broker)
+            bid = self._broker(con, broker)
             firsts: dict[tuple, int] = {}
             for r, fp in sorted(todo, key=lambda x: (x[0].date, order.get(id(x[0]), x[0].line))):
                 aid = self._asset(con, r.asset, r.symbol, r.isin, iid)
@@ -1579,7 +1622,7 @@ class Desk(Marks):
                     key = (r.date, *sorted((aid, link)))
                     con.execute("UPDATE txn SET pair=? WHERE id=?", (firsts.setdefault(key, tid), tid))
             if account:
-                if not con.execute("SELECT 1 FROM client WHERE code=? AND ifnull(broker_id, 0) IN (0, ifnull(?, 0))", (account, bid)).fetchone():
+                if self._whose(con, broker, account) is None:
                     self._add_client(con, pid, broker, account.upper(), iid)            # one that is registered stays where it is
             for said, meant in (names or {}).items():
                 got = con.execute("SELECT id FROM asset WHERE name=?", (meant,)).fetchone()

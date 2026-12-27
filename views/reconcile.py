@@ -17,6 +17,7 @@ from core.reports import excel
 from ui.components import render_empty_state
 from ui.ledger_table import ledger_table
 from views.common import apart, attempt, card, count, go, n_of, today, writable
+from views.importing import client_of
 from views.portfolio import listed
 
 _HEAD = ["Portfolio", "Statement of", "Asset name", "ISIN", "Quantity in Samhita", "Quantity in file", "Difference", "State"]
@@ -160,7 +161,7 @@ def follow(what: dict) -> None:
 
 def _files(desk: Desk, places: list[dict]) -> None:
     with card("rec-files", "Holding statements") as it, st.container(key="import-body-rec"):
-        files = st.file_uploader("Holding statements", type=["csv", "xlsx"], accept_multiple_files=True, key=f"rec_file_{st.session_state.get('_rec', 0)}", label_visibility="collapsed")
+        files = st.file_uploader("Holding statements", type=["csv", "xlsx", "xls", "txt", "html"], accept_multiple_files=True, key=f"rec_file_{st.session_state.get('_rec', 0)}", label_visibility="collapsed")
         if not files:
             it.note = ("The list of holdings from your broker or the depository, a file for each account, with each share's ISIN, symbol or name, and its quantity. "
                        "Each is set beside what the transactions give, and only what differs is shown.")
@@ -179,7 +180,7 @@ def _files(desk: Desk, places: list[dict]) -> None:
                 st.error(str(e))
                 ready.append(None)
                 continue
-            code = next(filter(None, map(broker.client, sheets)), "") or broker.code_in_name(f.name, "", [c["code"] for c in desk.clients() if c["code"]])
+            code = client_of(desk, f.name, next(filter(None, map(broker.client, sheets)), ""), frozenset().union(*map(broker.words, sheets)))
             told = desk.account("", code)
             told = told if told in names else None
             fits = told or whose(desk, places, rows, today())
@@ -188,7 +189,8 @@ def _files(desk: Desk, places: list[dict]) -> None:
             on = b.date_input("Held on the evening of", value=today(), max_value=today(), min_value=date(1950, 1, 1), key=f"rec_on_{n}_{f.file_id}", format="DD/MM/YYYY")
             st.caption(f"{n_of(len(rows), "share")}." + (f" {code} is {names[told]}'s account." if told and told == pid else " The portfolio is the one whose holdings fit it best." if fits and fits == pid and len(places) > 1 else ""))
             if told and pid and pid != told:
-                st.warning(f"{code} is {names[told]}'s account.")
+                st.error(f"{code} is {names[told]}'s account, so this statement cannot be set beside another portfolio.")
+                pid = None
             ready.append((pid, on, f.name, rows, code or f.name) if pid else None)
     chosen, bad = {r[0] for r in ready if r}, None in ready
     for pid in chosen:                  # an account with each of two brokers: what both hold is set beside the portfolio

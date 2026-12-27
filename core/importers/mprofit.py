@@ -27,7 +27,7 @@ _KINDS = {
 def is_mine(data: bytes) -> bool:
     if data[:2] == b"PK":               # an Excel file
         return False
-    first = plain(data).split("\n", 1)[0].strip()
+    first = plain(data).split("\n", 1)[0].strip()[:2000]          # a page of the web may be all one line
     cells = [c.strip().lower() for c in next(csv.reader([first]), [])][:7]
     return cells[:1] != [] and [cells[0].split("(")[0].strip(), *cells[1:]] == _HEAD
 

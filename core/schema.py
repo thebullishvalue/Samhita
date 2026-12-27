@@ -110,6 +110,8 @@ INSERT INTO client (portfolio_id, broker_id) SELECT id, broker_id FROM portfolio
 UPDATE portfolio SET broker_id=NULL;
 DROP TABLE account;
 ALTER TABLE template ADD COLUMN broker TEXT NOT NULL DEFAULT '';
+ALTER TABLE import ADD COLUMN account TEXT NOT NULL DEFAULT '';
+ALTER TABLE import ADD COLUMN upto TEXT NOT NULL DEFAULT '';
 """]
 
 
