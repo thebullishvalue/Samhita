@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.2.11] - 2026-12-27
+### Fixed
+- Shares moved to another portfolio and back on one day could be given the wrong cost. What comes back now follows what went.
+- One purchase that had moved in several pieces showed as several alike. A move now carries it as one.
+
 ## [v5.2.10] - 2026-12-27
 ### Fixed
 - **What shares moved to another portfolio cost, and when they were bought, follows the portfolio they left.** Both were fixed on the day of entry, so an older purchase or sale entered later, or one

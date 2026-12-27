@@ -21,6 +21,11 @@ class Move:
     came: list[tuple[int, Txn]]         # portfolio → a line of what arrived; none when they left for good
 
 
+def _alike(a: Txn, b: Txn) -> bool:
+    """Two pieces of what was one purchase: the same day, cost and quantity on 31 January 2018 for each share."""
+    return a.acquired == b.acquired and all(abs(x * b.qty - y * a.qty) < Decimal("1e-9") for x, y in ((a.amount, b.amount), (a.ratio, b.ratio)))
+
+
 def _shared(m: Move, pieces: list[Lot]) -> dict[int, list[Txn]]:
     """The move's own lines, by id, with the purchases they carry. A line that carries several becomes as many, all under its id."""
     found = sum((p.qty for p in pieces), ZERO)
@@ -36,8 +41,10 @@ def _shared(m: Move, pieces: list[Lot]) -> dict[int, list[Txn]]:
             p, have = left[0]
             n = min(want, have)
             f = n / p.qty
-            some.append(replace(line, qty=n, amount=p.cost * f, price=p.cost / p.qty, acquired=p.acquired,
-                                ratio=p.base * f if p.root == line.asset else ZERO))
+            x = replace(line, qty=n, amount=p.cost * f, price=p.cost / p.qty, acquired=p.acquired, ratio=p.base * f if p.root == line.asset else ZERO)
+            if some and _alike(some[-1], x):
+                x = replace(x, qty=x.qty + some[-1].qty, amount=x.amount + some[-1].amount, ratio=x.ratio + some.pop().ratio)
+            some.append(x)
             want -= n
             left[0][1] -= n
             if not left[0][1]:

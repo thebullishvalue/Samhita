@@ -5,6 +5,11 @@ from decimal import Decimal as D
 import pytest
 from test_share import desk                                                 # noqa: F401
 
+from core import moves                                                      # noqa: E402
+from core.access import Guard                                               # noqa: E402
+from core.engine import Lot, Txn                                            # noqa: E402
+from core.ledger import Desk, join                                          # noqa: E402
+
 
 def lots(d, pid, name="Tie Ltd"):
     aid = next(k for k, a in d.assets().items() if a["name"] == name)
@@ -68,3 +73,26 @@ def test_a_strategy_has_the_part_it_was_given_of_a_move_of_several_purchases(mov
     assert [(t.acquired, t.qty, t.amount) for t in mine] == [(JAN, 6, 60), (FEB, 1, 30)]
     r, = [r for r in moved.register(("strategy", sid)) if r["kind"] == "TRANSFER_IN"]
     assert (r["qty"], r["amount"]) == ("7", "90")
+
+
+def test_who_sees_only_where_they_went_sees_the_same_cost(moved):
+    moved.add(1, "BUY", "Tie Ltd", JAN, qty=6, amount=60)
+    code = moved.add_user("r@example.com", "user", [{"portfolio_id": 2, "can_read": 1}])
+    other = Desk(moved.record, join(moved.record, Guard(), "r@example.com", code, "another password"))
+    assert [p["id"] for p in other.portfolios()] == [2] and lots(other, 2) == lots(moved, 2) == [(JAN, 6, 60), (FEB, 4, 120)]
+
+
+def test_there_and_back_in_one_day(desk):                                   # noqa: F811
+    desk.add(1, "BUY", "Tie Ltd", JAN, qty=6, amount=60)
+    desk.add(1, "BUY", "Tie Ltd", MAR, qty=6, amount=600)
+    desk.add(1, "TRANSFER_OUT", "Tie Ltd", MAR, qty=8, to=2)
+    desk.add(2, "TRANSFER_OUT", "Tie Ltd", MAR, qty=6, to=1)
+    assert lots(desk, 1) == [(JAN, 6, 60), (MAR, 4, 400)] and lots(desk, 2) == [(MAR, 2, 200)]
+
+
+def test_one_purchase_in_pieces_is_told_as_one():
+    line = Txn(9, MAR, "TRANSFER_IN", 1, D(5), D(1), D(5), JAN, None, D(5))
+    out = Txn(8, MAR, "TRANSFER_OUT", 1, D(5), amount=D(5))
+    of = lambda day, qty, cost: Lot(day, D(qty), D(cost), 1, False, 1, D(qty))                # noqa: E731
+    got = moves._shared(moves.Move(out, 1, [(2, line)]), [of(JAN, 1, 12), of(JAN, 2, 24), of(JAN, 1, 15), of(FEB, 1, 15)])[9]
+    assert [(t.acquired, t.qty, t.amount, t.ratio) for t in got] == [(JAN, 3, 36, 3), (JAN, 1, 15, 1), (FEB, 1, 15, 1)]

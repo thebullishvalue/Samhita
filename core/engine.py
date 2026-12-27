@@ -201,6 +201,15 @@ def _corporate(book: Book, t: Txn, day: list[Txn]) -> None:
 _FOLLOWS = {"DEMERGER_IN", "MERGER_IN"}
 
 
+def _enough(book: Book, day: list[Txn], back: Txn) -> bool:
+    """Whether that day's sales, and what was moved out before, can do without what came back."""
+    here = sum((x.qty for x in book.lots.get(back.asset, [])), ZERO)
+    for t in day:
+        if t.asset == back.asset:
+            here += t.qty if t.kind in PURCHASES else -t.qty if t.kind in SALES or t.kind == "TRANSFER_OUT" and t.id < back.id else 0
+    return here >= 0
+
+
 def _trade_day(book: Book, some: list[Txn], intraday: bool) -> None:
     """Enter one day's transactions."""
     day = sorted(some, key=lambda t: t.id)
@@ -215,6 +224,8 @@ def _trade_day(book: Book, some: list[Txn], intraday: bool) -> None:
                 buys.append(Lot(t.date, t.qty, t.amount, t.id, False, t.asset, t.qty))
         elif t.kind == "TRANSFER_OUT" and t.asset in traded:
             last.append(t)                  # what was bought that day can go with it, and what was sold went first: as it was counted when entered
+        elif t.kind == "TRANSFER_IN" and any(x.asset == t.asset for x in last) and _enough(book, day, t):
+            last.append(t)                  # there and back in one day: what came back cannot have been what went
         elif t.kind not in INCOME and t.kind not in _FOLLOWS:
             _corporate(book, t, day)
     kinds = {t.id: t.kind for t in day}
