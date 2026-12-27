@@ -146,6 +146,10 @@ class Holding:
         return self.cost / self.qty if self.qty else ZERO
 
 
+#: How shares went, where they were not sold.
+_WENT = {"TRANSFER_OUT": "moved out", "WRITE_OFF": "written off", "BUYBACK": "given back"}
+
+
 def _txn(r: sqlite3.Row) -> Txn:
     return Txn(r["id"], date.fromisoformat(r["date"]), r["kind"], r["asset_id"], Decimal(r["qty"]), Decimal(r["price"]),
                Decimal(r["amount"]), date.fromisoformat(r["acquired"]) if r["acquired"] else None, r["link"],
@@ -736,11 +740,14 @@ class Desk(Marks):
         def change(con):
             self._need(con, pid, "write")
             aid = self._asset(con, asset)
-            held = engine.run([_txn(r) for r in self._rows(con, pid)], day)
+            record = [_txn(r) for r in self._rows(con, pid)]
+            held = engine.run(record, day)
             have = held.held(aid)[0]
             if kind in ("DEMERGER", "MERGER"):
+                bought, have = have, engine.began(record, day).held(aid)[0]
                 if not have:
-                    raise EntryError("This portfolio did not hold that share on that day.")
+                    raise EntryError("It was bought on that day itself, and only what was held before counts. Check the dates." if bought else
+                                     "This portfolio did not hold that share on that day.")
                 more = dec(other_qty)
                 if more <= 0:
                     raise EntryError("Enter how many of the new share were received.")
@@ -988,6 +995,8 @@ class Desk(Marks):
             return ""
         aid = next((k for k, a in self.assets().items() if a["name"].casefold() == " ".join(name.split()).casefold()), None)
         if aid is not None and self._was_held(self.txns(pid), aid, day, but):
+            if kind in ("SPLIT", "INSTALMENT", "CAPITAL_RETURN") and engine.began([t for t in self.txns(pid) if t.id != but], day).held(aid)[0] <= 0:
+                return f"{name} was bought on {day:%d %b %Y} itself, so this would change nothing. Check the date."
             return ""
         then = {"BONUS": " It would stand here as shares that cost nothing.", "SPLIT": " It would change nothing."}.get(kind, "")
         return f"{name} was not held on {day:%d %b %Y} in {self.portfolio(pid)['name']}. Check the share and the date.{then}"
@@ -1030,10 +1039,12 @@ class Desk(Marks):
         if len(out) == 1:
             from core.reports import indian
             s, q = out[0]
+            left = ", and be left out of the gains" if s.kind != "TRANSFER_OUT" else ""
             whole, dot, part = text(q).partition(".")
-            return f"{indian(int(whole), 0)}{dot}{part} of the {names[s.asset]['name']} sold on {s.sold:%d %b %Y} would have no purchase behind them, and be left out of the gains."
+            return f"{indian(int(whole), 0)}{dot}{part} of the {names[s.asset]['name']} {_WENT.get(s.kind, "sold")} on {s.sold:%d %b %Y} would have no purchase behind them{left}."
         first = ", ".join(f"{names[s.asset]['name']} on {s.sold:%d %b %Y}" for s, _ in out[:3])
-        return f"{len(out)} sales would have no purchase behind them, in whole or part, and be left out of the gains: {first}{f' and {len(out) - 3} more' if len(out) > 3 else ''}."
+        what = "sales" if not any(s.kind in _WENT for s, _ in out) else "entries that take shares out"
+        return f"{len(out)} {what} would have no purchase behind them, in whole or part, and be left out of the gains: {first}{f' and {len(out) - 3} more' if len(out) > 3 else ''}."
 
     def brought(self, what: str, key: int) -> list[int]:
         """The transactions that an import, or a task of corporate actions, brought in."""
@@ -1518,7 +1529,7 @@ class Desk(Marks):
     def unmatched(self, scope: Scope) -> list[dict]:
         """Sales with no purchase behind them."""
         assets, names = self.assets(), {p: self.portfolio(p)["name"] for p in self.members(scope)}
-        return [{"date": s.sold, "asset": assets[s.asset]["name"], "asset_id": s.asset, "qty": s.qty, "proceeds": s.proceeds, "portfolio": names[p],
+        return [{"date": s.sold, "kind": s.kind, "asset": assets[s.asset]["name"], "asset_id": s.asset, "qty": s.qty, "proceeds": s.proceeds, "portfolio": names[p],
                  "portfolio_id": p} for p in self.members(scope) for s in self.book(p).shorts]
 
     # ── users ────────────────────────────────────────────────────────────────────────────────────────────────────

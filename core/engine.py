@@ -84,6 +84,8 @@ class Short:
     qty: Decimal
     proceeds: Decimal
     sale_id: int
+    kind: str = "SELL"                  # or how else they went
+    value: Decimal = ZERO               # what the record says went for them: the proceeds, or the cost given to a transfer
 
 
 @dataclass
@@ -191,7 +193,7 @@ def _corporate(book: Book, t: Txn, day: list[Txn]) -> None:
     elif t.kind == "TRANSFER_OUT":
         _, short = _take(lots, t.qty)
         if short:
-            book.shorts.append(Short(t.date, t.asset, short, ZERO, t.id))
+            book.shorts.append(Short(t.date, t.asset, short, ZERO, t.id, t.kind, t.amount * short / t.qty))
 
 
 #: A new share's own row says how many came; the old share's row does the work.
@@ -202,6 +204,7 @@ def _trade_day(book: Book, some: list[Txn], intraday: bool) -> None:
     """Enter one day's transactions."""
     day = sorted(some, key=lambda t: t.id)
     trades: dict[int, tuple[list[Lot], list[Txn]]] = {}
+    traded, last = {t.asset for t in day if t.kind in PURCHASES or t.kind in SALES}, []
     for t in day:
         if t.kind in PURCHASES or t.kind in SALES:
             buys, sales = trades.setdefault(t.asset, ([], []))
@@ -209,6 +212,8 @@ def _trade_day(book: Book, some: list[Txn], intraday: bool) -> None:
                 sales.append(t)
             elif t.qty > 0:
                 buys.append(Lot(t.date, t.qty, t.amount, t.id, False, t.asset, t.qty))
+        elif t.kind == "TRANSFER_OUT" and t.asset in traded:
+            last.append(t)                  # what was bought that day can go with it, and what was sold went first: as it was counted when entered
         elif t.kind not in INCOME and t.kind not in _FOLLOWS:
             _corporate(book, t, day)
     kinds = {t.id: t.kind for t in day}
@@ -237,7 +242,10 @@ def _trade_day(book: Book, some: list[Txn], intraday: bool) -> None:
         for s in sales:
             match(held, s, False)           # an allotment recorded on the day it was sold
             if left[s.id] > 0:
-                book.shorts.append(Short(s.date, asset, left[s.id], s.amount * left[s.id] / s.qty, s.id))
+                came = s.amount * left[s.id] / s.qty
+                book.shorts.append(Short(s.date, asset, left[s.id], came, s.id, s.kind, came))
+    for t in last:
+        _corporate(book, t, day)
 
 
 def _by_day(txns: Iterable[Txn], upto: date | None) -> list[tuple[date, list[Txn]]]:
@@ -255,6 +263,11 @@ def run(txns: Iterable[Txn], upto: date | None = None, intraday: bool = True) ->
         _trade_day(book, some, intraday)
     book.lots = {a: lots for a, lots in book.lots.items() if lots}
     return book
+
+
+def began(txns: Iterable[Txn], day: date) -> Book:
+    """What was held when the day's trading began: a merger or a split of that day falls on this, and not on what was bought that day."""
+    return run((t for t in txns if t.date < day or t.date == day and t.kind not in PURCHASES and t.kind not in SALES), day)
 
 
 def stood(txns: Iterable[Txn], days: Iterable[date], intraday: bool = True) -> dict[date, dict[int, tuple[Decimal, Decimal]]]:
@@ -280,7 +293,7 @@ def flows(txns: Iterable[Txn], book: Book, asset: int | None = None, upto: date 
             out.append((t.date, -t.amount))
         elif t.kind in SALES | INCOME | {"CAPITAL_RETURN", "TRANSFER_OUT"}:
             out.append((t.date, t.amount))
-    out += [(s.sold, -s.proceeds) for s in book.shorts if asset is None or s.asset == asset]
+    out += [(s.sold, -s.value) for s in book.shorts if asset is None or s.asset == asset]
     if asset is not None:
         for _, old, new, cost, bought in book.carried:      # a demerged share's cost was paid when the old one was bought
             if asset in (old, new):

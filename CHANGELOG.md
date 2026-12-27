@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.2.9] - 2026-12-27
+### Fixed
+- **Shares moved to another portfolio on a day they were also traded.** The move was worked out before that day's trades: shares bought and moved on one day stood in both portfolios, and shares sold and
+  moved on one day gave the sale the wrong purchase, so the wrong gain. The move now follows the trades. What was entered so before comes right by itself.
+- A merger or demerger dated the day the share was bought was taken, and did nothing. It is now refused, with the reason; and a split, call or return of capital of such a day is asked about.
+- One dated the day the share was sold was refused; it is now taken, for what was held as that day began.
+- The warnings, and *Unresolved*, called shares moved out or written off *sold*. They say what they were.
+
 ## [v5.2.8] - 2026-12-27
 ### Added
 - *Edit transaction* asks about a bonus, split, dividend or other event moved to a day its share was not held, as a new one is asked about.

@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import samhita                                                              # noqa: E402
+from core import engine                                                     # noqa: E402
 from core.ledger import Desk, EntryError, Row, create_owner, today                      # noqa: E402
 from core.schema import migrate                                             # noqa: E402
 from core.store import Record                                               # noqa: E402
@@ -197,3 +198,37 @@ def test_a_bonus_left_on_nothing_is_told_of_and_so_is_an_event_moved_to_a_day_of
     assert desk.doubt(1, "BONUS", "Tie Ltd", "10", d(3, 7), bonus.id) == "" and "not held" in desk.doubt(1, "DIVIDEND", "Tie Ltd", "", d(1, 2), paid.id)
     desk.delete([buy.id])
     assert "not held" in desk.doubt(1, "BONUS", "Tie Ltd", "10", d(3, 8), bonus.id)             # what it brought itself does not speak for it
+
+
+def test_shares_moved_on_a_day_they_were_traded_go_after_its_trades(desk):
+    day, held = date(2025, 3, 3), lambda p, a: desk.book(p).held(a)
+    desk.add(1, "BUY", "Tie Ltd", day, qty=10, amount=100)
+    desk.add(1, "TRANSFER_OUT", "Tie Ltd", day, qty=10, to=2)
+    desk.add(1, "BUY", "Old Ltd", date(2025, 1, 1), qty=10, amount=100)
+    desk.add(1, "BUY", "Old Ltd", date(2025, 2, 1), qty=10, amount=300)
+    desk.add(1, "SELL", "Old Ltd", day, qty=10, amount=500)
+    desk.add(1, "TRANSFER_OUT", "Old Ltd", day, qty=10, to=2)
+    ids = {a["name"]: k for k, a in desk.assets().items()}
+    assert held(1, ids["Tie Ltd"])[0] == 0 and held(2, ids["Tie Ltd"]) == (10, 100)         # it stood in both
+    assert [m.gain for m in desk.book(1).matches if m.asset == ids["Old Ltd"]] == [400] and held(1, ids["Old Ltd"])[0] == 0 and held(2, ids["Old Ltd"]) == (10, 300)
+    assert not desk.book(1).shorts
+    buy = next(t for t in desk.txns(1) if t.asset == ids["Tie Ltd"])
+    assert desk.stranded([buy.id]) == "10 of the Tie Ltd moved out on 03 Mar 2025 would have no purchase behind them."
+    desk.delete([buy.id])
+    left, = desk.unmatched(("portfolio", 1))
+    assert (left["kind"], left["proceeds"]) == ("TRANSFER_OUT", 0)
+    assert sum(a for _, a in engine.flows(desk.txns(1), desk.book(1), ids["Tie Ltd"])) == 0         # nor is what never came counted as money taken out
+
+
+def test_an_event_counts_what_was_held_as_its_day_began(desk):
+    day = date(2025, 3, 3)
+    desk.add(1, "BUY", "New Ltd", day, qty=10, amount=100)
+    for kind in ("MERGER", "DEMERGER"):
+        with pytest.raises(EntryError, match="bought on that day itself"):
+            desk.add(1, kind, "New Ltd", day, other="Other Ltd", other_qty=5, kept=60)
+    assert "would change nothing" in desk.doubt(1, "SPLIT", "New Ltd", "", day) and desk.doubt(1, "BONUS", "New Ltd", "1", day) == ""
+    desk.add(1, "BUY", "Gone Ltd", date(2025, 1, 1), qty=10, amount=100)
+    desk.add(1, "SELL", "Gone Ltd", day, qty=4, amount=100)
+    desk.add(1, "DEMERGER", "Gone Ltd", day, other="Child Ltd", other_qty=10, kept=60)
+    child = next(k for k, a in desk.assets().items() if a["name"] == "Child Ltd")
+    assert desk.book(1).held(child) == (10, 40)

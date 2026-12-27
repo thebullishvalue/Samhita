@@ -53,10 +53,11 @@ def _sales(desk: Desk, places: dict[int, str]) -> list[Line]:
     for (pid, name), some in sorted(by.items(), key=lambda x: -sum(s["proceeds"] for s in x[1])):      # the costliest to leave comes first
         first, qty, got = min(s["date"] for s in some), sum((s["qty"] for s in some), ZERO), sum((s["proceeds"] for s in some), ZERO)
         n = len({s["date"] for s in some})
+        went = "were sold" if all(s["kind"] == "SELL" for s in some) else "went out"
         had = any(t.asset == some[0]["asset_id"] and t.date <= first and t.kind not in ("SELL", "DIVIDEND", "DISTRIBUTION") for t in desk.txns(pid))
         when = f"on {first:%d %b %Y}" if n == 1 else f"on {n} days from {first:%d %b %Y}"
         out.append(Line(f"sale|{pid}|{name}", SALES, name, places[pid],
-                        f"{count(qty)} {'more were sold than held' if had else 'sold'} {when}", "Enter purchase",
+                        f"{count(qty)} {f'more {went} than held' if had else went.removeprefix('were ')} {when}", "Enter purchase",
                         {"kind": "missing", "pid": pid, "asset": name, "qty": qty, "by": first}, first, got))
     return out
 

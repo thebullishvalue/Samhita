@@ -131,7 +131,7 @@ def pieces(desk: Desk, at: Scope, since: date, until: date, opening: list[Holdin
             elif t.kind == "TRANSFER_IN":
                 piece(t.asset).moves.append((t.date, -move(t.asset, t.date, t.qty, t.amount)))
             elif t.kind == "TRANSFER_OUT":
-                piece(t.asset).moves.append((t.date, move(t.asset, t.date, t.qty - (short[t.id].qty if t.id in short else ZERO), t.amount)))
+                piece(t.asset).moves.append((t.date, move(t.asset, t.date, t.qty - (short[t.id].qty if t.id in short else ZERO), t.amount - (short[t.id].value if t.id in short else ZERO))))
         gone: dict[tuple[date, int, int], Decimal] = defaultdict(lambda: ZERO)
         for day, old, new, cost, bought in book.carried:
             if worth is None:           # from the beginning: as if the new share had been bought with the old
