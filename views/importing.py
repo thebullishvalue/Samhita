@@ -49,8 +49,8 @@ def _files(desk: Desk, places: list[dict]) -> None:
                               help="For the files whose client code is not registered yet." if any(homes) else None)
         fid = next((k for k, v in families.items() if family and v.casefold() == family.strip().casefold()), None)
     ready, blocked = [], False
-    for n, (f, home) in enumerate(zip(files, homes)):
-        got = _one_file(desk, places, fid, f, n, home)
+    for f, home in zip(files, homes):
+        got = _one_file(desk, places, fid, f, home)
         blocked |= got is None
         ready += [got] if got else []
     sent: dict[str, str] = {}
@@ -121,7 +121,7 @@ def _upto(desk: Desk) -> str:
     return "The last trade in each portfolio: " + " · ".join(f"{escape(n)} {d:%d %b %Y}" for n, d in sorted(some, key=lambda x: x[1])) + "." if len(some) > 1 else ""
 
 
-def _record_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
+def _record_file(desk: Desk, name: str, data: bytes, n: str) -> tuple | None:
     """MProfit's export, or a list of holdings; None while its date must be chosen."""
     def settled(on: date | None = None) -> tuple:
         kind, rows, aside = importers.read(name, data, on)
@@ -160,7 +160,8 @@ def _opened(name: str, data: bytes, saved: tuple, codes: tuple) -> tuple[broker.
     how = broker.recognise(s, name, {sign: (kind, dict(cols), by) for sign, kind, cols, by in saved}, dict(codes))
     if how.state != "unknown":
         try:
-            t = broker.read(sheets, None if how.state == "known" else how.columns, how.kind, how.broker)
+            t = broker.read(sheets, None if how.state == "known" else how.columns, how.kind, how.broker,
+                            how.state == "known" or how.state == "yours" and how.kind not in broker.TEMPLATES)
             tried, off = t.summed
             if how.state == "changed" and off * 5 > tried:
                 t, why = None, f"Quantity × price is not the amount in {off:,} of its {tried:,} lines."
@@ -172,17 +173,17 @@ def _opened(name: str, data: bytes, saved: tuple, codes: tuple) -> tuple[broker.
 
 
 def _open(desk: Desk, name: str, data: bytes) -> tuple:
-    codes = {c["code"]: c["broker"] for c in desk.clients() if c["code"] and c["broker"]}
+    codes = {c["code"]: c["broker"] for c in desk.clients() if c["broker"] and (len(c["code"]) > 5 or c["code"] and not c["code"].isdigit())}
     return _opened(name, data, tuple((sign, kind, tuple(cols.items()), by) for sign, (kind, cols, by) in desk.templates().items()), tuple(sorted(codes.items())))
 
 
 def client_of(desk: Desk, file: str, said: str, words: frozenset[str], kind: str = "", by: str = "") -> str:
     """The client's code in a broker's file: beside its label, or, of those registered, one that stands anywhere above the heading, or in the file's own name."""
     ours = [c["code"] for c in desk.clients() if c["code"] and (not by or not c["broker"] or firm(c["broker"]) == firm(by))]
-    met = [c for c in ours if c in words]
-    if said.upper() not in ours and len(met) == 1:
-        return met[0]
-    return said.upper() or broker.code_in_name(file, kind, ours)
+    if said:                            # a label is the file's own word: another code above the heading may be a branch's, or whoever took the file out
+        return said.upper()
+    met = [c for c in ours if c in words and (len(c) > 5 or not c.isdigit())]             # 2025 is a year sooner than a client
+    return met[0] if len(met) == 1 else broker.code_in_name(file, kind, ours)
 
 
 def _code(desk: Desk, name: str, t: broker.Trades) -> str:
@@ -201,7 +202,7 @@ def _columns(columns: dict[str, int], head: list[str]) -> str:
     return " · ".join(f"{broker.LABELS[f]}: {head[i].upper()}" for f, i in columns.items() if i < len(head) and f in broker.LABELS)
 
 
-def _broker_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
+def _broker_file(desk: Desk, name: str, data: bytes, n: str) -> tuple | None:
     """(kind, rows, lines left aside, what to remember, what to say) of a broker's trades; None while something must be chosen."""
     how, t, head, few, minus, why = _open(desk, name, data)
     sign = "|".join(head)
@@ -251,7 +252,7 @@ def brokers(desk: Desk) -> list[str]:
     return sorted({*desk.brokers(), *(t.broker for t in broker.TEMPLATES.values())}, key=str.casefold)
 
 
-def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]], how: broker.Reading, minus: list[int], n: int, why: str = "") -> None:
+def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]], how: broker.Reading, minus: list[int], n: str, why: str = "") -> None:
     guess = how.columns
     st.markdown((f"**This looks like {how.kind}, in a form not met before.** {why} Say which column is which, and that the broker is right." if how.kind else
                  "**A file Samhita has not met.** Say which broker it is from, and which column is which.") + " It is asked once, and kept as that broker's template; the next file like it comes in by itself.")
@@ -282,6 +283,10 @@ def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]],
     lacks = ["the broker"] * (not by) + lacks
     if lacks:
         st.markdown(f"Still to choose: {', '.join(lacks)}.")
+    own = f"col_own_{n}"
+    if own in st.session_state and how.state != "unknown" and st.button("Leave it as it was read", key=f"col_back_{n}"):
+        del st.session_state[own]
+        st.rerun()
     if st.button("Save and read the file", type="primary", key=f"col_save_{n}", disabled=bool(lacks)):
         st.session_state.pop(f"col_own_{n}", None)
         attempt(lambda: desk.save_template(sign, how.kind if same else f"{by} {called.strip() or 'trades'}", chosen, by) or True, "Template kept")
@@ -327,7 +332,7 @@ def _told_by_price(rows: list) -> dict[str, tuple[str, str]]:
     return {name: (s[0], isins.get(s[0]) or files.get(s[0], ("", ""))[1]) for name, s in can.items() if len(s) == 1}
 
 
-def _shares(desk: Desk, t: broker.Trades, n: int) -> tuple[dict[str, tuple[str, str, str]], dict]:
+def _shares(desk: Desk, t: broker.Trades, n: str) -> tuple[dict[str, tuple[str, str, str]], dict]:
     """Every name in the file that is known, or that its prices tell for certain, or that the reader has chosen."""
     lists = listed()
     fixed: dict[str, str] = st.session_state.setdefault(f"imp_fix_{t.kind}", {})
@@ -381,9 +386,9 @@ def _shares(desk: Desk, t: broker.Trades, n: int) -> tuple[dict[str, tuple[str, 
     return known, can
 
 
-def _one_file(desk: Desk, places: list[dict], fid: int | None, f, n: int, home: int | None = None) -> dict | None:
+def _one_file(desk: Desk, places: list[dict], fid: int | None, f, home: int | None = None) -> dict | None:
     """Draw one file's preview. ``home``: the portfolio its client code is registered to. Returns what to import, {} when there is nothing new, None when it cannot go in yet."""
-    data = f.getvalue()
+    data, n = f.getvalue(), f.file_id           # what is chosen belongs to the file, not to its place in the list: when one is taken out the others move up
     with card(f"import-{n}", f.name if len(f.name) < 60 else f.name[:57] + "…"):
         with st.container(key=f"import-body-{n}"):
             first = st.container()              # where the file goes is said before what is in it
@@ -436,6 +441,8 @@ def _one_file(desk: Desk, places: list[dict], fid: int | None, f, n: int, home: 
                 like = next((c for c in desk.clients() if c["code"] == code), None)
                 st.caption(f"{held}{', ' + said['client'] + ',' if said.get('client') else ''} is not registered yet." + (f" It will be kept as {name}'s account, and its next file will come here by itself." if name else " Say whose it is, once.")
                            + (f" {desk.portfolio(like['portfolio_id'])['name']} has the same code with {like['broker']}: if that is the same broker, correct its name on that portfolio's form." if like else ""))
+            if more.get("broker") and not code:
+                st.caption("No client code was found in this file, so its portfolio has to be chosen each time.")
             aside = sorted([*aside, *plan.aside], key=lambda a: a.line)
             alike, differs = _preview(kind, rows, aside, plan, n, said, bool(name))
             if not name:
@@ -457,7 +464,7 @@ def _some(names: list[str], most: int = 6) -> str:
     return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "")
 
 
-def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int, said: dict, placed: bool = True) -> tuple[bool, bool]:
+def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: str, said: dict, placed: bool = True) -> tuple[bool, bool]:
     days = f"{min(r.date for r in rows):%d %b %Y} to {max(r.date for r in rows):%d %b %Y}" if rows else "no rows"
     fills = sum(len(r.marks) for r, _ in plan.fresh)
     st.markdown(f"**{kind}** · {days} · **{len(plan.fresh):,} {'new' if placed else 'to bring in'}**" + (f" from {fills:,} trades" if fills else "")

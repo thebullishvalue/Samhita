@@ -205,6 +205,7 @@ file asks once which broker it is from and which column is which, and is kept as
 - **When a broker changes its file** it is still read if every column can be told, by its heading and by what stands under it. The page says what is new and what is gone:
   look at a few lines before importing. *Match its columns yourself* is there if one was taken wrongly. If a column cannot be told, you are asked once.
   Trades that came in by the old form are not added again by the new.
+- Bring in the *trade book*, not the order book: an order may have been rejected. If a file has a column for the order's status, those not carried out are left aside.
 - Several files may be added at once, also of several families, each going to its own portfolio. A file with more than one client's trades is refused.
 - Trades already here from MProfit's export or typed by hand are left out, unless you tick them.
 - The portfolio that holds most of the file's trades already is suggested, and choosing another is warned of.

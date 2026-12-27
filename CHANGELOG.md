@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.4.2] - 2026-12-27
+### Added
+- *Leave it as it was read*, when you open the columns of a changed file and find nothing to correct.
+- A file with no client code in it says so.
+
+### Fixed
+- **What was chosen for one file could pass to another.** With several files up, taking one out moved its portfolio, and its ticks, to the next. They now belong to the file.
+- **Undoing an import that went to the wrong portfolio** left the client code with that portfolio when it had another broker's trades, and the file was sent there again. A code learnt from files now goes with the last of them.
+- **The client code beside its label decides.** Another registered code above the heading, such as a branch's, could be taken in its place. Where each line names the client, the lines decide.
+- **A list of orders** was read as trades, those rejected or cancelled too. It is now asked about, and orders not carried out are left aside.
+- Dates with the month first and a short year (05/20/25) were read the wrong way round, or not at all.
+- A share that stands in one file under its old symbol and its new, and is no longer listed, became two shares. It is one.
+- In files of a broker you added, a day's trades at the second exchange could be taken for those of the first.
+
 ## [v5.4.1] - 2026-12-27
 ### Added
 - **A broker may change its file and it is still read.** Columns renamed, moved, added or left out, another way of writing dates and numbers, a longer top, CSV for Excel, a web page saved as .xls: each is told by its heading and by what stands under it. The page says what changed. Where a column cannot be told for certain it asks, and never guesses.

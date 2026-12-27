@@ -293,3 +293,49 @@ def test_a_share_renamed_or_a_number_rewritten_is_the_same_trade(desk):
     assert plan(fill("NSE|0001")).differs                                   # a part of it, by other numbers: left to the reader
     assert plan(fill("NSE|1"), fill("NSE|3")).fresh                         # the day goes on: what is not here yet is new
     assert plan(fill("BSE|1", place="BSE")).fresh                           # as is another exchange's
+
+
+def test_a_code_learnt_from_files_goes_with_the_last_of_them(desk):
+    def bring(day, account="AB1234", by="Zerodha"):
+        r = Row(1, date(2025, 5, day), "BUY", "Alpha", D(1), D(10), D(10), exchange="NSE", trade=f"{by}|{day}", fill=True)
+        return desk.import_rows(1, [r], "a", "x", broker=by, account=account)
+    bring(2, "RX1", "Religare")                                             # the portfolio has another broker's trades
+    one, two = bring(5), bring(6)
+    desk.undo_import(one)
+    assert desk.account("Zerodha", "AB1234") == 1                           # the second file is still here
+    desk.undo_import(two)
+    assert desk.account("Zerodha", "AB1234") is None and desk.account("Religare", "RX1") == 1
+    desk.add_client(1, "Zerodha", "AB1234")                                 # what was entered by hand stays
+    desk.undo_import(bring(7))
+    assert desk.account("Zerodha", "AB1234") == 1
+
+
+def test_a_list_of_orders_is_asked_about_and_only_those_done_are_read():
+    head = ["Order Date", "Scrip Name", "Exchange", "Order No", "Transaction Type", "Qty", "Market Price", "Order Status"]
+    data = csv_of([["Client Id :", "RX7099"], ["Religare"], head, *[["05 May 2025", "ALPHA", "NSE", i, "B", 5, 10.5, s] for i, s in enumerate(["Executed", "Rejected", "Cancelled"])]])
+    how, _ = opened(data, codes={"RX7099": "Religare"})
+    assert how.state == "unknown" and how.broker == "Religare"
+    t = broker.read(importers.trades("a.csv", data), how.columns, "Orders", "Religare")
+    assert len(t.rows) == 1 and len(t.aside) == 2
+
+
+def test_the_lines_say_whose_they_are_before_a_label_does():
+    line = ["ALPHA", "INE000A01018", "05/20/25", "NSE", "EQ", "EQ", "buy", False, 1, 10, 1, 1, "", "AB1234"]
+    t = opened(csv_of([["Login ID:", "DLR77"], [*Z, "Client Code"], line, [*line[:2], "05/06/25", *line[3:]]]))[1]
+    assert t.account == "AB1234" and [r.date for r in t.rows] == [date(2025, 5, 6), date(2025, 5, 20)]          # and the month first, with a short year
+
+
+def test_a_registered_code_elsewhere_in_the_file_does_not_overrule_its_label(desk):
+    from views.importing import client_of
+    desk.set_clients(1, [("Religare", "RX100"), ("Religare", "2025")])
+    assert client_of(desk, "a.csv", "rx200", frozenset({"RX200", "RX100"}), by="Religare") == "RX200"
+    assert client_of(desk, "a.csv", "", frozenset({"RX100", "2025"}), by="Religare") == "RX100"
+    assert client_of(desk, "a.csv", "", frozenset({"2025"}), by="Religare") == ""
+
+
+def test_a_share_renamed_within_a_file_is_one(desk):
+    listed = pd.DataFrame({"SYMBOL": ["BETA"], "NAME": ["Beta Limited"], "ISIN": ["INE000B01016"], "INDEX": [""]})
+    rows = [Row(1, DAY, "BUY", "ALPHAC", D(1), D(10), D(10), symbol="ALPHAC", isin="INE000A01018"),
+            Row(2, date(2025, 6, 5), "SELL", "ALPHA", D(1), D(10), D(10), symbol="ALPHA", isin="INE000A01018")]
+    got = desk.know("x", rows, listed)
+    assert got["ALPHAC"] == got["ALPHA"] and got["ALPHA"][1:] == ("ALPHA", "INE000A01018")

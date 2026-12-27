@@ -1551,17 +1551,18 @@ class Desk(Marks):
         meant = {symbol: by_name[n.casefold()] for n, (symbol, _) in listing.match(blank, listed).items()} if blank and len(listed) else {}
         symbol_of = dict(zip(listed["ISIN"], listed["SYMBOL"])) if len(listed) else {}
         full = listing.match(list({r.asset for r in rows if not r.symbol and not r.isin}), listed) if len(listed) else {}
+        now = {r.isin: r.symbol for r in sorted(rows, key=lambda r: r.date) if r.isin and r.symbol}         # renamed within the file: one share, by its latest symbol
         out = {}
         for r in rows:
             if r.asset in out:
                 continue
-            symbol, isin = (symbol_of.get(r.isin) or r.symbol, r.isin) if r.symbol or r.isin else full.get(r.asset, ("", ""))
+            symbol, isin = (symbol_of.get(r.isin) or now.get(r.isin) or r.symbol, r.isin) if r.symbol or r.isin else full.get(r.asset, ("", ""))
             a = (assets.get(said.get(r.asset.casefold(), -1)) or by_isin.get(isin) or by_symbol.get(symbol) or by_symbol.get(r.symbol)
                  or by_name.get(r.asset.casefold()) or meant.get(symbol))
             if a:
                 out[r.asset] = (a["name"], a["symbol"] or symbol, a["isin"] or isin)
             elif symbol and len(listed):        # without the list a new share's name is not known, and it could be here under it
-                name = listing.title(symbol, listed, r.asset if r.asset.upper() != symbol else "")
+                name = listing.title(symbol, listed, r.asset if r.asset.upper() not in (symbol, r.symbol) else "")
                 if name.casefold() in by_name:      # another share by that name: never joined on the name alone
                     name = f"{name} ({symbol})"
                 out[r.asset] = (name, symbol if symbol in set(listed["SYMBOL"]) or not r.exchange.startswith("BSE")
@@ -1663,8 +1664,9 @@ class Desk(Marks):
             con.execute("""DELETE FROM asset WHERE import_id=? AND NOT EXISTS (SELECT 1 FROM txn WHERE asset_id=asset.id OR link=asset.id)
                            """, (iid,))
             con.execute("UPDATE import SET undone_at=? WHERE id=?", (_stamp(), iid))
-            con.execute("""DELETE FROM client WHERE import_id=? AND NOT EXISTS (SELECT 1 FROM trade WHERE portfolio_id=client.portfolio_id)
-                           """, (iid,))     # a file undone because it went to the wrong place is not led there again
+            # A code learnt from files goes with the last of them: one undone because it went to the wrong place is not led there again.
+            con.execute("""DELETE FROM client WHERE import_id IS NOT NULL AND portfolio_id=? AND code=? AND NOT EXISTS
+                           (SELECT 1 FROM import WHERE portfolio_id=client.portfolio_id AND upper(account)=upper(client.code) AND undone_at IS NULL)""", (row["portfolio_id"], row["account"]))
             self._log(con, "Import undone", f"{row['file']}: {n:,} removed", row["portfolio_id"])
             return n
         return self._save("import undone", change)

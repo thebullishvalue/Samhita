@@ -134,6 +134,7 @@ _SPEAKS = {
 _NOT = {"date": r"settle|expir|order|export|value", "price": r"net|tran|incl|after|strike|clos|brokerage", "net": r"date|amount", "side": r"date|qty|quantit|price|rate|amount|value|id$|no$", "qty": r"lot",
         "name": r"code|id$|type|isin|exchange", "trade": r"settle|order|note", "amount": r"brokerage|tax|stt|gst|duty|charge", "symbol": r"isin", "brokerage": r"rate|%"}
 _ISIN = re.compile(r"IN[A-Z0-9]{9}\d")
+_NOT_DONE = re.compile(r"reject|cancel|pending|open|expired|lapsed|trigger|not |unexec|fail")
 
 
 def _fits(f: str, cells: list) -> bool:
@@ -208,8 +209,9 @@ def recognise(s: Sheet, file: str = "", saved: dict[str, tuple[str, dict[str, in
     for (kind, by, heads, _, title), sign in zip(old, [*[""] * len(TEMPLATES), *saved]):
         kept = [h for h in heads if _bare(h) in now]
         part = len(kept) / max(1, len(heads))
-        cue = bool(title and re.search(title, said)) or bool(by and by.lower() in about) or kind in TEMPLATES and bool(re.search(TEMPLATES[kind].named, file)) or bool(by) and by in whose
-        if part < (0.2 if cue else 0.6):
+        titled = bool(title and re.search(title, said))
+        cue = titled or bool(by and by.lower() in about) or kind in TEMPLATES and bool(re.search(TEMPLATES[kind].named, file)) or bool(by) and by in whose
+        if part < (0.2 if titled else 0.4 if cue else 0.6):            # a broker has other files too: only its title says that it is this one
             continue
         cols = sense(s)
         if sign:                        # by the words this template was given, before any others
@@ -230,8 +232,9 @@ def recognise(s: Sheet, file: str = "", saved: dict[str, tuple[str, dict[str, in
         return Reading("unknown", "", by, sense(s))
     _, got, sure = best
     seen = [cells for _, cells in s.lines if sum(bool(_word(c)) for c in cells) > 2][:300]
+    orders = any("status" in h for h in s.head) and not any("status" in h for sign in saved for h in sign.split("|") if saved[sign][0] == got.kind)      # of orders, not all of which became trades
     asked = {"side"} if got.kind in saved and "side" not in got.columns else set()
-    if not (sure and whole({**got.columns, **dict.fromkeys(asked, 0)}) and all(_fits(f, [c[i] for c in seen]) for f, i in got.columns.items())):
+    if orders or not (sure and whole({**got.columns, **dict.fromkeys(asked, 0)}) and all(_fits(f, [c[i] for c in seen]) for f, i in got.columns.items())):
         got.state = "unknown"
     return got
 
@@ -411,7 +414,7 @@ _BOND_SYMBOL = re.compile(r"-(GB|GS|TB|SG|N[0-9A-Z]|Y[0-9A-Z]|Z[0-9A-Z])$")
 
 def _month_first(cells: list) -> bool:
     """Whether a column writes the month before the day: some of its days could be nothing else, or, when all could be either, only then do they not fall on weekends."""
-    pairs = [(int(m[1]), int(m[2]), int(m[3])) for c in cells if isinstance(c, str) and (m := re.match(r"\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b", c))]
+    pairs = [(int(m[1]), int(m[2]), int(m[3]) + 2000 * (len(m[3]) == 2)) for c in cells if isinstance(c, str) and (m := re.match(r"\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})\b", c))]
     if not pairs or any(a > 12 for a, _, _ in pairs):
         return False
     if any(b > 12 for _, b, _ in pairs):
@@ -445,10 +448,11 @@ def _day(v, month_first: bool = False) -> date:
 _PLACES = {"n": "NSE", "b": "BSE", "nse": "NSE", "bse": "BSE", "nse eq": "NSE", "bse eq": "BSE", "nse cm": "NSE", "bse cm": "BSE", "nsecm": "NSE", "bsecm": "BSE", "nse_eq": "NSE", "bse_eq": "BSE"}
 
 
-def read(sheets: list[Sheet], columns: dict[str, int] | None = None, kind: str = "", broker: str = "") -> Trades:
-    """The trades in a file. ``columns`` for a file that is not known by its heading: field → column of the first sheet."""
+def read(sheets: list[Sheet], columns: dict[str, int] | None = None, kind: str = "", broker: str = "", same: bool | None = None) -> Trades:
+    """The trades in a file. ``columns`` for a file that is not known by its heading: field → column of the first sheet.
+    ``same``: as this broker has always written it, so that its trade numbers are those of the files before."""
     first = sheets[0]
-    same = not columns                  # as this broker has always written it: its trade numbers are then those of the files before
+    same = not columns if same is None else same
     out = Trades(kind or first.kind or "Broker's trades", broker=broker or first.broker, account=client(first), named=client_name(first),
                  words=words(first))
     tried = off = parts = read_ = 0
@@ -477,6 +481,10 @@ def read(sheets: list[Sheet], columns: dict[str, int] | None = None, kind: str =
                 continue
             if _BOND.match(str(get("isin") or "").strip().upper()) or _BOND_SYMBOL.search(str(get("symbol") or "").strip().upper()):
                 out.aside.append(Aside(n, what, "A bond: not held in Samhita yet"))
+                continue
+            state = next((_word(cells[i]) for i, h in enumerate(s.head) if "status" in h), "")
+            if _NOT_DONE.search(state):
+                out.aside.append(Aside(n, what, f"An order that was not carried out: {state}"))
                 continue
             side = _word(get("side"))
             if out.kind == RELIGARE and re.fullmatch(r"-?\d+", side):
@@ -510,7 +518,7 @@ def read(sheets: list[Sheet], columns: dict[str, int] | None = None, kind: str =
         _mend(shifted, cols, out, same, next((i for i, h in enumerate(s.head) if _bare(h) in ("orderno", "orderid", "ordernumber")), -1), turned)
     out.clients, out.summed = tuple(seen), (tried, off)
     if len(seen) == 1:
-        out.account = out.account or next(iter(seen))
+        out.account = next(iter(seen))          # the lines say it of themselves; a label above may be of who took the file out
     out.rows.sort(key=lambda r: (r.date, r.line))
     out.aside.sort(key=lambda a: a.line)
     if not out.rows and not out.aside:
