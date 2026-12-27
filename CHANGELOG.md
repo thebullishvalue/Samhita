@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.4.4] - 2026-12-28
+### Fixed
+- **You were signed out whenever the connection dropped**: a phone put aside, a refresh, an update. Without "Stay signed in" ticked, nothing was kept in the browser. A sign-in now lasts until the browser is closed, for half a day at most; with it ticked, 30 days as before.
+- "Stay signed in" was not always kept, Safari could drop it after a week, and changing your own password ended it.
+- **An update while the app was open filled the log with errors** (`KeyError: 'ui.components'`, `module is None`, `'NoneType' object has no attribute '__dict__'`). Pages now load one at a time, and start again if the files changed under them.
+- **After an update that changed how the record is kept, pages could fail until the app was rebooted** ("no such table"). The record is opened afresh by the new version.
+
 ## [v5.4.3] - 2026-12-27
 ### Added
 - **Holding statements in other words are read too**: Net Quantity, Total Qty, Free Qty with Pledged Qty, Units, No. of Shares and the like. The page says which column was taken. Where two could be meant, it does not guess.

@@ -172,7 +172,7 @@ Seven places stand at the left, or behind ☰ on a phone:
 - **Whose** holdings are shown is chosen at the top left, on every page: the family, a portfolio, a group, a person, a strategy or goal.
 - **Add** at the top right enters anything new. With a share open, that share is already filled in.
 - **⟳** beside the date reads the prices again. In market hours that happens by itself every five minutes.
-- **Your name**, at the foot of the menu: Paper or Slate, password, sign out.
+- **Your name**, at the foot of the menu: Paper or Slate, password, sign out. You stay signed in until the browser is closed, for half a day at most; tick "Stay signed in" for 30 days.
 - What is open stands in the address, so it can be kept or sent, and the browser's **Back** returns to it. Addresses kept from earlier versions
   still lead to the same thing.
 

@@ -397,13 +397,15 @@ def test_a_share_not_traded_that_day_has_its_last_close(monkeypatch, owner, two)
 def test_what_stands_at_cost_today_gains_nothing_from_a_price_of_before(monkeypatch, owner, two):  # noqa: F811
     """A share with no symbol was known by its name on past days and not today: the difference was shown as its return."""
     p, at, day = two[1], ("portfolio", two[1]), date(2023, 3, 31)
+    from core.ledger import today as now
+    today = now()                                            # the app's day is India's, not this machine's
     buy(owner, p, asset="Alpha Industries Limited", day=date(2023, 1, 2), qty=10, price=10)
     common = _files(monkeypatch, {day: [("ALPHA", "INE111A01011", 15.0)]})
     import pandas as pd
     from views import portfolio
     monkeypatch.setattr(portfolio, "listed", lambda: pd.DataFrame([("ALPHA", "Alpha Industries Limited", "INE111A01011", "")], columns=["SYMBOL", "NAME", "ISIN", "INDEX"]))
-    t = common.teller(owner, at, {}, [day, date.today()])
-    assert [(h.value, h.source) for h in t.held(day)] == [(100, "cost")] == [(h.value, h.source) for h in t.held(date.today())]
+    t = common.teller(owner, at, {}, [day, today])
+    assert [(h.value, h.source) for h in t.held(day)] == [(100, "cost")] == [(h.value, h.source) for h in t.held(today)]
     past = common.teller(owner, at, {}, [day])              # a day by itself is told at its price
     assert past.held(day)[0].value == 150
 

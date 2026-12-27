@@ -15,6 +15,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 STAY_DAYS = 30
+VISIT_DAYS = 0.5                     # not asked to stay: long enough for a lost connection, a refresh or an update
 INVITE_DAYS = 7
 MIN_PASSWORD = 10
 _N, _R, _P = 2 ** 14, 8, 1
@@ -106,6 +107,11 @@ def session_mark(con: sqlite3.Connection, user_id: int) -> str | None:
 def token(con: sqlite3.Connection, user_id: int, days: float = STAY_DAYS) -> str:
     until = int(time.time() + days * 86400)
     return f"{user_id}.{until}.{_signature(con, user_id, until)}"
+
+
+def days_left(text: str) -> float:
+    """Of a token that ``user_of`` found good."""
+    return (int(text.split(".")[1]) - time.time()) / 86400
 
 
 def user_of(con: sqlite3.Connection, text: str | None) -> int | None:

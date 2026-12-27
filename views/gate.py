@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import time
 
 import streamlit as st
 from streamlit.components.v1 import html as components_html
@@ -14,29 +15,38 @@ from ui.components import render_nav_brand
 from views.common import REFUSALS, guard, record, settled, setup_code
 
 _COOKIE = "samhita_stay"
-_USER, _MARK, _KEEP, _LEFT = "_user_id", "_user_mark", "_stay_token", "_left"
+_USER, _MARK, _KEEP, _DAYS, _LEFT = "_user_id", "_user_mark", "_stay_token", "_stay_days", "_left"
 
 
 def _write_cookie() -> None:
-    """Keep or forget this browser, as was asked. Only a page's script can write a cookie here."""
-    keep = st.session_state.pop(_KEEP, None)
-    if keep is None:
+    """Keep or forget this browser. Only a page's script can write a cookie here; it stands on the page for a minute, as one
+    that the next drawing took away at once was not always run, and the browser was then forgotten."""
+    keep, days, since = st.session_state.get(_KEEP) or (None, 0, 0)
+    if keep is None or time.time() - since > 60:
+        st.session_state.pop(_KEEP, None)
         st.empty()              # its place is kept: a page that moves by one stands there twice until it is drawn
         return
-    age = access.STAY_DAYS * 86400 if keep else 0
-    components_html(f"<script>/* sidebar-popover-guard: lifted out of the layout */document.cookie='{_COOKIE}={keep}; path=/; max-age={age}; "
+    # Not ticked: a cookie without an age, which goes when the browser is closed.
+    age = "" if days == access.VISIT_DAYS else f" max-age={int(days * 86400)};"
+    components_html(f"<script>/* sidebar-popover-guard: lifted out of the layout */document.cookie='{_COOKIE}={keep}; path=/;{age} "
                     "SameSite=Lax'+(parent.location.protocol==='https:'?'; Secure':'');</script>", height=0)
+
+
+def _remember(rec: Record, user_id: int, days: float) -> None:
+    st.session_state[_DAYS] = days
+    st.session_state[_KEEP] = access.token(rec.con, user_id, days), days, time.time()
 
 
 def _enter(rec: Record, user_id: int, keep: bool) -> None:
     st.session_state[_USER], st.session_state[_MARK] = user_id, access.session_mark(rec.con, user_id)
-    st.session_state[_KEEP] = access.token(rec.con, user_id) if keep else ""
+    _remember(rec, user_id, access.STAY_DAYS if keep else access.VISIT_DAYS)
     st.session_state.pop(_LEFT, None)
     st.rerun()
 
 
 def stay(desk: Desk) -> None:
     """After one's own password has changed: this page goes on, every other must sign in again."""
+    _remember(desk.record, desk.user_id, st.session_state.get(_DAYS, access.VISIT_DAYS))
     st.session_state[_MARK] = access.session_mark(desk.record.con, desk.user_id)
 
 
@@ -44,7 +54,7 @@ def sign_out() -> None:
     kept = {k: v for k, v in st.session_state.items() if k in ("samhita_appearance", "_url_read")}
     st.session_state.clear()
     st.session_state.update(kept)
-    st.session_state[_LEFT], st.session_state[_KEEP] = True, ""
+    st.session_state[_LEFT], st.session_state[_KEEP] = True, ("", 0, time.time())
     st.rerun()
 
 
@@ -62,7 +72,13 @@ def desk() -> Desk | None:
         return None
     user_id = st.session_state.get(_USER)
     if user_id is None and not st.session_state.get(_LEFT):
-        user_id = access.user_of(rec.con, st.context.cookies.get(_COOKIE))
+        kept = st.context.cookies.get(_COOKIE)
+        user_id = access.user_of(rec.con, kept)
+        if user_id is not None:
+            left = access.days_left(kept)
+            st.session_state[_DAYS] = access.STAY_DAYS if left > access.VISIT_DAYS else access.VISIT_DAYS
+            if left > access.VISIT_DAYS:        # written again, to the same day: Safari drops after a week what a script wrote
+                st.session_state[_KEEP] = kept, left, time.time()
         st.session_state[_MARK] = user_id and access.session_mark(rec.con, user_id)
     if user_id is not None and st.session_state.get(_MARK) != access.session_mark(rec.con, user_id):
         st.session_state.pop(_USER, None)       # the password was changed, or every sign-in ended, since this page was opened
@@ -105,7 +121,8 @@ def _sign_in(rec: Record) -> None:
             again = st.text_input("The same password again", type="password", autocomplete="new-password")
         else:
             password = st.text_input("Password", type="password", autocomplete="current-password")
-        keep = st.checkbox(f"Stay signed in on this device for {access.STAY_DAYS} days")
+        keep = st.checkbox(f"Stay signed in on this device for {access.STAY_DAYS} days",
+                           help="Without it you stay signed in until the browser is closed, for half a day at most.")
         if not st.form_submit_button("Join" if first else "Sign in", type="primary", width="stretch"):
             return
         try:

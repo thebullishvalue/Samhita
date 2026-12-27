@@ -43,20 +43,25 @@ def setup_code() -> str:
 
 
 @st.cache_resource(show_spinner=False)
-def _record(repo: str, file: str, _token: str) -> Record:
+def _record(repo: str, file: str, _token: str, code: int) -> Record:
+    """``code``: which loading of the app opened it. A record opened by the code of before an update has its layout too, and is not used."""
     from pathlib import Path
     return Record(FileStore(Path(file)) if file else GitHubStore(repo, _token), migrate)
 
 
 @st.cache_resource(show_spinner=False)
-def guard() -> Guard:
+def _guard(code: int) -> Guard:
     return Guard()
+
+
+def guard() -> Guard:
+    return _guard(id(Guard))
 
 
 def record() -> Record:
     """The one record of this server, opened. Raises ``StoreError`` when the store cannot be read."""
     s = _secret("store")
-    rec = _record(str(s.get("repo", "")), str(s.get("file", "")), str(s.get("token", "")))
+    rec = _record(str(s.get("repo", "")), str(s.get("file", "")), str(s.get("token", "")), id(migrate))
     rec.open()
     return rec
 

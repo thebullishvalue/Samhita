@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from core import reports                                                     # noqa: E402
+from core import access
 from core.ledger import create_owner                                    # noqa: E402
 from core.schema import migrate                                               # noqa: E402
 from core.store import FileStore, Record                                      # noqa: E402
@@ -72,3 +73,44 @@ def test_setting_up_needs_the_phrase_from_the_secrets(app):
     {i.label: i for i in app.text_input}["Set-up code"].input("a test phrase")
     press(app)
     assert not app.exception and not any(i.label == "Set-up code" for i in app.text_input)
+
+
+@pytest.mark.parametrize("ticked", [False, True])
+def test_a_sign_in_outlives_a_lost_connection(app, ticked, monkeypatch):
+    """A phone put aside loses its session. The browser has a cookie to come back with, ticked or not; it is on the page long enough to be written."""
+    rec = Record(FileStore(app.file), migrate)
+    rec.open()
+    create_owner(rec, "owner@example.com", "a long password")
+    app.run()
+    by = {i.label: i for i in app.text_input}
+    by["Email"].input("owner@example.com")
+    by["Password"].input("a long password")
+    if ticked:
+        app.checkbox[0].check()
+    press(app)
+    keep, days, _ = app.session_state["_stay_token"]
+    assert access.user_of(rec.con, keep) and days == (access.STAY_DAYS if ticked else access.VISIT_DAYS)
+
+    from streamlit.runtime.context import ContextProxy
+    monkeypatch.setattr(ContextProxy, "cookies", property(lambda self: {"samhita_stay": keep}))
+    again = AppTest.from_file(str(ROOT / "samhita.py"), default_timeout=60)
+    again.secrets["store"] = {"file": str(app.file), "setup_code": "a test phrase"}
+    again.run()
+    assert not again.exception and not any(i.label == "Password" for i in again.text_input)
+    assert ("_stay_token" in again.session_state) == ticked         # written again, to the same day, only where it was asked for
+
+
+def test_an_update_while_a_page_loads_is_ridden_out(app):
+    """Streamlit unloads the app's modules while a page is reading them."""
+    import sys
+    kept = {n: m for n, m in sys.modules.items() if n.partition(".")[0] in ("core", "views", "ui")}
+    try:
+        for n in ("core", "core.engine", "core.ledger", "views", "ui.components", "ui.ledger_table"):
+            sys.modules.pop(n, None)
+        sys.modules["core.tax"] = None                               # importing it fails, as of a file half written
+        app.run()
+        assert not app.exception and app.text_input
+    finally:
+        for n in [n for n in sys.modules if n.partition(".")[0] in ("core", "views", "ui")]:
+            del sys.modules[n]
+        sys.modules.update(kept)

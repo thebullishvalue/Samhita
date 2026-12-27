@@ -14,7 +14,9 @@ from __future__ import annotations
 import html as _html
 import json
 import sys
+import threading
 import time
+import types
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
@@ -30,48 +32,71 @@ import yfinance as yf
 from plotly.subplots import make_subplots
 from streamlit.components.v1 import html as components_html
 
-from core.risk import RF_RATE, attribute_returns, carried, compute_metrics, drop_bad_prints as _drop_bad_prints, large_moves as _large_moves, mend
-from views import common as ledger
-from views import frame, gate, overview, performance, portfolio, reports, risk, tools, update
-from views.common import card, dates_below
-from ui.theme import (
-    PLOTLY_CONFIG,
-    fix_hover_formats,
-    _zero_unsigned,
-    COMPANY,
-    PRODUCT_NAME,
-    TIMEFRAMES,
-    VERSION,
-    chart_color,
-    apply_default_hover,
-    chart_layout,
-    chart_rgba,
-    inject_css,
-    ink,
-    ink_muted,
-    text_scale,
-    ink_subtle,
-    panel_bg,
-    progress_bar,
-    style_axes,
-)
-from ui.components import (
-    render_window_control,
-    render_chart_panel,
-    render_empty_state,
-    render_interpretation_card,
-    render_kpi_strip,
-    render_metric_card,
-    render_nav_brand,
-    render_notice_rail,
-    render_note,
-    render_rail_readout,
-    render_section_header,
-    render_sub_header,
-    render_table_panel,
-    render_ticker,
-    render_top_bar,
-)
+# When the app is updated while it runs, Streamlit unloads every module of ours for each file that changed and each page
+# that is open, also while one is half read: loading then failed on whatever was missing, and could mix old code with new.
+# So one page loads at a time, starts again if the ground moved, and what was kept in memory by the old code is let go.
+_BOOT = types.ModuleType("_samhita_boot")
+_BOOT.lock, _BOOT.code = threading.RLock(), None
+_BOOT = sys.modules.setdefault("_samhita_boot", _BOOT)          # not a file, so never unloaded: one for the whole server
+for _try in range(1, 9):
+    with _BOOT.lock:
+        try:
+            from core.risk import RF_RATE, attribute_returns, carried, compute_metrics, drop_bad_prints as _drop_bad_prints, large_moves as _large_moves, mend
+            from views import common as ledger
+            from views import frame, gate, overview, performance, portfolio, reports, risk, tools, update
+            from views.common import card, dates_below
+            from ui.theme import (
+                PLOTLY_CONFIG,
+                fix_hover_formats,
+                _zero_unsigned,
+                COMPANY,
+                PRODUCT_NAME,
+                TIMEFRAMES,
+                VERSION,
+                chart_color,
+                apply_default_hover,
+                chart_layout,
+                chart_rgba,
+                inject_css,
+                ink,
+                ink_muted,
+                text_scale,
+                ink_subtle,
+                panel_bg,
+                progress_bar,
+                style_axes,
+            )
+            from ui.components import (
+                render_window_control,
+                render_chart_panel,
+                render_empty_state,
+                render_interpretation_card,
+                render_kpi_strip,
+                render_metric_card,
+                render_nav_brand,
+                render_notice_rail,
+                render_note,
+                render_rail_readout,
+                render_section_header,
+                render_sub_header,
+                render_table_panel,
+                render_ticker,
+                render_top_bar,
+            )
+            if any(sys.modules.get(m.__name__) is not m for m in (ledger, frame, gate, overview, performance, portfolio, reports, risk, tools, update)):
+                raise ImportError("Samhita was updated while it was being read. Reload the page.")
+            if _BOOT.code is not ledger:
+                if _BOOT.code is not None:
+                    st.cache_data.clear()
+                    st.cache_resource.clear()
+                _BOOT.code = ledger
+            break
+        except Exception:               # noqa: BLE001 - a file half written, a module gone from under another: what is wrong for good is raised at the last
+            if _try == 8:
+                raise
+            for _name in [n for n in sys.modules if n.partition(".")[0] in ("core", "views", "ui")]:
+                sys.modules.pop(_name, None)
+    time.sleep(0.2 * _try)
 
 # VERSION / PRODUCT_NAME / COMPANY come from ui.theme — one source of identity
 # for the masthead, the footer and the rail readout. The local copies that used

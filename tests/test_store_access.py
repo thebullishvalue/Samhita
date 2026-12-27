@@ -239,6 +239,7 @@ def test_a_token_ends_with_time_with_the_key_and_when_altered(con):
     t = access.token(con, 1)
     assert access.user_of(con, t) == 1
     assert access.user_of(con, access.token(con, 1, days=-1)) is None
+    assert 29.9 < access.days_left(t) <= 30 and access.days_left(access.token(con, 1, access.VISIT_DAYS)) <= .5
     assert access.user_of(con, "2" + t[1:]) is None and access.user_of(con, "x") is None and access.user_of(con, "1.2.\u00e9") is None
     con.execute("UPDATE user SET session_key='k2'")
     assert access.user_of(con, t) is None
