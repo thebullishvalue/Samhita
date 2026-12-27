@@ -108,7 +108,7 @@ def test_a_locked_portfolio_offers_nothing_new(desk, monkeypatch, locked):
     seen = []
     monkeypatch.setattr(portfolio, "ledger_table", lambda columns, groups, **kw: seen.extend(groups))
     held = desk.holdings(("portfolio", 1), {"ALPHA": (12.0, 11.0)})
-    portfolio.table(desk, held, [], ("portfolio", 1))
+    portfolio.table(desk, held, ("portfolio", 1))
     assert ["write" in r["can"] for g in seen for r in g["rows"]] == [not locked]
 
 

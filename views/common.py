@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -296,6 +297,17 @@ def card(key: str, name: str = "", *, context: str = "", meta: str = "", marks: 
             st.markdown(f'<div class="card-note">{_glue(it.note)}</div>', unsafe_allow_html=True)
 
 
+def plain_table(rows: list[dict[str, str]], key: str, *, tall: int = 360, fold: int = 700) -> None:
+    """A few lines to read, not to press, in a frame of their own: what a file says, before it is brought in."""
+    from ui.ledger_table import ledger_table
+    heads = list(dict.fromkeys(h for r in rows for h in r))
+    num = {h for h in heads if all(re.fullmatch(r"[₹−+\-]?[\d,]*\.?\d+%?|—|", str(r.get(h, "")).strip()) for r in rows)}
+    columns = [dict(k=str(i), label=h, num=bool(i) and h in num, keep=i == len(heads) - 1) for i, h in enumerate(heads)]
+    with st.container(key=f"plain-{key}"):
+        ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": [
+            {"id": str(n), "plain": True, "cells": {str(i): str(r.get(h, "")) for i, h in enumerate(heads)}} for n, r in enumerate(rows)]}], key=f"plain_{key}", fixed=True, tall=tall, fold=fold)
+
+
 def nothing_yet(desk: Desk, at: Scope | None) -> None:
     """For any page about a portfolio, a group or a strategy that holds no transaction, or before there is any (None): why, and the button that fills it."""
     from ui.components import render_empty_state
@@ -367,7 +379,7 @@ def preset(key: str, value: Any) -> None:
 
 
 #: The choices that outlive their page: Streamlit forgets a widget's as soon as it is not drawn.
-_KEPT = ("perf_", "rep_", "report_", "risk_", "reg_")
+_KEPT = ("perf_", "rep_", "report_", "risk_", "reg_", "held_or_sold")
 
 
 def keep() -> None:

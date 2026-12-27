@@ -99,7 +99,7 @@ def test_a_price_is_asked_for_only_where_the_market_gives_none_or_tax_needs_one(
     desk.import_rows(1, [Row(1, date(2017, 5, 5), "BUY", "Old Ltd", D(1), D(10), D(10))], "c.csv", "test")
     ids = {a["name"]: k for k, a in desk.assets().items()}
     held = desk.holdings(AT, {f"name:{n}": (100.0, 99.0) for n in ("Alpha Ltd", "Old Ltd")})
-    page.table(desk, held, [], AT)
+    page.table(desk, held, AT)
     assert {n: "price" in seen[str(k)] for n, k in ids.items()} == {"Alpha Ltd": False, "Beta Ltd": True, "Old Ltd": True}
     asked = []
     monkeypatch.setattr(page, "_ask", lambda **what: asked.append(what.get("for_tax")))
@@ -110,3 +110,16 @@ def test_a_price_is_asked_for_only_where_the_market_gives_none_or_tax_needs_one(
 
 def test_each_portfolio_says_how_much_is_of_the_long_term(desk):
     assert page.lots(desk, AT, alpha(desk), None)[0]["cells"]["term"] == ["6 long term", "5 short term"]
+
+
+def test_what_is_sold_out_says_what_it_brought_and_makes_no_gain_of_what_was_never_bought(desk):
+    from core import performance as pf
+    desk.import_rows(1, [Row(1, date(2025, 1, 6), "BUY", "Gone Ltd", D(10), D(10), D(100)), Row(2, date(2025, 6, 6), "SELL", "Gone Ltd", D(10), D(13), D(130)),
+                         Row(3, date(2025, 7, 7), "DIVIDEND", "Gone Ltd", D(0), D(0), D(5)), Row(4, date(2025, 8, 8), "SELL", "Never <b>", D(2), D(50), D(100))], "g.csv", "test")
+    held = desk.holdings(AT, {})
+    gone = {x.name: x for x in page.sold_out(desk, AT, held)}
+    a, b = gone["Gone Ltd"], gone["Never <b>"]
+    assert (a.cost, a.proceeds, a.gain, a.last, a.how) == (100, 130, 30, date(2025, 6, 6), "SELL")
+    assert (b.cost, b.proceeds, b.gain, b.unmatched) == (0, 0, 0, 100) and "Alpha Ltd" not in gone
+    line = pf.together([p for p in pf.pieces(desk, AT, date(2000, 1, 1), date(2030, 1, 1), [], held) if p.asset in {x.asset for x in gone.values()}], date(2000, 1, 1), date(2030, 1, 1))
+    assert line.realised == sum(x.gain for x in gone.values())       # one figure, here and in Performance

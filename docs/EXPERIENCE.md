@@ -161,6 +161,7 @@ The chart is drawn last, as past prices are read the first time they are asked f
 ### Holdings — *what is held, and where is it concentrated?*
 
 One table, and no tabs. MProfit's six columns, unchanged, with the total at the foot, and under each value its weight. *Held · Sold out · All*, the grouping and *Download* stand in the table's own head. A row opens the share.
+*Sold out* has columns of its own: when it was last sold, what it had cost, what it brought, and the realised gain. *Download* gives the list that is open.
 
 Grouped, as MProfit's own list is, with a subtotal for each: *by kind* (single companies; broad market, sector and theme, overseas, gold and silver, and debt funds),
 *by portfolio*, *by person*, or not at all. *Collapse all* leaves the groups alone, and that is the allocation.

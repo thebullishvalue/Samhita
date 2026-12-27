@@ -100,7 +100,7 @@ def _notes(desk: Desk, at: Scope, told: pf.Told, days: list[date], since: date, 
                     "without its cost it would read as pure profit.")
         cure = "Resolve" if at[0] != "strategy" else ""
     if blank := unpriced(told, days):
-        said.append(f"{len(blank)} with no price on one of these days stand{'s' if len(blank) == 1 else ''} at cost.")
+        said.append(f"{n_of(len(blank), 'holding')} with no price on one of these days stand{'s' if len(blank) == 1 else ''} at cost.")
     return said, cure
 
 
@@ -167,7 +167,7 @@ def _beside(desk: Desk, x: pf.Line, since: date, until: date, chosen: list[str],
 def _indices(x: pf.Line, lines: list[tuple], rate: float | None, how: str) -> None:
     say = a_year if how == "XIRR" else percent
     most = max((v for v in (rate, *(n[2] for n in lines)) if v is not None and v > 0), default=0)
-    bar = (lambda v: None if v is None or not most else max(0.0, v / most))
+    bar = (lambda v: None if v is None or not most else v / most if v > 0 else None)
     rows = [{"id": "you", "plain": True, "strong": True, "tone": {"rate": tone(rate or 0)}, "bar": {"rate": bar(rate)},
              "cells": {"name": "Portfolio", "rate": say(rate), "ahead": ["", money(x.closing, 0)]}}]
     rows += [{"id": n, "plain": True, "tone": {"rate": tone(v or 0), "ahead": tone(ahead)}, "dim": True, "bar": {"rate": bar(v)},

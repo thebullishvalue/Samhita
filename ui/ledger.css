@@ -405,7 +405,7 @@ html body [class*="st-key-panelrow-"] { background: var(--surface-1) !important;
 /* With a mouse, whatever is pressed or chosen in a row is as high as the family's fields, and has one corner. */
 html body .stApp :is([data-testid^="stBaseButton-secondary"], [data-testid^="stBaseButton-primary"], [data-testid="stPopoverButton"]) { border-radius: 6px !important; }
 @media (min-width: 769px) and (pointer: fine) {
-    html body .stApp [data-testid="stMain"] :is([data-testid="stButton"], [data-testid="stDownloadButton"]) > button:is([data-testid$="secondary"], [data-testid$="primary"]),
+    html body .stApp [data-testid="stMain"] :is([data-testid="stButton"], [data-testid="stDownloadButton"]) button:is([data-testid$="secondary"], [data-testid$="primary"]),
     html body .stApp [data-testid="stMain"] [data-testid="stPopoverButton"]:not([class*="head"]) { min-height: var(--ctl); height: var(--ctl); padding-top: 0 !important; padding-bottom: 0 !important; }
     html body .stApp [data-testid="stMain"] [class*="st-key-head-whose"] button { height: auto !important; min-height: 48px; }
     html body .stApp [data-testid="stMain"] .st-key-sections button { height: auto !important; min-height: 58px; }
@@ -434,9 +434,9 @@ html body .stApp :is([data-testid^="stBaseButton-secondary"], [data-testid^="stB
 /* What stands in a head is as wide as its words, and a little lower than a page's own buttons. */
 html body .stApp [class*="st-key-panelrow-"] { min-height: 50px !important; padding: 7px 16px !important; column-gap: 12px !important; }
 html body .stApp [class*="st-key-panelrow-"] > :is([data-testid="stLayoutWrapper"], [data-testid="stElementContainer"]:not(:has(.panel-hdr)):not(:has([data-testid="stButtonGroup"]))) { flex: 0 0 auto !important; width: auto !important; }
-html body .stApp [class*="st-key-panelrow-"] :is([data-testid="stButton"], [data-testid="stDownloadButton"]) > button, html body .stApp [class*="st-key-panelrow-"] [data-testid="stPopoverButton"] { min-height: 36px; width: auto !important; }
+html body .stApp [class*="st-key-panelrow-"] :is([data-testid="stButton"], [data-testid="stDownloadButton"]) button, html body .stApp [class*="st-key-panelrow-"] [data-testid="stPopoverButton"] { min-height: 36px; width: auto !important; }
 @media (min-width: 769px) and (pointer: fine) {
-    html body .stApp [data-testid="stMain"] [class*="st-key-panelrow-"] :is([data-testid="stButton"], [data-testid="stDownloadButton"]) > button:is([data-testid$="secondary"], [data-testid$="primary"]),
+    html body .stApp [data-testid="stMain"] [class*="st-key-panelrow-"] :is([data-testid="stButton"], [data-testid="stDownloadButton"]) button:is([data-testid$="secondary"], [data-testid$="primary"]),
     html body .stApp [data-testid="stMain"] [class*="st-key-panelrow-"] [data-testid="stPopoverButton"]:not([class*="head"]) { min-height: 34px; height: 34px; }
 }
 /* Holdings: what is listed and how it is grouped is the head of the list. */
@@ -467,3 +467,12 @@ html body .stApp .st-key-ledger-toolbar [data-testid="stElementContainer"]:has([
 .stApp .st-key-empty .empty-state { background: none; border: 0; padding: 0; margin: 0; box-shadow: none; }
 .stApp .empty-state { padding: 20px 16px; } .stApp .empty-state .es-eyebrow { font: 500 var(--fs-xs)/1.5 Inter, system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
 .panel-hdr:has(> .ph-right:not(:empty)) .ph-left { flex-basis: 6.5rem; }      /* a short title and a short count stay on one line in half a tablet's width */
+
+/* A tapped tab kept the shade of a pointer over it. */
+.stApp [class*="st-key-tabs-"] [data-testid="stButtonGroup"] button[data-testid$="Active"] { background: transparent !important; }
+/* On a phone the lists and their file share a row where nothing is grouped. */
+@media (max-width: 768px) {
+    html body .stApp .st-key-ledger-toolbar:not(:has([data-testid="stSelectbox"])) > [data-testid="stElementContainer"]:has([data-testid="stButtonGroup"]) { flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; }
+}
+/* What a file says, before it is brought in. */
+[class*="st-key-plain-"] { border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; background: var(--surface-1); }

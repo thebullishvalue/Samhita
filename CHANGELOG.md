@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.2.1] - 2026-12-27
+### Changed
+- **Holdings, *Sold out*, tells what each share did.** When it was last sold, what the shares sold had cost, what they brought and the gain, the last to go first, with a total. It was a list of
+  dashes. What was sold without a matching purchase is shown, and left out of the gain. Under *All* it is a table of its own beneath what is held.
+- *Download* gives the list that is open. With *Sold out* open it still gave what is held.
+- The list chosen is kept while a share is opened and closed again.
+- What an imported file holds is shown in the app's own table. It was in the lettering of an older version.
+### Fixed
+- An index that lost was given a speck of a bar in *Benchmark comparison*. It has none.
+- *4 with no price* did not say four of what: *4 holdings*.
+- A tapped tab stayed shaded on a phone, and *Download* stood taller than the buttons beside it.
+
 ## [v5.2.0] - 2026-12-27
 ### Changed
 - **Every panel is whole in itself.** Its name, its chart's lines and its buttons stand in its head, and what must be known to read it in its foot. Buttons stood beneath long tables, and notes lay loose

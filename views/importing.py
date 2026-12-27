@@ -12,9 +12,9 @@ from core import importers, listing
 from core.importers import broker, mprofit
 from core.marks import clean
 from core.ledger import KINDS, Aside, Desk, NothingNew, Plan, Row
-from ui.components import render_data_table, render_empty_state, render_notice_rail
+from ui.components import render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import REFUSALS, attempt, card, count, door, money, n_of, scope, scope_family, today, when, writable
+from views.common import REFUSALS, attempt, card, count, door, money, n_of, plain_table, scope, scope_family, slug, today, when, writable
 from views.portfolio import isin_of, listed, symbol_box
 
 
@@ -197,9 +197,9 @@ def _broker_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
 
 
 def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]], guess: dict[str, int], minus: list[int], n: int) -> None:
-    import pandas as pd
     st.markdown("**A file Samhita has not met.** Say which column is which. It is asked once; the next file like this comes in by itself.")
-    render_data_table(pd.DataFrame(few, columns=[h or f"column {i + 1}" for i, h in enumerate(head)]).loc[:, lambda d: ~d.columns.duplicated()], max_height=200)
+    named = [h.upper() if h else f"Column {i + 1}" for i, h in enumerate(head)]          # as they are offered below
+    plain_table([dict(zip(named, r)) for r in few], f"few_{n}", tall=240, fold=0)
     options = [i for i, h in enumerate(head) if h]
     chosen = {}
     for i, f in enumerate(broker.LABELS):
@@ -306,9 +306,7 @@ def _shares(desk: Desk, t: broker.Trades, n: int) -> tuple[dict[str, tuple[str, 
     if len(left) > 10:
         st.caption(f"{len(left) - 10} more after these.")
     with st.expander(f"Shares in this file · {len(known)} of {len(names)} known"):
-        import pandas as pd
-        render_data_table(pd.DataFrame([{"In the file": x, "In Samhita": known[x][0], "Symbol": known[x][1] or "—", "How": how[x]} for x in names if x in known]),
-                          max_height=320)
+        plain_table([{"In the file": x, "In Samhita": known[x][0], "Symbol": known[x][1] or "—", "How": how[x]} for x in names if x in known], f"known_{n}")
         a, b = st.columns(2)
         wrong = a.selectbox("Correct one", [x for x in names if x in known], index=None, placeholder="Choose a name", key=f"imp_wrong_{n}")
         if wrong:
@@ -413,22 +411,22 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
     if plan.differs:
         differs = st.checkbox(f"Also bring in {len(plan.differs)} that do not match what is here", key=f"imp_differs_{n}")
     with st.expander("See the lines"):
-        import pandas as pd
         tabs = {"New": [r for r, _ in plan.fresh][::-1], "To check": plan.odd, "Not matching": plan.differs,
                 "Already here": [r for r, _ in plan.alike], "Sales with no purchase": plan.shorts, "Skipped": aside}
-        view = st.segmented_control("Show", [k for k, v in tabs.items() if v] or ["New"], key=f"imp_view_{n}", label_visibility="collapsed")
-        chosen = tabs.get(view or next((k for k, v in tabs.items() if v), "New"), [])
+        some = [k for k, v in tabs.items() if v] or ["New"]
+        view = (st.segmented_control("Show", some, default=some[0], key=f"imp_view_{n}", label_visibility="collapsed") if len(some) > 1 else None) or some[0]
+        chosen = tabs[view]
         if chosen and isinstance(chosen[0], Row):
-            df = pd.DataFrame([{"Asset": r.asset, "Kind": KINDS[r.kind], "Date": f"{r.date:%d %b %Y}", "Quantity": f"{count(r.qty)} after it" if r.kind == "SPLIT" else count(r.qty), "Price": money(r.price),
-                                "Amount": money(r.amount)} for r in chosen[:300]])
+            lines = [{"Share": r.asset, "Kind": KINDS[r.kind], "Date": f"{r.date:%d %b %Y}", "Quantity": f"{count(r.qty)} after it" if r.kind == "SPLIT" else count(r.qty), "Price": money(r.price),
+                                "Amount": money(r.amount)} for r in chosen[:300]]
         elif chosen and view == "Not matching" or chosen and chosen is plan.differs:
-            df = pd.DataFrame([{"Asset": r.asset, "Kind": KINDS[r.kind], "Date": f"{r.date:%d %b %Y}", "In the file": count(r.qty), "Here": count(q)}
-                               for r, _, q in chosen[:300]])
+            lines = [{"Share": r.asset, "Kind": KINDS[r.kind], "Date": f"{r.date:%d %b %Y}", "In the file": count(r.qty), "Here": count(q)}
+                               for r, _, q in chosen[:300]]
         elif chosen and isinstance(chosen[0], Aside):
-            df = pd.DataFrame([{"Line": a.what, "Why": a.why} for a in chosen[:300]])
+            lines = [{"Line": a.what, "Why": a.why} for a in chosen[:300]]
         else:
-            df = pd.DataFrame([{"Asset": a, "Date": f"{d:%d %b %Y}", "Quantity": count(q), "Amount": money(m)} for d, a, q, m in chosen])
-        render_data_table(df, max_height=360)
+            lines = [{"Share": a, "Date": f"{d:%d %b %Y}", "Quantity": count(q), "Amount": money(m)} for d, a, q, m in chosen]
+        plain_table(lines, f"lines_{n}_{slug(view)}")
         if len(chosen) > 300:
             st.caption(f"The first 300 of {len(chosen):,}.")
     return alike, differs

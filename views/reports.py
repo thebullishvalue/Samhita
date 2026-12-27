@@ -21,7 +21,7 @@ from core import performance as pf
 from core.statements import EARNED, KINDS_OF, PRICED, TAXED, Report, build
 from ui.components import render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, a_year, attempt, card, count, forget, go, nothing_yet, own_days, percent, period, preset, quiet, quotes_on, scope_family, scope_name, signed, slug, tax_choice, teller, title, today, tone,
+from views.common import (NONE, a_year, attempt, card, count, forget, go, n_of, nothing_yet, own_days, percent, period, preset, quiet, quotes_on, scope_family, scope_name, signed, slug, tax_choice, teller, title, today, tone,
                           unpriced, unread, when)
 from views.portfolio import Quotes
 
@@ -490,7 +490,7 @@ def _notes(desk: Desk, at: Scope, kind: str, ask: Asked, done: Done) -> tuple[li
     if done.others:
         said.append(f"{done.others} gold, debt or overseas fund{'' if done.others == 1 else 's'} {'is' if done.others == 1 else 'are'} taxed otherwise, and shown apart.")
     if n := len(done.blank):
-        said.append(f"{n} stand{'s' if n == 1 else ''} at cost, with no price known on that day.")
+        said.append(f"{n_of(n, 'holding')} stand{'s' if n == 1 else ''} at cost, with no price known on that day.")
     return said, cure
 
 
