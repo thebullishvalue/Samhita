@@ -66,6 +66,8 @@ html body [data-testid="stSidebar"] [data-testid^="stBaseButton"] {
 :is(.st-key-rail, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"]:hover { background: var(--surface-3, var(--surface-2)) !important; color: var(--ink) !important; }
 :is([class*="st-key-rail-"], [class*="st-key-whose-"])[class*="-on"] [data-testid^="stBaseButton-tertiary"] { background: var(--accent-fill) !important; color: var(--accent) !important; }
 :is([class*="st-key-rail-"])[class*="-on"] [data-testid="stIconMaterial"] { color: var(--accent) !important; }
+/* Only the open place is in the heavier weight: with all of them so, colour alone told it apart. */
+.st-key-rail [class*="st-key-rail-"]:not([class*="-on"]) [data-testid^="stBaseButton-tertiary"], .st-key-rail [class*="st-key-rail-"]:not([class*="-on"]) [data-testid^="stBaseButton-tertiary"] p { font-weight: 500 !important; }
 .st-key-rail > *, .st-key-rail [data-testid="stElementContainer"] { width: 100% !important; margin: 0 !important; }
 :is(.st-key-rail, [data-testid="stPopoverBody"]) [data-testid^="stBaseButton-tertiary"] > span { margin: 0 !important; }
 [data-testid="stPopoverBody"] [data-testid="stElementContainer"] { margin: 0 !important; }

@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - The header gave today's date when no prices could be read. It says *No prices*.
 - The amount in *Needs attention* and the one in Performance differed by what is in a locked portfolio, and neither said so. Overview now gives that part too.
 
+## [v5.0.1] - 2026-12-27
+### Changed
+- In the menu only the open page's name is in the heavier weight. All were, so colour alone told which was open.
+
 ## [v5.0.0] - 2026-12-27
 ### Changed
 - **One typeface.** Figures stood in a programmer's typeface beside words in another, on every row. All of it is Inter now, with figures of one width, so columns still line up. The
