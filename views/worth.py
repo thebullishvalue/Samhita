@@ -13,12 +13,12 @@ import streamlit as st
 from core.engine import ZERO
 from core.ledger import Desk, Scope
 from core.performance import Stood, history
-from ui.components import render_panel_header
-from views.common import NONE, Past, closes, money, today
+from ui.components import _glue
+from views.common import NONE, Past, closes, dates_below, heading, money, today
 
 #: Name → how many years back; None is from the first day of the record.
-WINDOWS = {"1Y": 1, "3Y": 3, "5Y": 5, "All": None}
-_HEIGHT = 270
+WINDOWS = {"1Y": 1, "3Y": 3, "5Y": 5, "MAX": None}
+_HEIGHT = 260
 #: How many days are asked for at once, so that a click in between is not kept waiting.
 _AT_ONCE = 12
 
@@ -101,9 +101,8 @@ def render(desk: Desk, at: Scope, begun: date, session: date | None, held: list)
         def reading(n: int) -> None:
             slot.markdown(f'<div class="panel-state worth-wait">Reading past prices, {n} of {len(days)} days</div>', unsafe_allow_html=True)
 
-        def titled(context: str) -> None:
-            with head:
-                render_panel_header("Portfolio value", context=context)
+        def titled(context: str, marks=()) -> None:
+            head.markdown(heading("Portfolio value", context=context, marks=marks), unsafe_allow_html=True)
         titled(name)
         reading(0)
         missing = _read(days, reading)
@@ -116,12 +115,11 @@ def render(desk: Desk, at: Scope, begun: date, session: date | None, held: list)
             slot.markdown('<div class="panel-state">The exchange\'s past prices could not be read. They are asked for again in ten minutes.</div>', unsafe_allow_html=True)
             return
         fig, unit = figure(some, missing)
-        titled(f"{unit} · {name}")
+        titled(f"{unit} · {name}", [(t.name, t.line.color, t.line.dash or "solid") for t in fig.data])
         fix_hover_formats(fig)
         slot.plotly_chart(fig, width="stretch", key=f"chart-over-worth-{now}", config=PLOTLY_CONFIG)
-    said = _said(desk, [x for x in some if x.day not in missing], len(missing))
-    if said:
-        st.caption(said)
+        if said := _said(desk, [x for x in some if x.day not in missing], len(missing)):
+            st.markdown(f'<div class="card-note">{_glue(said)}</div>', unsafe_allow_html=True)
 
 
 def _said(desk: Desk, some: list[Stood], missing: int) -> str:
@@ -158,10 +156,9 @@ def figure(some: list[Stood], missing: set[date]):
         fig.add_trace(go_.Scatter(x=[x.day for x in some], y=[None if n is None else float(n) / size for n in v], name=name, mode="lines+markers", line=look, connectgaps=False,
                                   marker=dict(size=[6 if _alone(v, i) else 0 for i in range(len(v))], color=look["color"], line=dict(width=0)),
                                   customdata=[NONE if n is None else f"₹{money(n, 0)}" for n in v], hovertemplate="%{customdata}<extra>%{fullData.name}</extra>"))
-    fig.update_layout(**chart_layout(height=_HEIGHT, show_legend=True, margin=dict(l=10, r=10, t=12, b=30)))
+    fig.update_layout(**chart_layout(height=_HEIGHT, show_legend=False, margin=dict(l=16, r=16, t=12, b=30)))
     style_axes(fig)
     fig.update_yaxes(side="right", tickformat=",.6~g", nticks=6)
-    day = 86_400_000
-    fig.update_xaxes(tickformatstops=[dict(dtickrange=[None, 27 * day], value="%-d %b"), dict(dtickrange=[27 * day, "M11"], value="%b %Y"), dict(dtickrange=["M12", None], value="%Y")],
-                     hoverformat="%-d %b %Y", range=[some[0].day, some[-1].day])
+    dates_below(fig)
+    fig.update_xaxes(hoverformat="%-d %b %Y", range=[some[0].day, some[-1].day])
     return fig, unit

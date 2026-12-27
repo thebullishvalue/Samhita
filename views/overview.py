@@ -10,10 +10,10 @@ import streamlit as st
 
 from core.engine import ZERO
 from core.ledger import Desk, Holding, Scope
-from ui.components import panel, render_kpi_strip
+from ui.components import render_kpi_strip
 from ui.ledger_table import ledger_table
 from views import worth
-from views.common import NONE, a_year, count, dated, go, money, nothing_yet, percent, rate, rupees, scope_name, signed, title, today, tone, writable
+from views.common import NONE, a_year, card, count, dated, go, money, nothing_yet, percent, rate, rupees, scope_name, signed, title, today, tone, writable
 
 _ACCOUNTS = [dict(k="name", label="Portfolio"), dict(k="value", label="Current value", num=True, keep=True, under="today"), dict(k="today", label="Today", num=True),
              dict(k="gain", label="Total gain", num=True), dict(k="xirr", label="XIRR", num=True)]
@@ -42,17 +42,17 @@ def needs(desk: Desk, at: Scope, held: list[Holding], waits: int = 0) -> list[tu
     shut = {(s["portfolio_id"], s["asset"]) for s in every if s["portfolio_id"] not in may}
     if lost := [s for s in every if s["portfolio_id"] in may]:
         n, names = len({(s["portfolio_id"], s["asset"]) for s in lost}), list(dict.fromkeys(s["asset"] for s in lost))     # counted as under Unresolved
-        out.append((f"<strong>{n} share{'' if n == 1 else 's'} sold without a matching purchase</strong>: {_some(names, n)}. Proceeds of "
-                    f"₹{money(sum((s['proceeds'] for s in lost), ZERO), 0)} are left out of the gains until the purchase{' is' if n == 1 else 's are'} entered."
-                    + (f" {len(shut)} more, ₹{money(sum((s['proceeds'] for s in every if s['portfolio_id'] not in may), ZERO), 0)}, {'is' if len(shut) == 1 else 'are'} in a portfolio that is locked, or that is not yours to change." if shut else ""),
+        out.append((f"<strong>{f'{escape(names[0])} was' if n == 1 else f'{n} shares were'} sold without a matching purchase</strong> "
+                    f"₹{money(sum((s['proceeds'] for s in lost), ZERO), 0)} is left out of the gains"
+                    + (f", and ₹{money(sum((s['proceeds'] for s in every if s['portfolio_id'] not in may), ZERO), 0)} in portfolios you cannot change" if shut else ""),
                     "Resolve", {"tab": "Unresolved"}))
     if blank := [h for h in held if h.source == "cost"]:
         one = len(blank) == 1
-        out.append((f"<strong>{len(blank)} holding{'' if one else 's'} with no market price</strong>: {_some([h.name for h in blank])}. "
+        out.append((f"<strong>{len(blank)} holding{'' if one else 's'} with no market price</strong> {_some([h.name for h in blank])}. "
                     f"{'It stands' if one else 'They stand'} at cost, ₹{money(sum((h.cost for h in blank), ZERO), 0)}.",
                     "Set the price" if one else "See them", {"dialog": {"kind": "price", "asset": blank[0].asset}} if one else {"tab": "Unresolved"}))
     if waits:
-        out.append((f"<strong>{waits:,} corporate action{'' if waits == 1 else 's'} to approve</strong>: dividends, bonuses, splits and the like that the exchange listed for what was held.",
+        out.append((f"<strong>{waits:,} corporate action{'' if waits == 1 else 's'} to approve</strong> Dividends, bonuses and splits the exchange listed for what was held",
                     "See it" if waits == 1 else "See them", {"tab": "Corporate actions"}))
     return out
 
@@ -67,10 +67,9 @@ def _need(rows: list[tuple[str, str, dict]]) -> None:
     if not rows:
         return
     with st.container(key="needs"):
-        st.markdown('<div class="needs-head">Needs attention</div>', unsafe_allow_html=True)
         for i, (words, press, what) in enumerate(rows):
             with st.container(key=f"need-{i}", horizontal=True, vertical_alignment="center", gap="small"):
-                st.markdown(f'<div class="need">{words}</div>', unsafe_allow_html=True)
+                st.markdown(f'<div class="need" role="note" aria-label="Needs attention">{words}</div>', unsafe_allow_html=True)
                 if st.button(press, key=f"need_{i}"):
                     if "tab" in what:
                         go("update", what["tab"])
@@ -83,7 +82,7 @@ def _open(pressed: tuple[str, str] | None) -> None:
 
 
 def _table(columns: list[dict], rows: list[dict], key: str, foot: dict | None = None, empty: str = "Nothing to show.") -> tuple[str, str] | None:
-    return ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key=key, foot=foot, empty=empty)
+    return ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key=key, foot=foot, empty=empty, fold=540)      # so five columns stand on an upright tablet too
 
 
 def _today(h_today: Decimal, value: Decimal) -> list[str]:
@@ -103,7 +102,7 @@ def _accounts(desk: Desk, at: Scope, quotes: dict, value: Decimal, change: Decim
     foot = {"tone": {"today": tone(change), "gain": tone(r["gain"]), "xirr": tone(r["xirr"] or 0)},
             "cells": {"name": "Total", "value": money(value, 0), "today": _today(change, value), "gain": signed(r["gain"], 0),
                       "xirr": NONE if r["xirr"] is None else a_year(r["xirr"] * 100)}}
-    with panel("over-accounts", "Portfolios", meta="Select one to view it alone"):
+    with card("over-accounts", "Portfolios", meta="Select one to view it alone"):
         pressed = _table(dated(_ACCOUNTS, session), rows, "over_accounts", foot)
     if pressed and pressed[1].isdigit():
         st.session_state["scope"] = ("portfolio", int(pressed[1]))
@@ -116,7 +115,7 @@ def _largest(held: list[Holding], value: Decimal, session: date | None) -> None:
              "sort": {"part": float(h.value), "value": float(h.value), "today": float(h.today), "gain": float(h.gain)},
              "cells": {"name": [h.name, h.symbol], "part": f"{float(rate(h.value, value) or 0):.1f}%", "value": money(h.value, 0),
                        "today": _today(h.today, h.value) if h.prev is not None else NONE, "gain": [signed(h.gain, 0), percent(rate(h.gain, h.cost))]}} for h in top]
-    with panel("over-largest", "Largest holdings", meta=f"{len(top)} of {len(held)}"):
+    with card("over-largest", "Largest holdings", meta=f"{len(top)} of {len(held)}"):
         pressed = _table(dated(_LARGEST, session), rows, "over_largest")
     _open(pressed)
 
@@ -132,7 +131,7 @@ def _moves(held: list[Holding], when: str) -> None:
             rows = [{"id": str(h.asset), "tone": {"price": tone(h.today), "effect": tone(h.today)},
                      "sort": {"price": float(rate(h.today, h.value - h.today) or 0), "effect": float(h.today)},
                      "cells": {"name": h.name, "price": percent(rate(h.today, h.value - h.today)), "effect": signed(h.today, 0)}} for h in some]
-            with place, panel(f"over-{name.split()[1]}", name, meta=f"{when} · {count(Decimal(all_))} {'up' if name == 'Top contributors' else 'down'}"):
+            with place, card(f"over-{name.split()[1]}", name, meta=f"{when} · {count(Decimal(all_))} {'up' if name == 'Top contributors' else 'down'}"):
                 pressed = _table(_MOVED, rows, f"over_{name.split()[1]}", empty=f"Nothing {'rose' if name == 'Top contributors' else 'fell'}.") or pressed
     _open(pressed)
 

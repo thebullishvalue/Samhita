@@ -98,7 +98,7 @@ def test_a_time_dealt_with_is_not_looked_through_again_until_its_past_changes(de
 
 def test_one_purchase_settles_every_sale_of_the_share(desk):
     line, = [x for x in update.to_settle(desk, QUOTES) if x.group == update.SALES]
-    assert line.name == "Beta Ltd" and "10 sold on 2 days" in line.say and "₹500" in line.say
+    assert line.name == "Beta Ltd" and "10 sold on 2 days" in line.say and line.left == 500
     do = line.do
     assert do["qty"] == 10 and do["by"] == FAR + timedelta(days=9)
     desk.add(do["pid"], "IPO", do["asset"], do["by"], qty=do["qty"], price=40)
@@ -213,4 +213,4 @@ def test_a_bonus_too_small_for_a_whole_share_asks_nothing_and_all_that_asks_can_
 def test_many_short_sales_are_counted_alike_everywhere(desk):
     from views import overview
     words = overview.needs(desk, ("family", 1), [])[0][0]
-    assert "1 share sold without a matching purchase" in words and len([x for x in update.to_settle(desk, QUOTES) if x.group == update.SALES]) == 1
+    assert "was sold without a matching purchase" in words and len([x for x in update.to_settle(desk, QUOTES) if x.group == update.SALES]) == 1

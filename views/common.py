@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from html import escape
@@ -249,33 +251,81 @@ def title(name: str, answer: str = "") -> None:
     st.markdown(f'<div class="page-title"><h1>{escape(name)}</h1>{f"<p>{answer}</p>" if answer else ""}</div>', unsafe_allow_html=True)
 
 
+def dates_below(fig) -> None:
+    """The one axis of days under a chart: the day first, and no upright rules. One stood at the left edge with no date to it, where the date had no room."""
+    day = 86_400_000
+    fig.update_xaxes(showgrid=False, tickformatstops=[dict(dtickrange=[None, 27 * day], value="%-d %b"), dict(dtickrange=[27 * day, "M11"], value="%b %Y"), dict(dtickrange=["M12", None], value="%Y")])
+    fig.update_yaxes(showline=False)
+
+
+@dataclass
+class Card:
+    """A panel being drawn. ``note``: what is to be known of what it holds, escaped; it closes the panel, and may be written once the rest is drawn."""
+    note: str = ""
+
+
+def n_of(n: int, one: str, many: str = "") -> str:
+    """A count with its noun: a bare number at the head of a panel does not say what it counts."""
+    return f"{n:,} {one if n == 1 else many or one + 's'}"
+
+
+def heading(name: str = "", *, context: str = "", meta: str = "", marks: Iterable[tuple[str, str, str]] = ()) -> str:
+    """A panel's head as markup. ``marks``: the lines of its chart, each (name, colour, how it is drawn: solid, dash or dot)."""
+    from ui.components import _phrases
+    lines = "".join(f'<span class="mark-of"><i class="{how}" style="--of:{colour}"></i>{escape(what)}</span>' for what, colour, how in marks)
+    return ('<div class="panel-hdr"><div class="ph-left">' + (f'<span class="ph-title">{escape(name)}</span>' if name else "") + (f'<span class="ph-marks">{lines}</span>' if lines else "") +
+            (f'<span class="ph-context">{_phrases(context)}</span>' if context else "") + f'</div><div class="ph-right">{f"<span>{escape(meta)}</span>" if meta else ""}</div></div>')
+
+
+@contextmanager
+def card(key: str, name: str = "", *, context: str = "", meta: str = "", marks: Iterable[tuple[str, str, str]] = (), actions: Callable[[], Any] | None = None, note: str = "") -> Iterator[Card]:
+    """Every panel of these pages. What narrows or acts on it (``actions``) stands in its head, so it is found without reaching the end of
+    a long table; what is to be known of it stands in its foot, inside the same frame."""
+    from ui.components import _glue
+    it = Card(note)
+    with st.container(key=f"panel-{key}"):
+        if actions:
+            with st.container(key=f"panelrow-{key}"):
+                if name or context or meta:
+                    st.markdown(heading(name, context=context, meta=meta, marks=marks), unsafe_allow_html=True)
+                actions()
+        else:
+            st.markdown(heading(name, context=context, meta=meta, marks=marks), unsafe_allow_html=True)
+        yield it
+        if it.note:
+            st.markdown(f'<div class="card-note">{_glue(it.note)}</div>', unsafe_allow_html=True)
+
+
 def nothing_yet(desk: Desk, at: Scope | None) -> None:
     """For any page about a portfolio, a group or a strategy that holds no transaction, or before there is any (None): why, and the button that fills it."""
     from ui.components import render_empty_state
     if at is None:
         if not desk.is_admin:
-            return render_empty_state("Nothing is open to you yet", "Whoever added you chooses which portfolios you may see.", eyebrow="Samhita")
-        render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or a broker's trade file, and its portfolio is made with it. "
-                           "Or add a portfolio, and enter its trades by hand.", eyebrow="Samhita")
-        with st.container(key="begin-ways", horizontal=True, horizontal_alignment="center"):
-            if st.button("Import files", type="primary", key="begin"):
-                go("update", "Trades")
-            if st.button("Add a portfolio", key="add_portfolio"):
-                st.session_state["_dialog"] = {"kind": "set:portfolio"}
+            return render_empty_state("Nothing is open to you yet", "Whoever added you chooses which portfolios you may see.")
+        with st.container(key="empty"):
+            render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or a broker's trade file, and its portfolio is made with it. "
+                               "Or add a portfolio, and enter its trades by hand.")
+            with st.container(key="begin-ways", horizontal=True):
+                if st.button("Import files", type="primary", key="begin"):
+                    go("update", "Trades")
+                if st.button("Add a portfolio", key="add_portfolio"):
+                    st.session_state["_dialog"] = {"kind": "set:portfolio"}
         return
     name = scope_name(desk, at)
     if at[0] == "strategy":
         may = desk.can_family(scope_family(desk, at), "write")
-        render_empty_state("Nothing belongs to it yet", "It shows the purchases and sales that are chosen for it, and the dividends, bonuses and splits that follow them."
-                           if may else "It fills once whoever keeps this family chooses what belongs to it.", eyebrow=name)
-        if may and st.button("Choose what belongs to it", type="primary", key="begin"):
-            st.session_state["_dialog"] = {"kind": "set:lines", "id": at[1]}
+        with st.container(key="empty"):
+            render_empty_state("Nothing belongs to it yet", "It shows the purchases and sales that are chosen for it, and the dividends, bonuses and splits that follow them."
+                               if may else "It fills once whoever keeps this family chooses what belongs to it.", eyebrow=name)
+            if may and st.button("Choose what belongs to it", type="primary", key="begin"):
+                st.session_state["_dialog"] = {"kind": "set:lines", "id": at[1]}
         return
     may = bool(writable(desk, "import"))
-    render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or a broker's trade file; or press <strong>Add</strong> to enter one by hand. "
-                       "What is held, what it cost and what it earned all follow from it." if may else "It fills once whoever keeps this portfolio enters its transactions.", eyebrow=name)
-    if may and st.button("Import files", type="primary", key="begin"):
-        go("update", "Trades")
+    with st.container(key="empty"):
+        render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or a broker's trade file; or press <strong>Add</strong> to enter one by hand. "
+                           "What is held, what it cost and what it earned all follow from it." if may else "It fills once whoever keeps this portfolio enters its transactions.", eyebrow=name)
+        if may and st.button("Import files", type="primary", key="begin"):
+            go("update", "Trades")
 
 
 def go(to: str, tab: str = "", **state: Any) -> None:
@@ -343,9 +393,9 @@ def own_days(key: str) -> bool:
     return st.session_state.get(f"{key}_period", st.session_state.get("_kept", {}).get(f"{key}_period")) in ("Own dates", "own-dates")
 
 
-def period(desk: Desk, at: Scope, key: str, left, right, start: str = "This financial year", more: bool = False) -> tuple[date, date]:
+def period(desk: Desk, at: Scope, key: str, left, right, start: str = "This financial year", more: bool = False, named: bool = False) -> tuple[date, date]:
     """Choose the days, as MProfit does; ``left`` and ``right`` hold the two dates when they are the reader's own. ``more``: months, calendar
-    years, and the years up to today as well."""
+    years, and the years up to today as well. ``named``: the boxes beside it have their names over them."""
     now, first = today(), year_start(today())
     choices = {"This financial year": (first, now), "Last financial year": (date(first.year - 1, 4, 1), first - timedelta(days=1)),
                "All to date": (date(1950, 1, 1), now), "Own dates": None}
@@ -361,7 +411,8 @@ def period(desk: Desk, at: Scope, key: str, left, right, start: str = "This fina
     preset(f"{key}_period", start)
     if (now_on := st.session_state[f"{key}_period"]) not in choices:       # as an address has it; or a year this portfolio does not have
         st.session_state[f"{key}_period"] = next((c for c in choices if slug(c) == now_on), start)
-    pick = st.selectbox("Period", list(choices), key=f"{key}_period")
+    own = own_days(key)                 # beside boxes that need a name each, it has its own; alone, what is chosen says it
+    pick = st.selectbox("Period", list(choices), key=f"{key}_period", label_visibility="visible" if own or named else "collapsed")
     if choices[pick]:
         since, until = choices[pick]
         return (begun if pick == "All to date" else since), until

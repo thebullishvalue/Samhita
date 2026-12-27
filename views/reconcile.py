@@ -14,9 +14,9 @@ from core.engine import ZERO
 from core.importers import broker
 from core.ledger import Desk, EntryError, Row
 from core.reports import excel
-from ui.components import panel, render_empty_state
+from ui.components import render_empty_state
 from ui.ledger_table import ledger_table
-from views.common import apart, attempt, count, go, today, writable
+from views.common import apart, attempt, card, count, go, n_of, today, writable
 from views.portfolio import listed
 
 _HEAD = ["Portfolio", "Statement of", "Asset name", "ISIN", "Quantity in Samhita", "Quantity in file", "Difference", "State"]
@@ -123,7 +123,7 @@ def render(desk: Desk) -> None:
         st.download_button("Download", excel("Check with broker", [f"As it stands on {today():%d %b %Y}"], desk.settings(), (_HEAD, lines),
                                              ["@", "@", "@", "@", *["#,##0.######"] * 3, "@"], total=False), f"Check with broker {today():%Y-%m-%d}.xlsx",
                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="rec_down", on_click="ignore", help="Every share compared, as an Excel file")
-    with panel("rec-places", "Checked", actions=file):
+    with card("rec-places", "Checked", actions=file):
         ledger_table(_PLACES, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="rec_places")
     if off := {pid: c for pid, c in got.items() if c["off"]}:
         _differs(desk, off, label)
@@ -140,7 +140,7 @@ def _differs(desk: Desk, off: dict[int, dict], label) -> None:
             rows.append({"id": key, "plain": True, "when": why, "sort": {"here": float(r[2]), "there": float(r[3]), "by": float(r[4])},
                          "cells": {"name": r[0], "why": why, "here": count(r[2]), "there": count(r[3]), "by": ("+" if r[4] > 0 else "\u2212") + count(abs(r[4])), "do": press}})
         groups.append({"id": str(pid), "label": label(pid), "rows": rows, "cells": {"name": [label(pid), f"on {c['day']:%d %b %Y}"]}})
-    with panel("rec-off", "Differences", meta=str(len(do))):
+    with card("rec-off", "Differences", meta=n_of(len(do), "share")):
         pressed = ledger_table(_OFF, groups, key="rec_off")
     if pressed and pressed[1] in do:
         follow(do[pressed[1]])
@@ -159,15 +159,17 @@ def follow(what: dict) -> None:
 
 
 def _files(desk: Desk, places: list[dict]) -> None:
-    files = st.file_uploader("Holding statements", type=["csv", "xlsx"], accept_multiple_files=True, key=f"rec_file_{st.session_state.get('_rec', 0)}",
-                             help="From the broker or the depository: a sheet with each share's ISIN, symbol or name, and its quantity. One file for each portfolio.")
+    with card("rec-files", "Holding statements") as it, st.container(key="import-body-rec"):
+        files = st.file_uploader("Holding statements", type=["csv", "xlsx"], accept_multiple_files=True, key=f"rec_file_{st.session_state.get('_rec', 0)}", label_visibility="collapsed")
+        if not files:
+            it.note = ("The list of holdings from your broker or the depository, one file for each portfolio, with each share's ISIN, symbol or name, and its quantity. "
+                       "Each is set beside what the transactions give, and only what differs is shown.")
     if not files:
-        st.caption("Your broker's list of holdings, one file for each portfolio. Each share is set beside what the transactions give, and only what differs is shown.")
         return
     names, ready = {p["id"]: p["name"] for p in places}, []
     label = apart(names, names.get, {p["id"]: p["family"] for p in places}.get)
     for n, f in enumerate(files):
-        with panel(f"import-{n}", f.name if len(f.name) < 60 else f.name[:57] + "…"), st.container(key=f"import-body-{n}"):
+        with card(f"import-{n}", f.name if len(f.name) < 60 else f.name[:57] + "…"), st.container(key=f"import-body-{n}"):
             try:
                 rows = broker.read_holdings(broker.open_sheet(f.name, f.getvalue()))
                 if not rows:

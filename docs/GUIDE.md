@@ -162,11 +162,11 @@ Seven places stand at the left, or behind ☰ on a phone:
 | Place | Answers |
 |---|---|
 | **Overview** | What is it all worth, how did it get there, what did today do, and what needs me? Press a portfolio to see it alone, a holding to open it |
-| **Holdings** | What is held? *Held · Sold out · All*; open a share for its transactions and its price. Grouped by kind, portfolio or person, with each one's weight under its value; *Close all* leaves the groups alone |
+| **Holdings** | What is held? *Held · Sold out · All*; open a share for its transactions and its price. Grouped by kind, portfolio or person, with each one's weight under its value; *Collapse all* leaves the groups alone |
 | **Performance** | What was earned (*Return*), and how rough is it (*Risk*)? |
 | **Transactions** | What was done, and when? |
 | **Reports** | Something to keep, send or file |
-| **Update** | Is the record complete and right? Four sections, to open in any order: *Trades*, *Corporate actions*, *Check with broker*, *To settle*. The number is what waits for you |
+| **Update** | Is the record complete and right? Four sections, to open in any order: *Trades*, *Corporate actions*, *Check with broker*, *Unresolved*. The number is what waits for you |
 | **Settings** | Whose, who may see, and how is it kept? |
 
 - **Whose** holdings are shown is chosen at the top left, on every page: the family, a portfolio, a group, a person, a strategy or goal.

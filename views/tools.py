@@ -11,10 +11,10 @@ from core.access import AccessError
 from core.ledger import Desk, EntryError
 from core.marks import GONE
 from core.store import StoreError
-from ui.components import panel, panel_foot
+from ui.components import panel_foot
 from ui.ledger_table import ledger_table
 from views import gate, marks
-from views.common import attempt, delete_box, go, nothing_yet, tabs, title, today, when
+from views.common import attempt, card, delete_box, go, n_of, nothing_yet, tabs, title, today, when
 from views.portfolio import _k, _md
 
 
@@ -106,8 +106,8 @@ def _portfolio_table(desk: Desk, families: list[dict], over: set[int]) -> None:
     def add() -> None:
         st.button("Add a portfolio", key="add_portfolio", on_click=_ask, kwargs={"kind": "set:portfolio"})
     n = len(desk.portfolios())
-    with panel("ledger-portfolios", "Portfolios", meta=str(n), actions=add if over else None):
-        chosen = ledger_table(columns, rows, key="set_portfolios", menu=[dict(id="see", label="See its holdings")], search="Search portfolios" if n > 12 else "",
+    with card("ledger-portfolios", "Portfolios", actions=add if over else None):
+        chosen = ledger_table(columns, rows, key="set_portfolios", fold=540, menu=[dict(id="see", label="See its holdings")], search="Search portfolios" if n > 12 else "",
                               empty="None yet. Importing a file makes one.")
     if chosen and chosen[0] == "see":
         go("holdings", scope=("portfolio", int(chosen[1])), holding=None)
@@ -187,7 +187,7 @@ def _family_table(desk: Desk, families: list[dict], over: set[int]) -> None:
     for f in families:
         n = len(desk.portfolios(f["id"]))
         rows.append({"id": str(f["id"]), "cells": {"name": [f["name"], f"{n} portfolio{'' if n == 1 else 's'}"], "mark": list(marks.standing(desk, "family", f["id"], f["id"]))}, "plain": f["id"] not in over})
-    with panel("ledger-families", "Families", meta=str(len(rows)), actions=add if desk.is_admin else None):
+    with card("ledger-families", "Families", actions=add if desk.is_admin else None):
         chosen = ledger_table([dict(k="name", label="Name"), dict(k="mark", label="Benchmark", num=True, keep=True)], [{"id": "all", "label": "", "cells": {}, "rows": rows}],
                               key="set_families", fold=marks._HALF)
     if chosen:
@@ -224,7 +224,7 @@ def _group_table(desk: Desk, families: list[dict], over: set[int]) -> None:
         st.button("Add a group", key="add_group", on_click=_ask, kwargs={"kind": "set:group"})
     rows = [{"id": str(g["id"]), "cells": {"name": [g["name"], ", ".join(sorted((names[m] for m in g["members"] if m in names), key=str.casefold)) or "No portfolio in it"],
                                            "mark": list(marks.standing(desk, "group", g["id"], f["id"]))}, "plain": f["id"] not in over} for f in families for g in desk.groups(f["id"])]
-    with panel("ledger-groups", "Groups", meta=str(len(rows)) if rows else "", actions=add if may else None):
+    with card("ledger-groups", "Groups", actions=add if may else None):
         chosen = ledger_table([dict(k="name", label="Name"), dict(k="mark", label="Benchmark", num=True, keep=True)], [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="set_groups",
                               fold=marks._HALF, menu=[dict(id="see", label="See its holdings")], empty="Several portfolios of a family, seen as one.")
     if chosen and chosen[0] == "see":
@@ -269,7 +269,7 @@ def _reach(desk: Desk, grid: list[dict]) -> str:
 def _users(desk: Desk) -> None:
     users = desk.users()
     if code := st.session_state.get("_code"):
-        with panel("user-code", f"Pass this on to {code[0]}"):
+        with card("user-code", f"Pass this on to {code[0]}"):
             with st.container(key="user-code-body"):
                 st.code(code[1], language=None)
                 st.caption("It is shown once and works once, for seven days. They choose *First time here* on the sign-in page, and enter their "
@@ -290,7 +290,7 @@ def _users(desk: Desk) -> None:
         "name": [u["email"], " · ".join(x for x in ("You" if u["id"] == desk.user_id else "", state(u)) if x)], "role": _ROLE[u["role"]],
         "sees": reach(u)}, "dim": not u["active"]} for u in users]
     n = sum(u["active"] for u in users)
-    with panel("ledger-people", "People and access", meta=f"{n} {'person' if n == 1 else 'people'}", actions=add):
+    with card("ledger-people", "People and access", meta=f"{n} {'person' if n == 1 else 'people'}", actions=add):
         chosen = ledger_table([dict(k="name", label="Person"), dict(k="role", label="Type"), dict(k="sees", label="Access", wrap=True)], [{"id": "all", "label": "", "cells": {}, "rows": rows}],
                               key="set_people", search="Search people" if len(users) > 12 else "")
     if chosen:
@@ -347,7 +347,7 @@ def _user_form(desk: Desk, uid: int | None) -> None:
 # ── the heading of reports ───────────────────────────────────────────────────────────────────────────────────────────
 def _firm(desk: Desk) -> None:
     now = desk.settings()
-    with panel("form-firm", "Report letterhead"), st.container(key="formbody-firm"), st.form("firm", border=False):
+    with card("form-firm", "Report letterhead"), st.container(key="formbody-firm"), st.form("firm", border=False):
         st.caption("Printed in PDF and Excel. What is left empty is not printed.")
         firm = st.text_input("Name", now.get("firm", ""))
         address = st.text_input("Address", now.get("address", ""))
@@ -399,7 +399,7 @@ def _record(desk: Desk) -> None:
     rows = desk.audit()
     if desk.role == "owner":
         _versions(desk)
-    with panel("ledger-history", "Every change", meta=f"The latest {len(rows)}" if len(rows) >= 500 else str(len(rows))):
+    with card("ledger-history", "Every change", meta=f"The latest {len(rows)}" if len(rows) >= 500 else n_of(len(rows), "change")):
         ledger_table([dict(k="what", label="What"), dict(k="on", label="When", lead=True), dict(k="who", label="Who"), dict(k="place", label="Portfolio"), dict(k="change", label="From, to", wrap=True)],
                      [{"id": "all", "label": "", "cells": {}, "rows": [
                          {"id": str(r["id"]), "plain": True, "when": when(r["at"]), "find": " ".join(str(x or "") for x in (r["action"], _about(desk, r), r["email"], r["portfolio"], when(r["at"]), _change(desk, r))),
@@ -422,7 +422,7 @@ def _versions(desk: Desk) -> None:
 
     def copy() -> None:
         st.download_button("Download a copy", desk.copy(), f"Samhita {today():%Y-%m-%d}.db", "application/vnd.sqlite3", key="copy", on_click="ignore", help="The whole record in one file, to keep")
-    with panel("ledger-versions", "Versions", meta=f"The latest {len(rows)} versions" if len(rows) > 1 else "", actions=copy):
+    with card("ledger-versions", "Versions", meta=f"The latest {len(rows)} versions" if len(rows) > 1 else "", actions=copy):
         chosen = ledger_table([dict(k="on", label="Saved"), dict(k="what", label="With", keep=True), dict(k="back", label="", act=True, keep=True)], [{"id": "all", "label": "", "cells": {}, "rows": [
             {"id": str(i), "plain": True, "cells": {"on": when(v["at"]), "what": v["what"][:1].upper() + v["what"][1:], "back": "Bring back" if i else ""}} for i, v in enumerate(rows)]}],
             key="set_versions", fixed=True, tall=300, empty=kept[2] or "Earlier versions are not kept where this record is.")

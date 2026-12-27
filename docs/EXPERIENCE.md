@@ -135,6 +135,10 @@ Something else*. From a share's page it is already filled with that share.
 14. **One thing has one name, on every page and in every report.** *Current value* is what is held at today's prices, and *Closing value* at the end of a past period. *Invested* is what the
     holdings cost. *Weight* is a holding's part of the whole. *Purchases*, *Sales* and *Dividends* are the money in and out. *Unrealised*, *Realised* and *Total gain* are never just "gain" where
     two could be meant. A table's last line is *Total*. A change in price is named after its day: *Today* only when it is today's.
+15. **One frame.** A panel is whole in itself. Its name, its chart's lines and whatever narrows or acts on it stand in its head; what must be known to read it stands in its foot; nothing
+    about it lies loose on the page. Every left edge is 16px in. A count carries its noun (*41 items*), and a box has no label above it when its own words say what it is (*Every share*).
+    Every chart has the same dates beneath it, its scale at the right and no toolbar. A sentence said on every row is a column.
+    The family puts a panel's buttons in its foot. Here only a form does: most panels are long tables, and a button beneath one is found last.
 
 ---
 
@@ -146,8 +150,8 @@ Something else*. From a share's page it is already filled with that share.
 |---|---|---|
 | 1 | Current value, large; today's change in rupees and per cent, beside the Nifty's | |
 | 2 | Total gain since the start, and XIRR | Performance |
-| 3 | **Needs attention**: at most three lines, each with its button. Gone when there is nothing | *Update*, at that step |
-| 4 | **Portfolio value**: one chart, the value of what was held beside what was invested in it, over 1, 3 or 5 years or all. Both lines move with a purchase or a sale; the space between is the unrealised gain | |
+| 3 | **What needs you**: at most three amber lines, each with what it costs to leave and its button. Gone when there is nothing | *Update*, at that step |
+| 4 | **Portfolio value**: one chart, the value of what was held beside what was invested in it, over 1, 3 or 5 years or the whole record (*MAX*). Both lines move with a purchase or a sale; the space between is the unrealised gain | |
 | 5 | **Accounts**: each portfolio's value, today, gain, XIRR | Choosing one makes it the portfolio everywhere |
 | 6 | **What moved today**: the five largest effects in rupees, up and down | The share |
 
@@ -156,10 +160,10 @@ The chart is drawn last, as past prices are read the first time they are asked f
 
 ### Holdings — *what is held, and where is it concentrated?*
 
-One table, and no tabs. MProfit's six columns, unchanged, with the total at the foot, and under each value its weight. *Held · Sold out · All* in one box. A row opens the share.
+One table, and no tabs. MProfit's six columns, unchanged, with the total at the foot, and under each value its weight. *Held · Sold out · All*, the grouping and *Download* stand in the table's own head. A row opens the share.
 
 Grouped, as MProfit's own list is, with a subtotal for each: *by kind* (single companies; broad market, sector and theme, overseas, gold and silver, and debt funds),
-*by portfolio*, *by person*, or not at all. *Close all* leaves the groups alone, and that is the allocation.
+*by portfolio*, *by person*, or not at all. *Collapse all* leaves the groups alone, and that is the allocation.
 
 *Tried and dropped:* a second tab, *Allocation*. It was the same holdings in a second table, so it broke the first rule of 4.1; and remarks on what stands out
 are analysis, which this record does not offer.
@@ -197,8 +201,8 @@ A price source that has missed a split makes a fall that never was: every move o
 
 ### Transactions — *what was done, and when?*
 
-Search first, then kind and period. A row's ⋮ edits or deletes. *Delete these* and *Spread charges* are under **⋯** and act on exactly the lines
-shown, with their number in the button.
+Search first, then kind and period, in one row; the table is named after the days it shows. A row's ⋮ edits or deletes. *Delete these* and *Spread charges* are in the
+table's head, under *The 1,201 you may change*, and act on exactly those.
 
 ### Reports — *something to keep, send or file*
 
@@ -231,7 +235,7 @@ sorted, a share in it opens, and on a phone one figure stays beside each name an
 | **Unresolved** | Everything the record cannot decide alone, one line each, with its own button | *Nothing to resolve. The record is up to date* |
 
 **Unresolved** gathers what is now spread over five notices: a sale with no purchase; more sold than held; no symbol; no price; two names for one
-share; an amount far from quantity × price. Each line says what it costs to leave (*₹12,400 of gain is not counted*) and opens the form already filled.
+share; an amount far from quantity × price. What each line costs to leave stands in its own column, *Left out of gains*, with the sum above; its button opens the form already filled.
 The number on *Update* in the rail is what waits in *Corporate actions* and *Unresolved*, and nothing else.
 
 *Changed by the owner:* these are sections, open in any order, not numbered steps. Each says where it stands; none says *Next*. Where this page says *step*, read *section*.
@@ -264,7 +268,7 @@ Clicks are counted from the first screen after sign-in, typing and choosing file
 | **Morning look**: value, today, what moved, against the Nifty | 2 pages: Portfolio, then Dashboard | 0 clicks |
 | **One share**: cost, price chart, transactions | 2 pages; found twice | 1 click |
 | **After trading**: trades, actions, check | 3 pages, one of them a tab in Tools | 1 place, four sections |
-| **Settle a sale with no purchase** | A button, then a box with every such sale in it | *Needs attention* › *Resolve* on its line |
+| **Settle a sale with no purchase** | A button, then a box with every such sale in it | Overview › *Resolve* |
 | **Rename a portfolio** | Tools › Change one › choose › change | Settings › the row › change |
 | **Capital gains for the accountant** | Reports › kind › report › period › one of three buttons | Reports › the report › Download |
 

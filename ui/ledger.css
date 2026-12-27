@@ -171,7 +171,6 @@ html body .stApp .st-key-ledger-back button { min-width: max-content; border: 0 
 /* Overview: what needs the reader, one line each with its cure. */
 .st-key-needs { border: 1px solid var(--line); border-radius: 6px; background: var(--surface-1); padding: 10px 14px !important; gap: 6px !important; }
 .st-key-needs :is([data-testid="stElementContainer"], [data-testid="stMarkdownContainer"]) { margin: 0 !important; }
-.needs-head { font: 650 var(--fs-xs)/1.4 Inter, system-ui, sans-serif; color: var(--ink); }
 .need { font: 400 var(--fs-xs)/1.5 Inter, system-ui, sans-serif; color: var(--ink-secondary); }
 .need strong { color: var(--ink); font-weight: 600; }
 [class*="st-key-need-"] > [data-testid="stElementContainer"]:first-child { flex: 1 1 320px !important; min-width: 0; }
@@ -190,8 +189,8 @@ iframe[srcdoc*="sidebar-popover-guard"] { visibility: hidden; }
 /* While a share's prices are awaited, the page it was opened from does not linger beneath it. */
 .stApp:has(.st-key-share-wait) [class*="st-key-page-"] :is([data-testid="stElementContainer"][data-stale="true"], [class*="st-key-panel-"]:not(:has([data-stale="false"]))) { display: none !important; }
 .st-key-share-facts [data-testid="stMarkdownContainer"] { margin: 0 !important; }
-:is(.st-key-share-price, .st-key-over-worth) .modebar-container { display: none !important; }      /* the window is chosen above it */
-:is(.st-key-share-price, .st-key-over-worth) [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(.stPlotlyChart) { padding-top: 0 !important; }      /* nor is a row kept for it on a touch screen */
+[class*="st-key-panel-"] .modebar-container { display: none !important; }      /* the days are chosen above every chart */
+.stApp [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(.stPlotlyChart) { padding-top: 0 !important; }      /* nor is a row kept for a toolbar on a touch screen */
 @media (max-width: 768px) {
     .st-key-ledger-back { flex-wrap: wrap !important; justify-content: space-between; margin-bottom: 0; row-gap: 2px !important; }
     .st-key-ledger-back > [data-testid="stLayoutWrapper"]:has(> .st-key-share-facts) { order: 3; flex: 1 0 100% !important; }
@@ -200,9 +199,10 @@ iframe[srcdoc*="sidebar-popover-guard"] { visibility: hidden; }
 @media (min-width: 769px) and (pointer: coarse) { .st-key-share-facts .facts { line-height: 44px; } }
 
 /* Update: four sections in a row, each saying where it stands. */
-.st-key-sections { border-bottom: 1px solid var(--line); margin-bottom: 8px; flex-wrap: nowrap !important; }
-.st-key-sections > * { flex: 1 1 0 !important; min-width: 0; }
-[class*="st-key-section-"]:not(.st-key-section-page) button { justify-content: flex-start !important; padding: 8px 12px 10px !important; min-height: 58px; border-radius: 6px 6px 0 0 !important; border: 0 !important; border-bottom: 2px solid transparent !important; }
+.st-key-sections { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; flex-wrap: nowrap !important; }
+.st-key-sections > * { flex: 1 1 0 !important; min-width: 0; border-left: 1px solid var(--line-faint, var(--line)); }
+.st-key-sections > :first-child { border-left: 0; }
+[class*="st-key-section-"]:not(.st-key-section-page) button { justify-content: flex-start !important; padding: 8px 16px 8px !important; min-height: 58px; border-radius: 0 !important; border: 0 !important; border-bottom: 2px solid transparent !important; }
 [class*="st-key-section-"]:not(.st-key-section-page) button p { font: 600 var(--fs-xs)/1.4 Inter, system-ui, sans-serif !important; color: var(--ink-secondary) !important; text-align: left; white-space: normal; }
 [class*="st-key-section-"]:not(.st-key-section-page) button p span { display: block; font: 400 var(--fs-2xs)/1.5 Inter, system-ui, sans-serif; color: var(--ink-tertiary) !important; min-height: 19px; }
 [class*="st-key-section-"][class*="-waits"] button p span { color: var(--amber) !important; font-weight: 600; }
@@ -215,6 +215,7 @@ html body .stApp [data-testid="stPopoverButton"] { min-height: 40px; }
 @media (max-width: 768px) {
     .st-key-sections { flex-wrap: wrap !important; row-gap: 0 !important; }
     .st-key-sections > * { flex: 1 1 45% !important; }
+    .st-key-sections > :nth-child(3) { border-left: 0; } .st-key-sections > :nth-child(n+3) { border-top: 1px solid var(--line-faint, var(--line)); }
 }
 [data-testid="stSpinner"], [data-testid="stSpinner"] * { background: transparent !important; }
 
@@ -233,7 +234,7 @@ html body .stApp [data-testid="stPopoverButton"] { min-height: 40px; }
 .st-key-undo [data-testid="stElementContainer"]:has(.undo) { height: auto !important; align-self: center !important; }
 
 /* What the figures are without: one line, with its cure at the end of it. */
-.quiet { max-width: 76ch; font: 400 var(--fs-xs)/1.5 Inter, system-ui, sans-serif; color: var(--ink-tertiary); }
+.quiet { max-width: 130ch; font: 400 var(--fs-xs)/1.5 Inter, system-ui, sans-serif; color: var(--ink-tertiary); }
 .st-key-quiet > [data-testid="stElementContainer"] { width: auto !important; flex: 0 1 auto !important; min-width: 0; }
 .st-key-quiet { flex-wrap: wrap !important; row-gap: 0 !important; align-items: baseline !important; }
 .st-key-perf-controls button p { white-space: nowrap; }
@@ -245,7 +246,7 @@ html body .stApp .st-key-quiet button { border: 0 !important; background: transp
 
 /* Performance and Reports. */
 .months { overflow-x: auto; }
-.months table { width: 100%; border-collapse: collapse; font: 500 var(--fs-2xs)/1.4 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; margin: 0 !important; }
+.months table { width: 100%; min-width: 720px; table-layout: fixed; border-collapse: collapse; font: 500 var(--fs-2xs)/1.4 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; margin: 0 !important; }
 .months :is(th, td) { border: 0 !important; border-bottom: 1px solid var(--line-faint, var(--line)) !important; padding: 8px 10px !important; text-align: right; color: var(--ink) !important; white-space: nowrap; }
 .months thead th { font-size: var(--fs-2xs); font-weight: 500; color: var(--ink-tertiary) !important; }
 .months tbody th { text-align: left; font-weight: 600; position: sticky; left: 0; background: var(--surface-1); }
@@ -361,10 +362,9 @@ html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role=
 }
 /* The name band is the family's own (Nivesa 4.9.5). On the 200px rail the letters close up a hair more than there: "Investment Ledger"
    is 0.4px too wide for its line, and a third line would push the name out of the band. */
-@media (max-width: 1024px) {
-    [data-testid="stSidebar"] .nav-brand { padding-right: 58px; }
-    [data-testid="stSidebar"] .nav-brand .tagline { letter-spacing: -.02em; }
-}
+[data-testid="stSidebar"] .nav-brand { padding-right: 58px; }
+[data-testid="stSidebar"] .nav-brand .tagline { letter-spacing: -.02em; }
+[data-testid="stSidebar"] .nav-brand .tagline span + span { white-space: nowrap; }      /* where it takes two lines, "Investment Ledger" is one of them */
 
 /* ── The finish ─────────────────────────────────────────────────────────────────────────────────────────────────────────
    One face, one summary, one height for what is pressed, one corner. It lies over the family's sheet, which is left as it is.
@@ -382,13 +382,13 @@ html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role=
 [class*="st-key-kpi-"] { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
 html body .stApp [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"]:has(.metric-card) { gap: 0 !important; --t2: 50%; --t3: 33.333%; --t4: 25%; margin: -1px 0 0 -1px; width: calc(100% + 1px) !important; }
 html body [class*="st-key-kpi-"] [data-testid="stColumn"] { border-top: 1px solid var(--line-faint, var(--line)); border-left: 1px solid var(--line-faint, var(--line)); }
-html body [class*="st-key-kpi-"] .metric-card { background: none !important; border: 0 !important; border-radius: 0 !important; padding: 16px 20px !important; gap: 0 !important; min-height: 0 !important; }
+html body [class*="st-key-kpi-"] .metric-card { background: none !important; border: 0 !important; border-radius: 0 !important; padding: 14px 16px !important; gap: 0 !important; min-height: 0 !important; }
 html body [class*="st-key-kpi-"] .metric-card::before { display: none; }
 html body [class*="st-key-kpi-"] .metric-card .label { font-size: var(--fs-2xs) !important; color: var(--ink-tertiary) !important; margin: 0 0 4px !important; }
 html body [class*="st-key-kpi-"] .metric-card h2 { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.02em; line-height: 1.3; padding: 0 !important; min-height: 32px; display: flex; align-items: flex-end; }
 html body [class*="st-key-kpi-"] .metric-card .sub-metric { margin: 4px 0 0 !important; }
 html body .stApp [class*="st-key-kpi-"] [data-testid="stColumn"]:first-child .metric-card h2 { font-size: var(--fs-2xl); }
-@media (max-width: 768px) { html body [class*="st-key-kpi-"] .metric-card { padding: 12px 14px !important; } html body [class*="st-key-kpi-"] .metric-card h2 { font-size: var(--fs-lg); min-height: 26px; } }
+@media (max-width: 768px) { html body [class*="st-key-kpi-"] .metric-card { padding: 12px 16px !important; } html body [class*="st-key-kpi-"] .metric-card h2 { font-size: var(--fs-lg); min-height: 26px; } }
 
 /* A panel is white from its head to its foot; hairlines divide it, not bands of grey. */
 html body .panel-hdr { background: var(--surface-1) !important; padding: 14px 16px !important; }
@@ -401,7 +401,6 @@ html body [class*="st-key-panelrow-"] { background: var(--surface-1) !important;
 
 /* What needs the reader is amber, and is the one box that is. */
 .st-key-needs { border-radius: var(--r-lg); padding: 14px 16px !important; border-color: color-mix(in srgb, var(--caution) 32%, var(--line)); background: linear-gradient(color-mix(in srgb, var(--caution) 6%, transparent) 0 0) var(--surface-1); }
-.needs-head { color: var(--caution); font-weight: 600; }
 
 /* With a mouse, whatever is pressed or chosen in a row is as high as the family's fields, and has one corner. */
 html body .stApp :is([data-testid^="stBaseButton-secondary"], [data-testid^="stBaseButton-primary"], [data-testid="stPopoverButton"]) { border-radius: 6px !important; }
@@ -419,4 +418,52 @@ html body .stApp :is([data-testid^="stBaseButton-secondary"], [data-testid^="stB
 @media print { html body [class*="st-key-kpi-"] { break-inside: avoid; } }
 
 /* The chart of value: while past prices are read its place is already as high as it will be, so nothing under it moves. */
-.worth-wait { min-height: 270px; display: grid; place-items: center; }
+.worth-wait { min-height: 260px; display: grid; place-items: center; }
+
+/* ── One frame ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+   A panel is complete in itself: its name, the key to its lines and what acts on it in the head; what is to be known of it in the
+   foot. Nothing about it lies loose on the page. Every left edge inside it is at 16px: head, table, chart, foot. */
+.card-note { padding: 10px 16px 12px; border-top: 1px solid var(--line-faint, var(--line)); font: 400 var(--fs-2xs)/1.6 Inter, system-ui, sans-serif; color: var(--ink-tertiary); text-wrap: pretty; }
+[class*="st-key-panel-"] [data-testid="stMarkdownContainer"]:has(> .card-note) { margin-bottom: 0 !important; }
+.panel-hdr .ph-left:has(> .ph-marks) { align-items: center; }
+.st-key-needs [data-testid="stElementContainer"]:has(.need) { height: auto !important; align-self: center !important; }
+.ph-marks { display: inline-flex; flex-wrap: wrap; gap: 2px 16px; margin: 0 4px; }
+.mark-of { display: inline-flex; align-items: center; gap: 8px; font: 500 var(--fs-2xs)/1.6 Inter, system-ui, sans-serif; color: var(--ink-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mark-of { --of: var(--ink-tertiary); } .mark-of i { width: 18px; height: 0; border-top: 2px solid var(--of); } .mark-of i.dash { border-top-style: dashed; } .mark-of i.dot { border-top-style: dotted; }
+
+/* What stands in a head is as wide as its words, and a little lower than a page's own buttons. */
+html body .stApp [class*="st-key-panelrow-"] { min-height: 50px !important; padding: 7px 16px !important; column-gap: 12px !important; }
+html body .stApp [class*="st-key-panelrow-"] > :is([data-testid="stLayoutWrapper"], [data-testid="stElementContainer"]:not(:has(.panel-hdr)):not(:has([data-testid="stButtonGroup"]))) { flex: 0 0 auto !important; width: auto !important; }
+html body .stApp [class*="st-key-panelrow-"] :is([data-testid="stButton"], [data-testid="stDownloadButton"]) > button, html body .stApp [class*="st-key-panelrow-"] [data-testid="stPopoverButton"] { min-height: 36px; width: auto !important; }
+@media (min-width: 769px) and (pointer: fine) {
+    html body .stApp [data-testid="stMain"] [class*="st-key-panelrow-"] :is([data-testid="stButton"], [data-testid="stDownloadButton"]) > button:is([data-testid$="secondary"], [data-testid$="primary"]),
+    html body .stApp [data-testid="stMain"] [class*="st-key-panelrow-"] [data-testid="stPopoverButton"]:not([class*="head"]) { min-height: 34px; height: 34px; }
+}
+/* Holdings: what is listed and how it is grouped is the head of the list. */
+html body .stApp [class*="st-key-panelrow-"][class*="ledger-holdings"] > [data-testid="stLayoutWrapper"]:has(> .st-key-ledger-toolbar) { flex: 1 1 100% !important; width: 100% !important; }
+html body .stApp .st-key-ledger-toolbar [data-testid="stElementContainer"]:has([data-testid="stSelectbox"]) { flex: 0 0 170px !important; width: 170px !important; }
+.st-key-ledger-toolbar { margin: 0; width: 100%; } .st-key-ledger-toolbar > [data-testid="stElementContainer"]:has([data-testid="stDownloadButton"]) { margin-left: auto !important; }
+
+/* What needs the reader: one line for each, and its cure at the end of it. */
+.st-key-needs { padding: 8px 8px 8px 16px !important; }
+.need { position: relative; padding-left: 18px; } .need::before { content: ""; position: absolute; left: 0; top: .5em; width: 8px; height: 8px; border-radius: 50%; background: var(--caution); }
+.need strong { margin-right: 6px; }
+
+/* The day's change is told beside two indices, and has the room for it. */
+@media (min-width: 1200px) {
+    html body .stApp .st-key-kpi-overview [data-testid="stHorizontalBlock"]:has(.metric-card) > [data-testid="stColumn"] { --track: 23.5%; }
+    html body .stApp .st-key-kpi-overview [data-testid="stHorizontalBlock"]:has(.metric-card) > [data-testid="stColumn"]:nth-child(2) { --track: 29.5%; }
+}
+/* The larger first figure and the rest stand on one line: by their boxes they were 1.5px apart. */
+@media (min-width: 769px) { html body [class*="st-key-kpi-"] [data-testid="stColumn"]:not(:first-child) .metric-card h2 > span { transform: translateY(-1.5px); } }
+/* Panels side by side end together. */
+[data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:only-child > :is([class*="st-key-panel-ledger-"], [class*="st-key-panel-shelf-"])) > [data-testid="stVerticalBlock"] { height: 100%; }
+[data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:only-child:has(> :is([class*="st-key-panel-ledger-"], [class*="st-key-panel-shelf-"])) { flex: 1 1 auto !important; }
+[data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:only-child > :is([class*="st-key-panel-ledger-"], [class*="st-key-panel-shelf-"]) { height: 100%; }
+.months :is(th, td):first-child { padding-left: 16px !important; } .months :is(th, td):last-child { padding-right: 16px !important; }
+
+/* An empty page: why, and the button that fills it, in one frame. */
+.stApp .st-key-empty { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 20px 16px; gap: 16px !important; }
+.stApp .st-key-empty .empty-state { background: none; border: 0; padding: 0; margin: 0; box-shadow: none; }
+.stApp .empty-state { padding: 20px 16px; } .stApp .empty-state .es-eyebrow { font: 500 var(--fs-xs)/1.5 Inter, system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
+.panel-hdr:has(> .ph-right:not(:empty)) .ph-left { flex-basis: 6.5rem; }      /* a short title and a short count stay on one line in half a tablet's width */

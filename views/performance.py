@@ -12,9 +12,9 @@ from core import indices
 from core import performance as pf
 from core.engine import ZERO
 from core.ledger import Desk, Scope
-from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail
+from ui.components import render_empty_state, render_kpi_strip, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, a_year, go, measure, money, nothing_yet, percent, period, preset, quiet, rupees, scope_family, scope_name, signed, teller, today, title, tone, unpriced, unread)
+from views.common import (NONE, a_year, card, go, measure, money, n_of, nothing_yet, own_days, percent, period, preset, quiet, rupees, scope_family, scope_name, signed, teller, today, title, tone, unpriced, unread)
 
 _MOST = 5
 _COLUMNS = [dict(k="name", label="Name"), dict(k="opening", label="Opening value", num=True), dict(k="inflow", label="Purchases", num=True),
@@ -55,7 +55,7 @@ def render(desk: Desk, at: Scope, quotes: dict, bar, view: str) -> None:
         nothing_yet(desk, at)
         return
     with st.container(key="perf-controls"):
-        a, b, c, d, e = st.columns([1.5, 1.1, 1.1, 1.3, 1.2], vertical_alignment="bottom")
+        a, b, c, d, e = st.columns([1.3, 1.1, 1.1, 1.6, 1.2] if own_days("perf") else [1.3, .8, .8, 2.1, 1.2], vertical_alignment="bottom")
     with a:
         since, until = period(desk, at, "perf", b, c, "All to date", more=True)
     since = max(since, begun)
@@ -70,8 +70,9 @@ def render(desk: Desk, at: Scope, quotes: dict, bar, view: str) -> None:
     x = pf.together(some, since, until)
     preset("perf_under", "Absolute")
     if view != "Return" or x.days < 365:        # where any rate shown can be of less than a year
-        d.selectbox("Under a year", list(pf.UNDER), key="perf_under", help="Three good months read as a yearly rate promise a year like them, so "
-                    "a short period is told as it is, unless you ask.")
+        bare = not own_days("perf")          # with boxes beside it that need a name, it has its own; alone, its words say it
+        d.selectbox("Under a year", list(pf.UNDER), key="perf_under", format_func=(lambda k: f"Under a year: {k[0].lower()}{k[1:]}") if bare else str,
+                    label_visibility="collapsed" if bare else "visible")
     yearly = pf.UNDER[st.session_state["perf_under"]]
     by = st.session_state.get("perf_by") or "Share"
     if some and e.button("Save as report", icon=":material/description:", key="save_report", width="stretch", help="These days, as a report to keep or send"):
@@ -119,19 +120,19 @@ def _return(desk: Desk, at: Scope, x: pf.Line, since: date, until: date, begun: 
     quiet(desk, *notes)
     left, right = st.columns([1, 1.45], gap="small")
     context = f"{since:%d %b %Y} to {until:%d %b %Y}"
-    with left, panel("perf-walk", "Change in value", context=context):
+    with left, card("perf-walk", "Change in value", context=context):
         _walk(x, since, until, begun)
     with right:
         def choose() -> None:
             with st.popover("Choose indices"):
                 st.multiselect("Set beside", list(desk.measures()), format_func=desk.measures().get, max_selections=_MOST, key=f"perf_beside_{desk.benchmark(at, scope_family(desk, at))}",
                                placeholder="Up to five indices or blends", help="Which is this portfolio's own benchmark is chosen in Settings: open the portfolio there. Blends are made there too.")
-        with panel("perf-index", "Benchmark comparison", context=context, actions=choose):
+        with card("perf-index", "Benchmark comparison", actions=choose) as it:
             _indices(x, lines, rate, how)
-        said = f" {', '.join(silent)}: no history for these days, or its source did not answer." if silent else ""
-        if lines or said:
-            st.caption(("Every purchase and sale, on its own day, as if made in the index. An index leaves out its dividends, about 1% to 1.5% a year for a broad one; "
-                        "yours are counted." if lines else "") + said)
+            said = f" {', '.join(silent)}: no history for these days, or its source did not answer." if silent else ""
+            if lines or said:
+                it.note = (("Every purchase and sale, on its own day, as if made in the index. An index leaves out its dividends, about 1% to 1.5% a year for a broad one; "
+                            "yours are counted." if lines else "") + escape(said)).strip()
 
 
 def _walk(x: pf.Line, since: date, until: date, begun: date) -> None:
@@ -183,7 +184,7 @@ def _parts(desk: Desk, at: Scope, some: list[pf.Piece], since: date, until: date
     preset("perf_by", "Share")
     if st.session_state["perf_by"] not in ways:
         st.session_state["perf_by"] = "Share"
-    by = st.segmented_control("By", ways, key="perf_by", label_visibility="collapsed") or "Share"
+    by = st.session_state["perf_by"] or "Share"
     rows = []
     for name, part in pf.gather(desk, some, by, told.kind).items():
         inner = pf.gather(desk, part, pf.INSIDE[by], told.kind)
@@ -194,13 +195,14 @@ def _parts(desk: Desk, at: Scope, some: list[pf.Piece], since: date, until: date
         title("Performance", _told(rows, between))
     quiet(desk, *notes)
     foot = _cells("Total", pf.together(some, since, until), yearly)
-    with panel("perf-parts", f"By {by.lower()}", context=f"{since:%d %b %Y} to {until:%d %b %Y}", meta=f"{len(rows)} line{'' if len(rows) == 1 else 's'}"):
+    with card("perf-parts", f"By {by.lower()}", meta=n_of(len(rows), "line"),
+              actions=(lambda: st.segmented_control("By", ways, key="perf_by", label_visibility="collapsed")) if len(ways) > 1 else None) as it:
         chosen = ledger_table([{**c, "label": {"name": by, "closing": "Current value" if until >= today() else "Closing value"}.get(c["k"], c["label"])} for c in _COLUMNS
                                if c["k"] != "opening" or any(r["sort"]["opening"] for r in rows)], [{"id": "all", "label": "", "cells": {}, "rows": rows}], key=f"perf_{by}", foot=foot, search="Search" if len(rows) > 12 else "",
                               empty="Nothing was held in these days.")
-    if any(p.moves for p in some) and by in ("Share", "Portfolio"):
-        st.caption("Shares that moved to another portfolio, or changed in a merger or demerger, count as a sale from one line and a purchase in the other" +
-                   (", at that day's price." if told.worth and since > min(p.first for p in some) else ", at what they cost."))
+        if any(p.moves for p in some) and by in ("Share", "Portfolio"):
+            it.note = ("Shares that moved to another portfolio, or changed in a merger or demerger, count as a sale from one line and a purchase in the other" +
+                       (", at that day's price." if told.worth and since > min(p.first for p in some) else ", at what they cost."))
     if chosen and by == "Share" and chosen[1].isdigit():
         go("holdings", holding=int(chosen[1]), tab_share="Overview")
 

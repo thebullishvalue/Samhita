@@ -8,16 +8,17 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from html import escape
 
 import streamlit as st
 
 from core.engine import ZERO
 from core.ledger import Desk
-from ui.components import panel, render_empty_state, render_notice_rail
+from ui.components import render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
 from views import actions, importing, reconcile
-from views.common import TABS, attempt, count, go, money, nothing_yet, tab_now, title, writable
+from views.common import TABS, attempt, card, count, go, money, n_of, nothing_yet, tab_now, title, writable
 from views.portfolio import JOIN_NOTE, _md, join, listed
 
 TRADES, ACTIONS, CHECK, SETTLE = TABS["update"]
@@ -34,6 +35,7 @@ class Line:
     press: str
     do: dict
     day: date | None = None
+    left: Decimal = ZERO                             # what is out of the gains until it is settled
     skip: tuple[str, int, str] | None = None        # (what, portfolio, mark) when it can be said to be right as it is
 
 
@@ -54,8 +56,8 @@ def _sales(desk: Desk, places: dict[int, str]) -> list[Line]:
         had = any(t.asset == some[0]["asset_id"] and t.date <= first and t.kind not in ("SELL", "DIVIDEND", "DISTRIBUTION") for t in desk.txns(pid))
         when = f"on {first:%d %b %Y}" if n == 1 else f"on {n} days from {first:%d %b %Y}"
         out.append(Line(f"sale|{pid}|{name}", SALES, name, places[pid],
-                        f"{count(qty)} {'more were sold than held' if had else 'sold'} {when}. Proceeds of ₹{money(got, 0)} are left out of the gains.", "Enter purchase",
-                        {"kind": "missing", "pid": pid, "asset": name, "qty": qty, "by": first}, first))
+                        f"{count(qty)} {'more were sold than held' if had else 'sold'} {when}", "Enter purchase",
+                        {"kind": "missing", "pid": pid, "asset": name, "qty": qty, "by": first}, first, got))
     return out
 
 
@@ -86,7 +88,7 @@ def _twice(desk: Desk) -> list[Line]:
 def _odd(desk: Desk, places: dict[int, str]) -> list[Line]:
     return [Line(f"odd|{r['id']}", ODD, r["asset"], places[r["portfolio_id"]],
                  f"{'Bought' if r['kind'] == 'BUY' else 'Sold'} {r['date']:%d %b %Y}: {count(r['qty'])} at ₹{money(r['price'])} would be ₹{money(r['due'], 0)}, and ₹{money(r['amount'], 0)} is entered.",
-                 "Look", {"kind": "edit", "txn": r["id"], "at": ("portfolio", r["portfolio_id"])}, r["date"], ("amount", r["portfolio_id"], r["mark"])) for r in desk.odd(places)]
+                 "Look", {"kind": "edit", "txn": r["id"], "at": ("portfolio", r["portfolio_id"])}, r["date"], skip=("amount", r["portfolio_id"], r["mark"])) for r in desk.odd(places)]
 
 
 def _broker(desk: Desk, places: dict[int, str]) -> list[Line]:
@@ -208,7 +210,7 @@ def _head(desk: Desk, quotes: dict, now: str, may: list[str]) -> None:
 
 
 # ── to settle ────────────────────────────────────────────────────────────────────────────────────────────────────────
-_COLUMNS = [dict(k="name", label="Item"), dict(k="say", label="Details", lead=True, wrap=True), dict(k="do", label="", act=True, keep=True)]
+_COLUMNS = [dict(k="name", label="Item"), dict(k="say", label="Details", lead=True, wrap=True), dict(k="left", label="Left out of gains", num=True, lead=True), dict(k="do", label="", act=True, keep=True)]
 #: As many shares sold short on one day have one cause, not one each.
 _MANY = 5
 _MENU = [dict(id="do", label="Look"), dict(id="skip", label="It is right as it is", when="skip")]
@@ -236,10 +238,10 @@ def _settle(desk: Desk, quotes: dict) -> None:
     groups = []
     for g in dict.fromkeys(x.group for x in lines):
         some = [x for x in lines if x.group == g]
-        groups.append({"id": g, "label": g, "cells": {"name": [g, str(len(some))]}, "rows": [
-            {"id": x.id, "plain": True, "when": x.say, "find": f"{x.name} {x.place}", "nomenu": not x.skip, "can": ["skip"] if x.skip else [],
-             "cells": {"name": [x.name, x.place], "say": x.say, "do": x.press}} for x in some]})
-    with panel("settle", "Items to resolve", meta=str(len(lines))):
+        groups.append({"id": g, "label": g, "cells": {"name": [g, n_of(len(some), "item")], "left": money(lost, 0) if (lost := sum((x.left for x in some), ZERO)) else ""}, "rows": [
+            {"id": x.id, "plain": True, "when": x.say + (f". ₹{money(x.left, 0)} is left out of the gains." if x.left else ""), "find": f"{x.name} {x.place}", "nomenu": not x.skip, "can": ["skip"] if x.skip else [],
+             "sort": {"left": float(x.left)}, "cells": {"name": [x.name, x.place], "say": x.say, "left": money(x.left, 0) if x.left else "", "do": x.press}} for x in some]})
+    with card("settle", "Items to resolve", meta=n_of(len(lines), "item")):
         pressed = ledger_table(_COLUMNS, groups, key="settle", menu=_MENU, search="Search these" if len(lines) > 12 else "", tall=700)
     if any(x.group == SALES for x in lines) and (found := actions.waiting(desk)) and any(d.kind in ("BONUS", "SPLIT") for d in found.new):
         st.caption("Bonuses or splits wait to be approved. They may be what was sold: approve them first.")

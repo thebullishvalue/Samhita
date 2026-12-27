@@ -13,9 +13,9 @@ from core import actions
 from core import risk as rk
 from core.ledger import Desk, Scope
 from core.tax import after
-from ui.components import panel, render_chart_panel, render_empty_state, render_kpi_strip
+from ui.components import render_empty_state, render_kpi_strip
 from ui.ledger_table import ledger_table
-from views.common import (NONE, Past, forget, go, measure, money, percent, preset, quiet, scope_family, scope_name, shares_changed, title, today, tone)
+from views.common import (NONE, Past, card, dates_below, forget, go, measure, money, percent, preset, quiet, scope_family, scope_name, shares_changed, title, today, tone)
 
 #: How far back: in an address, and in words. The months, or none where the reader names the day.
 _BACK = {"6M": ("Last 6 months", 6), "1Y": ("Last 1 year", 12), "2Y": ("Last 2 years", 24), "3Y": ("Last 3 years", 36), "5Y": ("Last 5 years", 60),
@@ -55,9 +55,11 @@ def address() -> dict[str, str]:
 
 # ── the page ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 def _since() -> tuple[date, str]:
-    a, b, *_ = st.columns(4)
+    named = st.session_state.get("risk_back") == "OWN"
+    with st.container(key="perf-controls"):
+        a, b, *_ = st.columns([1.3, 1.1, 1.1, 1.6, 1.2])
     preset("risk_back", "1Y")
-    back = a.selectbox("Period", list(_BACK), format_func=lambda k: _BACK[k][0], key="risk_back")
+    back = a.selectbox("Period", list(_BACK), format_func=lambda k: _BACK[k][0], key="risk_back", label_visibility="visible" if named else "collapsed")
     if back != "OWN":
         words = _BACK[back][0].lower()
         return after(today(), -_BACK[back][1]), "the last year" if back == "1Y" else f"the {words}"
@@ -164,8 +166,8 @@ def render(desk: Desk, at: Scope, quotes: dict, bar, history: Callable, retry: C
     quiet(desk, said, cure)
     days = f"{value.index[0]:%d %b %Y} to {value.index[-1]:%d %b %Y}"
     _chart(value, level, index_name, days)
-    _deepest(fell, level, index_name, days)
-    _by_month(table, value, days)
+    _deepest(fell, level, index_name)
+    _by_month(table, value)
     with st.expander("More measures"):
         _more(m, their, daily, index_name, words)
         _attributed(desk, held, prices, each, daily)
@@ -196,20 +198,23 @@ def _left_out(held: list, prices: pd.DataFrame, now: float, untrue: list[str]) -
 def _chart(value: pd.Series, level: pd.Series, index_name: str, days: str) -> None:
     import plotly.graph_objects as go_
 
-    from ui.theme import chart_color, chart_layout, chart_rgba, style_axes
+    from ui.theme import PLOTLY_CONFIG, chart_color, chart_layout, chart_rgba, fix_hover_formats, style_axes
     fig = go_.Figure()
     for name, series, look in (("These holdings", value, dict(mode="lines", fill="tozeroy", fillcolor=chart_rgba("rose", 0.16), line=dict(color=chart_color("rose"), width=1.6))),
                                (index_name, level, dict(mode="lines", line=dict(color=chart_color("slate"), width=1.6, dash="dot")))):
         if len(series) > 1:
             under = (series / series.cummax() - 1) * 100
             fig.add_trace(go_.Scatter(x=under.index, y=under.values, name=name, customdata=[percent(v) for v in under.values], hovertemplate="%{customdata}<extra>%{fullData.name}</extra>", **look))
-    fig.update_layout(**chart_layout(height=330, show_legend=True, margin=dict(l=10, r=10, t=16, b=30)))
+    fig.update_layout(**chart_layout(height=300, show_legend=False, margin=dict(l=16, r=16, t=16, b=30)))
     style_axes(fig)
     fig.update_yaxes(ticksuffix="%", side="right")
-    render_chart_panel(fig, key="risk-falls", title="Drawdown from peak", context=days)
+    dates_below(fig)
+    with card("risk-falls", "Drawdown from peak", context=days, marks=[(t.name, t.line.color, t.line.dash or "solid") for t in fig.data]):
+        fix_hover_formats(fig)
+        st.plotly_chart(fig, width="stretch", key="chart-risk-falls", config=PLOTLY_CONFIG)
 
 
-def _deepest(fell: list[rk.Fall], level: pd.Series, index_name: str, days: str) -> None:
+def _deepest(fell: list[rk.Fall], level: pd.Series, index_name: str) -> None:
     some = [f for f in fell if f.depth <= -_LEAST][:5]
     rows = []
     for n, f in enumerate(some):
@@ -218,11 +223,11 @@ def _deepest(fell: list[rk.Fall], level: pd.Series, index_name: str, days: str) 
                      "cells": {"from": _day(f.peak), "low": _day(f.low), "back": f"{_day(f.back)}, after {(f.back - f.peak).days} days" if f.back is not None else "Not yet",
                                "depth": percent(f.depth), "index": NONE if theirs is None else percent(theirs)}})
     columns = [{**c, "label": f"{index_name}, same days"} if c["k"] == "index" else c for c in _FALLS]
-    with panel("risk-deepest", "Largest drawdowns", context=days, meta=f"{len(some)} of {_LEAST:.0f}% or more"):
+    with card("risk-deepest", "Largest drawdowns", meta=f"{len(some)} of {_LEAST:.0f}% or more"):
         ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="risk_falls", fixed=True, empty=f"No fall of {_LEAST:.0f}% or more in these days.")
 
 
-def _by_month(table: dict[int, list[float | None]], value: pd.Series, days: str) -> None:
+def _by_month(table: dict[int, list[float | None]], value: pd.Series) -> None:
     """Each month's return, darker the further from nothing."""
     first, most = value.index[0], max((abs(v) for row in table.values() for v in row[:12] if v is not None), default=1) or 1
 
@@ -234,11 +239,9 @@ def _by_month(table: dict[int, list[float | None]], value: pd.Series, days: str)
         return f'<td{shade}>{f"{v:+.1f}".replace("-", "\u2212")}</td>'
     part = first.year if (first.month, first.day) > (1, 5) else None
     body = "".join(f'<tr><th scope="row">{y}{"*" if y == part else ""}</th>{"".join(cell(v, i == 12) for i, v in enumerate(row))}</tr>' for y, row in reversed(table.items()))
-    with panel("risk-months", "Monthly returns", context=days, meta="Per cent"):
+    with card("risk-months", "Monthly returns", meta="Per cent", note=f"* {part} counts from {first:%d %b}." if part else ""):
         st.markdown(f'<div class="months" tabindex="0" role="region" aria-label="Return of each month"><table><thead><tr><th></th>{"".join(f"<th>{m}</th>" for m in _MONTHS)}<th>Year</th></tr></thead>'
                     f"<tbody>{body}</tbody></table></div>", unsafe_allow_html=True)
-    if part:
-        st.caption(f"\\* {part} counts from {first:%d %b}.")
 
 
 def _more(m: dict, their: dict | None, daily: pd.Series, index_name: str, words: str) -> None:
@@ -265,7 +268,7 @@ def _more(m: dict, their: dict | None, daily: pd.Series, index_name: str, words:
                  row("Tracking error", "How far the two stray from each other in a year", m["tracking_error"], form="size"),
                  row("Information ratio", "Excess return for each point of tracking error. Needs a year", m["info_ratio"], form="ratio")]
     columns = [{**c, "label": index_name} if c["k"] == "index" else c for c in _MORE] if their else _MORE[:2]
-    with panel("risk-more", f"These holdings and {index_name}" if their else "These holdings"):
+    with card("risk-more", f"These holdings and {index_name}" if their else "These holdings"):
         ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="risk_more", fixed=True, tall=900)
 
 
@@ -280,7 +283,7 @@ def _attributed(desk: Desk, held: list, prices: pd.DataFrame, each: pd.DataFrame
                          "cells": {"name": h.name, "weight": f"{share:.1f}%", "own": percent(own), "part": percent(part).rstrip("%")}})
     rows.sort(key=lambda r: -r["sort"]["part"])
     foot = {"tone": {"part": tone(sum(r["sort"]["part"] for r in rows))}, "cells": {"name": "Total", "part": percent(sum(r["sort"]["part"] for r in rows)).rstrip("%")}}
-    with panel("risk-each", "Contribution by holding", meta=f"{len(rows)} holding{'' if len(rows) == 1 else 's'}"):
+    with card("risk-each", "Contribution by holding", meta=f"{len(rows)} holding{'' if len(rows) == 1 else 's'}"):
         chosen = ledger_table(_EACH, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="risk_each", foot=foot)
     if chosen and chosen[1].isdigit():
         go("holdings", holding=int(chosen[1]), tab_share="Overview")

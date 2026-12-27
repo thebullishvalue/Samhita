@@ -33,7 +33,10 @@ from streamlit.components.v1 import html as components_html
 from core.risk import RF_RATE, attribute_returns, carried, compute_metrics, drop_bad_prints as _drop_bad_prints, large_moves as _large_moves, mend
 from views import common as ledger
 from views import frame, gate, overview, performance, portfolio, reports, risk, tools, update
+from views.common import card, dates_below
 from ui.theme import (
+    PLOTLY_CONFIG,
+    fix_hover_formats,
     _zero_unsigned,
     COMPANY,
     PRODUCT_NAME,
@@ -53,7 +56,7 @@ from ui.theme import (
     style_axes,
 )
 from ui.components import (
-    panel,
+    render_window_control,
     render_chart_panel,
     render_empty_state,
     render_interpretation_card,
@@ -2750,11 +2753,10 @@ def _price_chart(symbol: str, cost: float, book: list[str], progress_slot=None, 
     prices, _ = _load_history(book, _window_start(window), progress_slot)
     prices = mend(prices, changed or {})
     closes = prices[symbol].dropna() if symbol in prices.columns else pd.Series(dtype=float)
-    context = f"{symbol} · {window} · daily close ₹"
     if len(closes) < 2:
         reason = ("Price history could not be fetched. This is usually a passing fault at the source."
                   if prices.empty else f"Yahoo has no price history for {symbol} in this window.")
-        with panel("position-price", context=context, window=True):
+        with card("position-price", "Price", actions=lambda: render_window_control("position-price")):
             st.markdown(f'<div class="panel-state">{_html.escape(reason)}</div>', unsafe_allow_html=True)
         if prices.empty:
             _retry_button("retry-position")
@@ -2779,15 +2781,16 @@ def _price_chart(symbol: str, cost: float, book: list[str], progress_slot=None, 
     pad = (hi - lo) * 0.08 or hi * 0.05 or 1
     fig.update_yaxes(range=[lo - pad, hi + pad])
     _draw_trades(fig, closes, done or [])
-    day = 86_400_000                                            # dates as the rest of the app writes them, the day first
-    fig.update_xaxes(tickformatstops=[dict(dtickrange=[None, 27 * day], value="%-d %b"), dict(dtickrange=[27 * day, "M11"], value="%b %Y"), dict(dtickrange=["M12", None], value="%Y")])
-    render_chart_panel(fig, key="position-price", window=True,
-                       context=context + (f" · dashed = your cost {format_currency(cost)}" if cost > 0 else ""))
-
+    fig.update_layout(margin_l=16, margin_r=16, margin_b=30)
+    dates_below(fig)
     high, low, last = closes.max(), closes.min(), closes.iloc[-1]
+    with card("position-price", "Price", context="₹ a share · daily closes", actions=lambda: render_window_control("position-price"),
+              marks=[("Close", chart_color("accent"), "solid"), *([(f"Average price {format_currency(cost)}", ink_subtle(), "dash")] if cost > 0 else [])]) as it:
+        fix_hover_formats(fig)
+        st.plotly_chart(fig, width="stretch", key="chart-position-price", config=PLOTLY_CONFIG)
+        it.note = "" if done is None else (f"{_stat((last / closes.iloc[0] - 1) * 100, '+.2f', '%')} since {closes.index[0]:%d %b %Y}. Highest {format_currency(high)} on "
+                    f"{closes.idxmax():%d %b %Y}, lowest {format_currency(low)} on {closes.idxmin():%d %b %Y}. Adjusted for splits, but not for dividends or demergers.")
     if done is not None:
-        render_note(f"{_stat((last / closes.iloc[0] - 1) * 100, '+.2f', '%')} since {closes.index[0]:%d %b %Y}. Highest {format_currency(high)} on "
-                    f"{closes.idxmax():%d %b %Y}, lowest {format_currency(low)} on {closes.idxmin():%d %b %Y}. Daily closes, adjusted for splits but not for dividends or demergers.")
         return
     render_kpi_strip([
         dict(label="Window Return", value=_stat((last / closes.iloc[0] - 1) * 100, "+.2f", "%"),

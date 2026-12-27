@@ -19,9 +19,9 @@ from core.ledger import Desk, Scope, text
 from core.reports import excel, indian, pdf
 from core import performance as pf
 from core.statements import EARNED, KINDS_OF, PRICED, TAXED, Report, build
-from ui.components import panel, render_empty_state, render_notice_rail
+from ui.components import render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, a_year, attempt, count, forget, go, nothing_yet, own_days, percent, period, preset, quiet, quotes_on, scope_family, scope_name, signed, slug, tax_choice, teller, title, today, tone,
+from views.common import (NONE, a_year, attempt, card, count, forget, go, nothing_yet, own_days, percent, period, preset, quiet, quotes_on, scope_family, scope_name, signed, slug, tax_choice, teller, title, today, tone,
                           unpriced, unread, when)
 from views.portfolio import Quotes
 
@@ -204,7 +204,7 @@ def _ask(desk: Desk, at: Scope, kind: str) -> Asked:
         cells = iter(st.columns(max(4, n)))
         if sort == "period":
             with next(cells):
-                out.since, out.until = period(desk, at, "rep", *((next(cells), next(cells)) if own else (st, st)), more=True)
+                out.since, out.until = period(desk, at, "rep", *((next(cells), next(cells)) if own else (st, st)), more=True, named=True)
         elif sort == "spans":
             _keep_valid("rep_spans", pf.SPANS)
             preset("rep_spans", pf.SPANS[0])
@@ -420,7 +420,7 @@ def _library(desk: Desk, at: Scope) -> None:
     with st.container(key="report-shelves"):
         for place, (shelf, kinds) in zip(st.columns(len(SHELVES), gap="small"), SHELVES.items()):
             some = {k: about for k, about in kinds.items() if taxed or k not in TAXED}
-            with place, panel(f"shelf-{slug(shelf)}", shelf):
+            with place, card(f"shelf-{slug(shelf)}", shelf):
                 pressed = ledger_table([dict(k="name", label="")], [{"id": "all", "label": "", "cells": {}, "rows": [{"id": k, "cells": {"name": [shown(k), about]}} for k, about in some.items()]}],
                                        key=f"shelf_{slug(shelf)}", tall=900, fold=0)
             if len(some) < len(kinds):
@@ -457,12 +457,9 @@ def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
         return
     about, days = _heading(desk, at, name, r, ask, done)
     lines = len(r.rows) - r.total - len(r.strong)
-    with panel("report", shown(r.title), context=days, meta=f"{lines:,} line{'' if lines == 1 else 's'}"):
+    said = [f"The first {_FEW:,} are shown. Excel and CSV have them all; for a PDF choose a shorter period."] * (len(r.rows) > _FEW) + [escape(r.note)] * bool(r.note)
+    with card("report", days or shown(r.title), meta=f"{lines:,} line{'' if lines == 1 else 's'}", note=" ".join(said)):
         chosen = _draw(desk, at, r)
-    if len(r.rows) > _FEW:
-        st.caption(f"The first {_FEW:,} are shown. Excel and CSV have them all; for a PDF choose a shorter period.")
-    if r.note:
-        st.caption(r.note)
     with save, st.popover("Download", type="primary", icon=":material/download:"):
         _download(desk, at, kind, ask, quotes, as_of, name, r, about, days)
     if chosen and chosen[1].isdigit():

@@ -14,9 +14,9 @@ from core import tax
 from core.engine import FAIR_DAY, PURCHASES, SALES, ZERO
 from core.strategy import CHOSEN
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
-from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail
+from ui.components import render_empty_state, render_kpi_strip, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, REFUSALS, a_year, apart, attempt, count, dated, day_of, forget, go, kinds, money, nothing_yet, own_days, percent, period, preset, rate, rupees, scope_family, scope_name, signed, today, tabs, title, tone, writable, year_start)
+from views.common import (NONE, REFUSALS, a_year, apart, attempt, card, count, dated, day_of, forget, go, kinds, money, n_of, nothing_yet, own_days, percent, period, preset, rate, rupees, scope_family, scope_name, signed, today, tabs, title, tone, writable, year_start)
 
 Quotes = dict[str, tuple[float, float]]
 
@@ -134,9 +134,9 @@ def render(desk: Desk, at: Scope, quotes: Quotes, retry, price, session: date | 
     if held and not quotes and any(h.symbol for h in held):
         retry("retry-ledger")
     gone = _sold_out(desk, at, held)
-    which, by = _toolbar(desk, at, held, gone, session)
-    with panel("ledger-holdings", which if which != "All" else "Held and sold out", context=scope_name(desk, at),
-               meta=" · ".join(x for x in (f"{len(held)} held" * (which != "Sold out"), f"{len(gone)} sold out" * (which != "Held")) if x)):
+    chose: list[tuple[str, str]] = []
+    with card("ledger-holdings", actions=lambda: chose.append(_toolbar(desk, at, held, gone, session))):
+        which, by = chose[0]
         chosen = table(desk, held if which != "Sold out" else [], gone if which != "Held" else [], at, by, f"holdings_{by}", session)
     if chosen:
         _act(desk, *chosen, held)
@@ -370,9 +370,9 @@ def _worth(desk: Desk, at: Scope, aid: int, h: Holding | None, every: list[dict]
     if h:
         some = lots(desk, at, aid, h.price)
         n = sum(len(g["rows"]) for g in some)
-        with panel("ledger-lots", "Purchases still held", context=f"₹{money(h.average)} each on average", meta=f"{n} purchase{'' if n == 1 else 's'}"):
+        with card("ledger-lots", "Purchases still held", meta=n_of(n, "purchase"),
+                  note="The oldest is sold first. A split leaves the day of purchase as it was; a bonus share counts from the day it came."):
             ledger_table(_LOTS, some, key=f"lots_{aid}_{at[0]}_{at[1]}")
-        st.caption("The oldest is sold first. A split leaves the day of purchase as it was; a bonus share counts from the day it came.")
     if symbol:
         done = [(date.fromisoformat(x["date"]), x["kind"] in PURCHASES, dec(x["qty"]), dec(x["price"])) for x in every if x["kind"] in PURCHASES | SALES and dec(x["qty"])]
         with slot.container(key="share-price"):
@@ -381,7 +381,6 @@ def _worth(desk: Desk, at: Scope, aid: int, h: Holding | None, every: list[dict]
 
 
 def _history(desk: Desk, at: Scope, aid: int, every: list[dict]) -> None:
-    asset = desk.assets()[aid]
     first, second, third = st.columns([1.6, 1.2, 1.2], vertical_alignment="bottom")
     with first:
         since, until = period(desk, at, f"hold_{aid}", second, third, "This financial year" if any(
@@ -389,7 +388,7 @@ def _history(desk: Desk, at: Scope, aid: int, every: list[dict]) -> None:
     rows = [r for r in every if since.isoformat() <= r["date"] <= until.isoformat()]
     opened, closed = (sum((desk.book(p, d).held(aid)[0] for p in desk.members(at)), ZERO) for d in (since - timedelta(days=1), until))
     one = len({r["portfolio_id"] for r in every}) == 1      # not of these days alone: one portfolio's balance stood under the opening and closing of two
-    with panel("ledger-txns", "Transactions", context=asset["symbol"] or "NO SYMBOL", meta=f"Opening {count(opened)} · {len(rows)} transaction{'' if len(rows) == 1 else 's'} · closing {count(closed)}"):
+    with card("ledger-txns", f"{since:%d %b %Y} to {until:%d %b %Y}", meta=f"Opening {count(opened)} · {len(rows)} transaction{'' if len(rows) == 1 else 's'} · closing {count(closed)}"):
         chosen = register_table(desk, rows, f"txns_{aid}", named=False, placed=not one, balance=one)
     if chosen and chosen[0] in ("edit", "delete", "strategy"):
         _ask(kind=chosen[0], txn=int(chosen[1]))
@@ -408,14 +407,15 @@ def render_transactions(desk: Desk, at: Scope) -> None:
         nothing_yet(desk, at)
         return
     own = own_days("reg")
+    named = "visible" if own else "collapsed"
     one, left, middle, *rest = st.columns(3 + 2 * own)
     # Both boxes keep their choice while other pages are open; one that this portfolio does not have is dropped.
     offered = {"reg_share": sorted(names, key=lambda a: names[a].casefold()), "reg_kind": [k for k in KINDS if any(r["kind"] == k for r in rows)]}
     for key, options in offered.items():
         preset(key, [])
         st.session_state[key] = [x for x in st.session_state[key] if x in options]
-    shares = one.multiselect("Share", offered["reg_share"], format_func=apart(offered["reg_share"], names.get), placeholder="Every share", key="reg_share")
-    kinds = left.multiselect("Kind", offered["reg_kind"], format_func=KINDS.get, placeholder="Every kind", key="reg_kind")
+    shares = one.multiselect("Share", offered["reg_share"], format_func=apart(offered["reg_share"], names.get), placeholder="Every share", key="reg_share", label_visibility=named)
+    kinds = left.multiselect("Kind", offered["reg_kind"], format_func=KINDS.get, placeholder="Every kind", key="reg_kind", label_visibility=named)
     latest = date.fromisoformat(max(r["date"] for r in rows))
     with middle:
         since, until = period(desk, at, "reg", *(rest if own else (st, st)), "Last 1 year" if (today() - latest).days < 365 else "All to date", more=True)
@@ -428,11 +428,10 @@ def render_transactions(desk: Desk, at: Scope) -> None:
     may = {p["id"] for p in writable(desk)}
     seen = shown[:_SEEN]
     mine = [r for r in seen if r["portfolio_id"] in may] if at[0] != "strategy" else []
-    with panel("ledger-register", "Transactions", context=f"{since:%d %b %Y} to {until:%d %b %Y}", meta=f"{len(shown):,} of {len(rows):,}",
+    with card("ledger-register", f"{since:%d %b %Y} to {until:%d %b %Y}", meta=f"{len(shown):,} of {len(rows):,}",
+              note=f"The latest {_SEEN:,} are shown. Choose a shorter period to see earlier ones." if len(shown) > _SEEN else "",
                actions=(lambda: _on_these(desk, mine, len(mine) == len(seen))) if mine else None):
         chosen = register_table(desk, seen, "register", named=True, placed=len(desk.members(at)) > 1, balance=False)
-    if len(shown) > _SEEN:
-        st.caption(f"The latest {_SEEN:,} are shown. Choose a shorter period to see earlier ones.")
     if chosen and chosen[0] == "open" and (aid := next((r["asset_id"] for r in seen if str(r["id"]) == chosen[1]), None)):
         go("holdings", holding=aid, tab_share="Overview")
     if chosen and chosen[0] in ("edit", "delete", "strategy"):

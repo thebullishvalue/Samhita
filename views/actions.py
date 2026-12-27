@@ -17,9 +17,9 @@ from core.actions import BY_HAND, Action
 from core.corporate import Due
 from core.engine import INCOME, ZERO
 from core.ledger import KINDS, Desk, EntryError, dec, text
-from ui.components import panel, render_empty_state, render_notice_rail, render_table_panel
+from ui.components import render_empty_state, render_notice_rail, render_table_panel
 from ui.ledger_table import ledger_table
-from views.common import REFUSALS, attempt, count, go, money, symbol_changes, symbols_of, today, when, writable
+from views.common import REFUSALS, attempt, card, count, go, money, n_of, symbol_changes, symbols_of, today, when, writable
 from views.importing import match_symbols
 from views.portfolio import _md, _pick
 
@@ -147,7 +147,7 @@ def render(desk: Desk) -> None:
     if got.hand:
         _hand(desk, got.hand)
     if got.differs:
-        render_table_panel(_frame(desk, got.differs, True), key="ca-differs", title="Already here, in another amount", context="Left as they are", meta=str(len(got.differs)))
+        render_table_panel(_frame(desk, got.differs, True), key="ca-differs", title="Already here, in another amount", context="Left as they are", meta=n_of(len(got.differs), "action"))
         st.caption("If trades came in after these were added, undo their run below, and they are found again.")
     _notes(desk, got, held, asset)
     if got.left:
@@ -161,10 +161,14 @@ def _look(desk: Desk, pids: list[int], since: date, until: date, asset: int | No
     if (got := weigh(desk, pids, since, until, asset)) is not None:
         return got
     n = actions.unread(since, until)
-    if n > AT_ONCE and not st.button(f"Look up what companies gave since {since:%d %b %Y}", type="primary", key="ca_find"):
-        st.caption("Dividends, bonuses, splits and trusts' distributions, as the NSE listed them, for what each portfolio held the day before. Bring in every trade first. "
-                   "It takes up to a minute or two; after this only the days since are read. Nothing is saved until you approve it.")
-        return None
+    if n > AT_ONCE:
+        pressed: list[bool] = []
+        with card("ca-look", "Dividends, bonuses and splits", context=f"since {since:%d %b %Y}", actions=lambda: pressed.append(st.button("Look up", type="primary", key="ca_find")),
+                  note="What the NSE listed for what each portfolio held the day before. Bring in every trade first. It takes up to a minute or two; after this only the days since are read. "
+                       "Nothing is saved until you approve it."):
+            pass
+        if not pressed[0]:
+            return None
     words = "Reading the exchange's lists" + (". This takes up to a minute" if n > AT_ONCE else "")
     bar = st.progress(0.0, words)
     found, bad = actions.look(since, until, told=lambda x: bar.progress(min(x, 1.0), words))
@@ -265,12 +269,11 @@ def _press(desk: Desk, pressed: tuple[str, str] | None, rows: list[Due]) -> tupl
 def _new(desk: Desk, got: Found, asked) -> None:
     kinds = Counter(KINDS.get(d.kind, d.kind).lower() for d in got.new)
     income, taken = sum((d.amount for d in got.new), ZERO), sum((d.tds for d in got.new), ZERO)
-    with panel("ca-new", "To approve", context=" · ".join(f"{n} {k if n == 1 else 'bonuses' if k == 'bonus' else k + 's'}" for k, n in kinds.items()).upper(),
-               meta=f"{got.here:,} already here" if got.here else ""):
+    with card("ca-new", "To approve", context=" · ".join(f"{n} {k if n == 1 else 'bonuses' if k == 'bonus' else k + 's'}" for k, n in kinds.items()),
+               meta=f"{got.here:,} already here" if got.here else "",
+              note=f"Income of ₹{money(income)}" + (f", with ₹{money(taken)} of tax deducted." if taken else ". Tax deducted is worked out in portfolios that ask for it, in Settings.") if income else ""):
         pressed = ledger_table(_NEW, [{"id": "all", "label": "", "cells": {}, "rows": _rows(desk, got.new, ("Leave out", ""))}], key="ca_new",
                                search="Search these" if len(got.new) > 12 else "", tall=460)
-    if income:
-        st.caption(f"Income of ₹{money(income)}" + (f", with ₹{money(taken)} of tax deducted." if taken else ". Tax deducted is worked out in portfolios that ask for it, in Settings."))
     if st.button(f"Add {f'all {len(got.new):,}' if len(got.new) > 1 else 'it'}", type="primary", key="ca_add"):
         what = f"{got.since:%d %b %Y} to {got.until:%d %b %Y}" + (f", {desk.assets()[asked[0]]['name']}" if asked and asked[0] else "")
         if tid := attempt(lambda: desk.apply_actions(got.new, got.actions, got.symbols, what), rerun=False):
@@ -285,10 +288,10 @@ _HAND_MENU = [dict(id="do", label="Enter it"), dict(id="skip", label="It does no
 
 
 def _hand(desk: Desk, rows: list[Due]) -> None:
-    with panel("ca-hand", "Needs your entry", context="The list gives no figures", meta=str(len(rows))):
+    with card("ca-hand", "Needs your entry", context="The list gives no figures", meta=n_of(len(rows), "action"),
+              note="Rights and buybacks count only if you took part. For a demerger or merger the company publishes the ratio and the split of cost."):
         pressed = ledger_table(_HAND, [{"id": "all", "label": "", "cells": {}, "rows": _rows(desk, rows, ("Enter it", ""))}], key="ca_hand", menu=_HAND_MENU,
                                search="Search these" if len(rows) > 12 else "", tall=400)
-    st.caption("Rights and buybacks count only if you took part. For a demerger or merger the company publishes the ratio and the split of cost.")
     one = len(rows) == 1
     if st.button("It does not apply" if one else f"None of these {len(rows)} apply", key="ca_none"):
         attempt(lambda: desk.set_let_be("action", [(d.portfolio, mark(d)) for d in rows]) or True, "Noted. They stand under Left out")
@@ -307,7 +310,7 @@ def _hand(desk: Desk, rows: list[Due]) -> None:
 
 
 def _left(desk: Desk, rows: list[Due]) -> None:
-    with panel("ca-left", "Left out", meta=str(len(rows))):
+    with card("ca-left", "Left out", meta=n_of(len(rows), "action")):
         pressed = ledger_table(_HAND, [{"id": "all", "label": "", "cells": {}, "rows": _rows(desk, rows, ("Bring back", ""))}], key="ca_left", tall=300)
     if (hit := _press(desk, pressed, rows)) and hit[0] == "do":
         attempt(lambda: desk.set_let_be("action", [(hit[1].portfolio, mark(hit[1]))], False) or True, "It stands to be approved again")
@@ -415,7 +418,7 @@ def _offer(desk: Desk, pids: list[int], new: list[Due], found: list[Action], sym
     chosen = [d for d in new if d.key not in out]
     if not chosen:
         return
-    render_table_panel(_frame(desk, chosen), key="ca-by-hand", title="To be added", context=KINDS.get(chosen[0].kind, ""), meta=str(len(chosen)))
+    render_table_panel(_frame(desk, chosen), key="ca-by-hand", title="To be added", context=KINDS.get(chosen[0].kind, ""), meta=n_of(len(chosen), "portfolio"))
     if st.button(f"Add {f'all {len(chosen)}' if len(chosen) > 1 else 'it'}", type="primary", key="cah_add"):
         if tid := attempt(lambda: desk.apply_actions(chosen, found, symbols, what), rerun=False):
             st.session_state["_ca_last"] = (tid, len(chosen))
@@ -433,7 +436,7 @@ def _before(desk: Desk) -> None:
         return
     rows = [{"id": str(r["id"]), "plain": True, "sort": {"n": r["added"]}, "cells": {
         "name": [r["what"], f"{when(r['at'])} · {r['email'] or 'someone since removed'}"], "n": f"{r['added']:,}", "do": "Undo"}} for r in tasks]
-    with panel("ca-tasks", "Added earlier", meta=str(len(rows))):
+    with card("ca-tasks", "Added earlier", meta=n_of(len(rows), "time")):
         pressed = ledger_table(_TASKS, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="ca_tasks", tall=260)
     if pressed and pressed[0] == "do":
         st.session_state["_dialog"] = {"kind": "undo", "what": "task", "id": int(pressed[1])}

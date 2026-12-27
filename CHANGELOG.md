@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.2.0] - 2026-12-27
+### Changed
+- **Every panel is whole in itself.** Its name, its chart's lines and its buttons stand in its head, and what must be known to read it in its foot. Buttons stood beneath long tables, and notes lay loose
+  between the panels.
+- **All charts are drawn alike.** The lines are named beside the title instead of far to the right, the dates read the same way beneath each, the upright rules are gone, and so is the toolbar.
+  The plot begins at the panel's own left edge. *All* is *MAX*, as on a share's page.
+- **Overview.** The box of what needs you is one line with its button. The day's change has room for Sensex and Nifty beside it, and the four figures stand on one line.
+- **Holdings.** *Held · Sold out · All*, the grouping and *Download* are the head of the table. On a phone the gain stands under each value; the weight is in the opened row.
+- **Transactions and reports** are headed by the days they show, and boxes that explain themselves have lost their labels.
+- **Update.** The four sections are one strip. What a sale without a purchase leaves out of the gains is a column with its sum, not a sentence on every row. The files are dropped inside the panel they
+  belong to.
+- **Settings.** Each *Add* stands in the head of its own table.
+- **An empty page** holds its buttons in the same frame as its words, and on an upright tablet Overview shows every column of its tables.
+- Counts say what they count: *41 items*, *4 files*, *73 purchases*. Panels side by side end together, and every table begins and ends 16px in, on a phone too.
+
 ## [v5.1.0] - 2026-12-27
 ### Added
 - **Portfolio value on Overview: one chart over 1, 3 or 5 years, or all.** What was held on each day at that day's closing price, beside what was invested in it; the space between the lines is the

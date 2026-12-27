@@ -9,9 +9,8 @@ import streamlit as st
 
 from core import indices
 from core.ledger import Desk
-from ui.components import panel
 from ui.ledger_table import ledger_table
-from views.common import apart, attempt, delete_box, today
+from views.common import apart, attempt, card, delete_box, today
 from views.portfolio import _k
 
 _HALF = 400                 # two tables stand side by side; one folds as on a phone only when it is narrower than this
@@ -33,7 +32,7 @@ def strategies(desk: Desk, families: list[dict]) -> None:
 
     def add() -> None:
         st.button("Add a strategy or goal", key="add_strategy", on_click=_ask, kwargs={"kind": "set:strategy"})
-    with panel("ledger-strategies", "Strategies and goals", meta=str(len(rows)) if rows else "", actions=add if may else None):
+    with card("ledger-strategies", "Strategies and goals", actions=add if may else None):
         chosen = ledger_table([dict(k="name", label="Name"), dict(k="lines", label="Trades in it", num=True, keep=True)], [{"id": "all", "label": "", "cells": {}, "rows": [
             {"id": str(s["id"]), "cells": {"name": [s["name"], " · ".join(["Goal" if s["goal"] else "Strategy", *([s["family"]] if len(families) > 1 else [])])], "lines": f"{s['lines']:,}"},
              "sort": {"lines": s["lines"]}, "plain": s["family_id"] not in may, "can": ["write"] if s["family_id"] in may else []} for s in rows]}],
@@ -114,7 +113,7 @@ def advisers(desk: Desk) -> None:
     def add() -> None:
         st.button("Add an adviser", key="add_adviser", on_click=_ask, kwargs={"kind": "set:adviser"})
     told = {a["id"]: said(a["id"]) for a in rows}
-    with panel("ledger-advisers", "Advisers", meta=str(len(rows)) if rows else "", actions=add if desk.is_admin else None):
+    with card("ledger-advisers", "Advisers", actions=add if desk.is_admin else None):
         chosen = ledger_table([dict(k="name", label="Name"), dict(k="on", label="Advised on", num=True, keep=True)], [{"id": "all", "label": "", "cells": {}, "rows": [
             {"id": str(a["id"]), "cells": {"name": [a["name"], " · ".join(x for x in (a["email"], a["phone"]) if x)], "on": told[a["id"]][0]}, "kids": told[a["id"]][1],
              "plain": not desk.is_admin} for a in rows]}],
@@ -205,8 +204,8 @@ def benchmarks(desk: Desk) -> None:
     rows = [{"id": "all", "cells": {"name": ["For everything", "Unless another is chosen"], "of": first}, "plain": not desk.is_admin},
             *({"id": str(b["id"]), "cells": {"name": [b["name"], "A blend"], "of": ", ".join(f"{v.normalize():f}% {indices.NAMES.get(c, c)}" for c, v in b["parts"].items())}, "plain": not desk.is_admin}
               for b in blends)]
-    with panel("ledger-benchmarks", "Benchmarks", meta=f"{len(names) - len(blends)} indices" + (f" and {_s(len(blends), 'blend')}" if blends else ""), actions=add if desk.is_admin else None):
-        chosen = ledger_table([dict(k="name", label="Name"), dict(k="of", label="Is", num=True, wrap=True, keep=True)], [{"id": "all", "label": "", "cells": {}, "rows": rows}],
+    with card("ledger-benchmarks", "Benchmarks", meta=f"{len(names) - len(blends)} indices" + (f" and {_s(len(blends), 'blend')}" if blends else ""), actions=add if desk.is_admin else None):
+        chosen = ledger_table([dict(k="name", label="Name"), dict(k="of", label="Made of", num=True, wrap=True, keep=True)], [{"id": "all", "label": "", "cells": {}, "rows": rows}],
                               key="set_benchmarks", fixed=True)
     if chosen:
         _ask(kind="set:first") if chosen[1] == "all" else _ask(kind="set:blend", id=int(chosen[1]))

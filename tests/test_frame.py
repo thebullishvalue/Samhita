@@ -203,3 +203,14 @@ def test_a_tab_s_old_name_in_an_address_leads_to_a_tab_that_is_there():
     from views.common import TABS, slug
     now = {slug(t) for some in TABS.values() for t in some}
     assert set(frame._ONCE.values()) <= now and not set(frame._ONCE) & now
+
+
+def test_a_count_carries_its_noun():
+    from views.common import n_of
+    assert (n_of(1, "file"), n_of(4, "file"), n_of(1, "entry", "entries"), n_of(1200, "entry", "entries")) == ("1 file", "4 files", "1 entry", "1,200 entries")
+
+
+def test_a_panels_head_shows_names_as_they_are_written():
+    from views.common import heading
+    head = heading("A <b>", context="<i>x</i>", meta="1 & 2", marks=[("<u>", "red", "dash")])
+    assert "A &lt;b&gt;" in head and "&lt;i&gt;x" in head and "1 &amp; 2" in head and "&lt;u&gt;" in head and "<b>" not in head

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from html import escape
 from dataclasses import replace
 from datetime import date
 
@@ -11,10 +12,10 @@ from core import importers, listing
 from core.importers import broker, mprofit
 from core.marks import clean
 from core.ledger import KINDS, Aside, Desk, NothingNew, Plan, Row
-from ui.components import panel, render_data_table, render_empty_state, render_notice_rail
+from ui.components import render_data_table, render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import REFUSALS, attempt, count, door, money, scope, scope_family, today, when, writable
-from views.portfolio import _md, isin_of, listed, symbol_box
+from views.common import REFUSALS, attempt, card, count, door, money, n_of, scope, scope_family, today, when, writable
+from views.portfolio import isin_of, listed, symbol_box
 
 
 def render(desk: Desk) -> None:
@@ -24,19 +25,16 @@ def render(desk: Desk) -> None:
         return
     _after(desk)
     _files(desk, places)
-    _upto(desk)
     _log(desk)
 
 
 def _files(desk: Desk, places: list[dict]) -> None:
-    files = st.file_uploader(
-        "Files", type=["csv", "xlsx"], accept_multiple_files=True, key=f"up_{st.session_state.get('_up', 0)}",
-        help="MProfit: open a portfolio, View all transactions, All to date, Export. One file for each portfolio; choose them all "
-             "together. A broker's trade file: Zerodha's tradebook and Trade History Cash are known; for any other you match its columns once. "
-             "Or a list of holdings in Excel, with ASSET NAME, QUANTITY and AVERAGE PRICE.")
+    with card("import-files", "Import trades") as it, st.container(key="import-body-files"):
+        files = st.file_uploader("Files", type=["csv", "xlsx"], accept_multiple_files=True, key=f"up_{st.session_state.get('_up', 0)}", label_visibility="collapsed")
+        if not files:
+            it.note = ("From MProfit: open a portfolio, View all transactions, All to date, Export. Or a broker's trade file: Zerodha's are known, and any other's columns you match once. "
+                       "Or a list of holdings, with ASSET NAME, QUANTITY and AVERAGE PRICE. Several at once if you like. What is here already is not added again.")
     if not files:
-        st.caption("MProfit's transaction export, a broker's trade file, or a list of holdings as opening balances; several at once if you like. "
-                   "A file read twice adds nothing, and neither do trades already here from another file.")
         return
     at = scope(desk)
     families = {f["id"]: f["name"] for f in desk.families()}
@@ -112,11 +110,10 @@ def _after(desk: Desk) -> None:
         door(desk, "Corporate actions", "See the corporate actions")
 
 
-def _upto(desk: Desk) -> None:
+def _upto(desk: Desk) -> str:
     """How far each portfolio's trades go, so that the one left behind is seen."""
     some = [(p["name"], max(d)) for p in writable(desk, "import") if (d := [t.date for t in desk.txns(p["id"]) if t.kind in ("BUY", "SELL")])]
-    if len(some) > 1:
-        st.caption("The last trade in each: " + " · ".join(f"{_md(n)} {d:%d %b %Y}" for n, d in sorted(some, key=lambda x: x[1])) + ".")
+    return "The last trade in each portfolio: " + " · ".join(f"{escape(n)} {d:%d %b %Y}" for n, d in sorted(some, key=lambda x: x[1])) + "." if len(some) > 1 else ""
 
 
 def _record_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
@@ -326,7 +323,7 @@ def _shares(desk: Desk, t: broker.Trades, n: int) -> tuple[dict[str, tuple[str, 
 def _one_file(desk: Desk, places: list[dict], fid: int | None, f, n: int) -> dict | None:
     """Draw one file's preview. Returns what to import, {} when there is nothing new, None when it cannot go in yet."""
     data = f.getvalue()
-    with panel(f"import-{n}", f.name if len(f.name) < 60 else f.name[:57] + "…"):
+    with card(f"import-{n}", f.name if len(f.name) < 60 else f.name[:57] + "…"):
         with st.container(key=f"import-body-{n}"):
             try:
                 got = _broker_file(desk, f.name, data, n) if _is_trades(f.name, data) else _record_file(desk, f.name, data, n)
@@ -483,7 +480,7 @@ def _log(desk: Desk) -> None:
              "cells": {"name": r["file"], "place": r["portfolio"], "on": when(r["at"]), "read": f"{r['rows']:,}", "aside": f"{r['aside']:,}", "added": "0"}} for r in rows if r["undone_at"]]
     groups = [{"id": "in", "label": "", "cells": {}, "rows": out}] if not gone else [
         {"id": "in", "label": "In the record", "cells": {"name": "In the record"}, "rows": out}, {"id": "gone", "label": "Undone", "closed": True, "cells": {"name": ["Undone", str(len(gone))]}, "rows": gone}]
-    with panel("import-log", "Import history", meta=str(len(rows))):
+    with card("import-log", "Import history", meta=n_of(len(rows), "file"), note=_upto(desk)):
         pressed = ledger_table(_LOG, groups, key="import_log", tall=360, search="Search files" if len(rows) > 12 else "")
     if pressed and pressed[0] == "do":
         st.session_state["_dialog"] = {"kind": "undo", "what": "import", "id": int(pressed[1])}

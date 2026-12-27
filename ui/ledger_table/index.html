@@ -57,8 +57,8 @@ tr.in td.name { padding-left:40px; } body.small tr.in td.name { padding-left:20p
 tr.in.lone td.name { padding-left:56px; } body.tight tr.in.lone td.name { padding-left:50px; } body.small tr.in.lone td.name { padding-left:58px; }
 body.tight td, body.tight th { padding-left:5px; padding-right:5px; } body.tight th button::before { inset:-8px -5px; } body.tight td.name { min-width:min(120px, 40vw); } body.tight tr.in td.name { padding-left:34px; } body.tight tr.kid td.name { padding-left:33px; } tr.kid.in td.name { padding-left:68px; } body.tight tr.kid.in td.name { padding-left:62px; } body.tight .act { padding:6px; }
 body.small .side { display:none; } body.tight :is(th, td):first-child { padding-left:16px; } body.tight :is(th, td):last-child { padding-right:16px; }
-body.small td, body.small th { padding-left:8px; padding-right:8px; } body.small :is(th, td):first-child { padding-left:14px; } body.small :is(th, td):last-child { padding-right:14px; } body.small td { padding-top:10px; padding-bottom:10px; }
-body.small th { white-space:normal; }      /* a long heading runs to a second line; it pushed the figures out of sight */
+body.small td, body.small th { padding-left:8px; padding-right:8px; } body.small :is(th, td):first-child { padding-left:16px; } body.small :is(th, td):is(:last-child, .end) { padding-right:16px; } body.small td { padding-top:10px; padding-bottom:10px; }
+body.small th { white-space:normal; } body.small th.line { white-space:nowrap; }      /* a long heading runs to a second line; it pushed the figures out of sight */
 @media (min-width:480px) { body.small th { white-space:nowrap; } }      /* half a wide page has the room */
 body.small #q { max-width:none; }
 /* Wider than its frame, and so moved sideways: the names stay where they are, and get their room. */
@@ -74,7 +74,8 @@ body.small .pick { position:relative; overflow-wrap:anywhere; } body.small butto
 .bar { display:block; height:5px; margin:5px 0 2px; border-radius:2px; background:var(--dim); opacity:.55; } tr.strong .bar { background:var(--accent); opacity:1; }
 tr.strong td { background:var(--head); font-weight:600; } tr.strong .pick { font-weight:600; }
 #rest { font:500 14px Inter,system-ui,sans-serif; color:var(--accent); padding:12px; width:100%; text-align:center; } 
-body.bare tr.row:last-child td { border-bottom:0; }
+tbody tr:last-child td { border-bottom:0; }      /* the panel's own edge, or its foot, closes the table: two rules stood 3px apart */
+body.snug td, body.snug th { padding-left:9px; padding-right:9px; } body.snug :is(th, td):first-child { padding-left:16px; } body.snug :is(th, td):last-child { padding-right:16px; } body.snug tr.in td.name { padding-left:36px; } body.snug tr.kid td.name { padding-left:38px; }
 dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; } dt { color:var(--dim); font:14px Inter,system-ui,sans-serif; } dd { text-align:right; } dd.words { font-family:Inter,system-ui,sans-serif; }
 th[aria-sort] button { color:var(--ink); } .more[aria-expanded=true] { color:var(--ink); background:var(--hover); } #menu button:focus { background:var(--hover); }
 /* Only where there is a pointer to hover with: a finger left its mark on what it had touched, and an iPhone may spend the first tap on it. */
@@ -114,13 +115,14 @@ function cell(td, c, v, tone, tip, bar) {
 function line(r, cls) {
   const tr = el('tr', cls);
   A.columns.forEach((c, i) => {
-    const td = el('td', (c.num ? 'num' : i ? '' : 'name') + (c.keep || !i ? '' : ' side'));
+    const td = el('td', (c.num ? 'num' : i ? '' : 'name') + (c.keep || !i ? '' : ' side') + (i === A.end ? ' end' : ''));
     if (c.wrap) td.classList.add('wrap');
     if (c.act) {
       if (r.cells[c.k]) { const b = el('button', 'act', r.cells[c.k]); b.type = 'button'; b.setAttribute('aria-label', r.cells[c.k] + ', ' + [].concat(r.cells[A.columns[0].k])[0]); b.onclick = () => press(c.k, r.id); td.append(b); }
       td.classList.add('num');
     } else if (i) cell(td, c, cls.startsWith('row') && !r.strong && [].concat(r.cells[c.k] ?? '').every(x => x === '') ? '—' : r.cells[c.k],      // an empty cell says so
        (r.tone || {})[c.k], (r.tip || {})[c.k], (r.bar || {})[c.k]);
+    if (i && small && c.under && c.sub && r.cells[c.under]) td.querySelector('small')?.remove();
     if (i && small && c.under && r.cells[c.under]) {       // on a phone the gain stands under the value
       const v = [].concat(r.cells[c.under]), t = (r.tone || {})[c.under];
       v.forEach(x => td.append(el('small', t > 0 ? 'up' : t < 0 ? 'down' : '', x)));
@@ -188,13 +190,14 @@ function draw() {
   shutMenu();
   document.body.classList.toggle('small', small); document.body.classList.toggle('bare', !A.columns.some(c => c.label));
   document.body.classList.toggle('flat', !A.groups.some(g => g.rows.some(r => hides(r) || (r.kids || []).length)));
+  A.end = A.columns.reduce((n, c, i) => c.keep || !i ? i : n, 0); A.alone = A.columns.filter((c, i) => i && c.keep).length === 1;      // on a phone: the last column in sight
   const head = el('tr');
   A.columns.forEach((c, i) => {
-    const th = el('th', (c.num ? 'num' : '') + (c.keep || !i ? '' : ' side')), b = el('button', '', c.label); b.type = 'button';
+    const sub = small && c.under ? '' : c.sub, th = el('th', (c.num ? 'num' : '') + (c.keep || !i ? '' : ' side') + (i === A.end ? ' end' : '') + (i && A.alone ? ' line' : '')), b = el('button', '', c.label); b.type = 'button';
     if (sort?.k === c.k) th.setAttribute('aria-sort', sort.up ? 'ascending' : 'descending');
-    if (c.act || A.fixed) { th.textContent = c.label; if (c.sub) th.append(el('small', '', c.sub)); head.append(th); return; }
+    if (c.act || A.fixed) { th.textContent = c.label; if (sub) th.append(el('small', '', sub)); head.append(th); return; }
     b.onclick = () => { sort = sort?.k === c.k ? (sort.up === !c.num ? { k: c.k, up: !sort.up } : null) : { k: c.k, up: !c.num }; draw(); };
-    th.append(b); if (c.sub) th.append(el('small', '', c.sub)); head.append(th);
+    th.append(b); if (sub) th.append(el('small', '', sub)); head.append(th);
   });
   $('thead').replaceChildren(head); $('thead').hidden = !A.columns.some(c => c.label);
   const body = $('tbody'), out = [], asked = $('#q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -215,6 +218,7 @@ function draw() {
         const d = el('tr', 'detail' + (single ? '' : ' in')), td = el('td'), dl = el('dl'); td.colSpan = A.columns.length;
         A.columns.forEach((c, i) => { if (i && !c.keep && !A.columns.some(x => x.under === c.k) && !((c.k === 'date' || c.lead) && r.when)) { const v = [].concat(r.cells[c.k] ?? ''); dl.append(el('dt', '', c.label), el('dd', (words(v[0]) ? 'words ' : '') + ({ '1': 'up', '-1': 'down', '2': 'warn' }[Math.sign((r.tone || {})[c.k] ?? 0) * ((r.tone || {})[c.k] === 2 ? 2 : 1)] || ''), v.filter(Boolean).join('  ·  ') || '—')); }
           if ((r.tip || {})[c.k]) { dl.append(el('dt', '', 'Return'), el('dd', '', r.tip[c.k])); } });
+        A.columns.forEach(c => { const v = c.under && c.sub && r.cells[c.under] && [].concat(r.cells[c.k] ?? '')[1]; if (v) dl.append(el('dt', '', c.sub), el('dd', '', v)); });
         td.append(dl); d.append(td); out.push(d);
       }
       (r.kids || []).forEach(k => { const t = line(k, 'kid' + (single ? '' : ' in')); const v = [].concat(k.cells[A.columns[0].k]); t.cells[0].textContent = v[0]; out.push(t); });
@@ -236,10 +240,10 @@ function draw() {
   size();
 }
 function size() {
-  document.body.classList.remove('tight', 'wide');      // a little too wide: closer together before it has to be moved sideways
+  document.body.classList.remove('snug', 'tight', 'wide');      // a little too wide: closer together before it has to be moved sideways
   $('#wrap').style.maxHeight = small ? 'none' : A.tall + 'px';
   const wide = () => !small && $('#wrap').scrollWidth > $('#wrap').clientWidth;
-  document.body.classList.toggle('tight', wide()); document.body.classList.toggle('wide', wide());
+  document.body.classList.toggle('snug', wide()); if (wide()) { document.body.classList.remove('snug'); document.body.classList.add('tight'); } document.body.classList.toggle('wide', wide());
   let h = ($('#bar').hidden ? 0 : $('#bar').offsetHeight) + $('#wrap').offsetHeight + 1;      // with the scrollbar, where the browser gives it room of its own
   if (menu) h = Math.max(h, menu.offsetHeight + 16);
   send('streamlit:setFrameHeight', { height: h });
