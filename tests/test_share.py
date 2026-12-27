@@ -123,3 +123,24 @@ def test_what_is_sold_out_says_what_it_brought_and_makes_no_gain_of_what_was_nev
     assert (b.cost, b.proceeds, b.gain, b.unmatched) == (0, 0, 0, 100) and "Alpha Ltd" not in gone
     line = pf.together([p for p in pf.pieces(desk, AT, date(2000, 1, 1), date(2030, 1, 1), [], held) if p.asset in {x.asset for x in gone.values()}], date(2000, 1, 1), date(2030, 1, 1))
     assert line.realised == sum(x.gain for x in gone.values())       # one figure, here and in Performance
+
+
+def test_the_day_a_share_went_is_the_day_it_was_sold_and_a_write_off_is_called_one(desk, monkeypatch):
+    desk.import_rows(1, [Row(1, date(2025, 1, 6), "BUY", "Paid Ltd", D(10), D(10), D(100)), Row(2, date(2025, 2, 6), "SELL", "Paid Ltd", D(10), D(12), D(120)),
+                         Row(3, date(2025, 9, 1), "CAPITAL_RETURN", "Paid Ltd", D(0), D(0), D(5)),
+                         Row(4, date(2025, 1, 6), "BUY", "Lost Ltd", D(10), D(10), D(100)), Row(5, date(2025, 3, 6), "WRITE_OFF", "Lost Ltd", D(10), D(0), D(0))], "w.csv", "test")
+    gone = page.sold_out(desk, AT, desk.holdings(AT, {}))
+    assert {x.name: (x.last, x.how) for x in gone} == {"Paid Ltd": (date(2025, 2, 6), "SELL"), "Lost Ltd": (date(2025, 3, 6), "WRITE_OFF")}
+    seen = []
+    monkeypatch.setattr(page, "ledger_table", lambda columns, groups, **k: seen.extend(groups[0]["rows"]))
+    page.gone_table(desk, gone, AT)
+    assert [r["cells"]["date"][1] for r in seen] == ["Written off", ""]
+
+
+def test_pressing_the_open_list_again_keeps_it_and_with_nothing_held_what_was_sold_is_shown(monkeypatch):
+    s = {"held_or_sold": "Sold out"}
+    monkeypatch.setattr(page.st, "session_state", s)
+    assert page.shown_now([1], [1]) == "Sold out"
+    s["held_or_sold"] = None
+    assert page.shown_now([1], [1]) == "Sold out"
+    assert page.shown_now([], [1]) == "Sold out" and page.shown_now([1], []) == "Held"

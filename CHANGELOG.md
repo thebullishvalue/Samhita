@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.2.2] - 2026-12-27
+### Fixed
+- **Holdings, *Sold out*, stays open** when it is pressed again, and when the page is reloaded or its address is kept: `?show=sold-out`. Both went back to *Held*.
+- **Sold on is the day of the sale.** A bonus or a return of capital entered after it moved the day. A write-off, a buyback, a merger and a transfer are each called by their name, in the file too.
+- A portfolio that has sold everything opens on what it sold. It opened on an empty table, and its *Portfolio value* on a line at zero: it now shows the time shares
+  were held.
+- *12 shares sold out* read as a number of shares, not of companies: *12 holdings sold out*.
+
 ## [v5.2.1] - 2026-12-27
 ### Changed
 - **Holdings, *Sold out*, tells what each share did.** When it was last sold, what the shares sold had cost, what they brought and the gain, the last to go first, with a total. It was a list of

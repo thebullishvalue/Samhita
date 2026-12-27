@@ -378,6 +378,9 @@ def preset(key: str, value: Any) -> None:
         st.session_state[key] = st.session_state.get("_kept", {}).get(key, value)
 
 
+#: The lists of Holdings, the first of them open when nothing is said.
+LISTS = ("Held", "Sold out", "All")
+
 #: The choices that outlive their page: Streamlit forgets a widget's as soon as it is not drawn.
 _KEPT = ("perf_", "rep_", "report_", "risk_", "reg_", "held_or_sold")
 

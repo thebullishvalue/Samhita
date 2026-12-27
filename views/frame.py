@@ -22,7 +22,7 @@ from core.ledger import Desk, Scope
 from core.performance import BY
 from core.statements import KINDS_OF
 from views import gate, reports, risk, tools
-from views.common import TABS, forget, keep, money, scope_name, slug, tab_now, today, writable
+from views.common import LISTS, TABS, forget, keep, money, scope_name, slug, tab_now, today, writable
 
 PLACES = {"overview": ("Overview", "home"), "holdings": ("Holdings", "account_balance_wallet"), "performance": ("Performance", "trending_up"),
           "transactions": ("Transactions", "receipt_long"), "reports": ("Reports", "description"), "update": ("Update", "sync"), "settings": ("Settings", "settings")}
@@ -93,6 +93,8 @@ def _read(place: str, asked: dict[str, str]) -> None:
     if place == "holdings":
         share = asked.get("share", "")
         s["holding"] = int(share[:9]) if share.isdigit() else None
+        if s["holding"] is None:            # a share's own address says nothing of the list behind it
+            s["held_or_sold"] = next((x for x in LISTS if slug(x) == asked.get("show")), LISTS[0])
     if (views := _views(place)) in TABS:
         s[f"tab_{views}"] = next((t for t in TABS[views] if slug(t) == _ONCE.get(asked.get("tab"), asked.get("tab"))), TABS[views][0])
     if place == "reports":
@@ -146,6 +148,8 @@ def leave(place: str, cookie: str) -> None:
         now["at"] = f"{at[0]}-{at[1]}"
     if place == "holdings" and s.get("holding"):
         now["share"] = str(s["holding"])
+    elif place == "holdings" and (which := s.get("held_or_sold")) and which != LISTS[0]:
+        now["show"] = slug(which)
     if (views := _views(place)) in TABS and (tab := tab_now(views)) != TABS[views][0]:
         now["tab"] = slug(tab)
     if views == "share" and "tab" not in now and s.get("tf_selected", "1Y") != "1Y":

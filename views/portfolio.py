@@ -17,7 +17,7 @@ from core.strategy import CHOSEN
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
 from ui.components import render_empty_state, render_kpi_strip, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, REFUSALS, a_year, apart, attempt, card, count, dated, day_of, forget, go, kinds, money, n_of, nothing_yet, own_days, percent, period, preset, rate, rupees, scope_family, scope_name, signed, today, tabs, title, tone, writable, year_start)
+from views.common import (LISTS, NONE, REFUSALS, a_year, apart, attempt, card, count, dated, day_of, forget, go, kinds, money, n_of, nothing_yet, own_days, percent, period, preset, rate, rupees, scope_family, scope_name, signed, today, tabs, title, tone, writable, year_start)
 
 Quotes = dict[str, tuple[float, float]]
 
@@ -132,10 +132,15 @@ def render(desk: Desk, at: Scope, quotes: Quotes, retry, price, session: date | 
         retry("retry-ledger")
     chose: list[str] = []
     chosen = None
-    with card("ledger-holdings", actions=lambda: chose.append(_toolbar(desk, at, held, gone, which, session)), note=_unmatched_note(gone) if which == "Sold out" else ""):
-        chosen = gone_table(desk, gone, at) if which == "Sold out" else table(desk, held, at, chose[0], f"holdings_{chose[0]}", session)
-    if which == "All":
-        with card("ledger-gone", "Sold out", meta=n_of(len(gone), "share"), actions=lambda: _gone_file(desk, at, gone), note=_unmatched_note(gone)):
+    if held or not gone:
+        with card("ledger-holdings", actions=lambda: chose.append(_toolbar(desk, at, held, gone, which, session)), note=_unmatched_note(gone) if which == "Sold out" else ""):
+            chosen = gone_table(desk, gone, at) if which == "Sold out" else table(desk, held, at, chose[0], f"holdings_{chose[0]}", session)
+    if which == "All" or gone and not held:
+        def buttons() -> None:
+            if not held:
+                _belongs(desk, at)
+            _gone_file(desk, at, gone)
+        with card("ledger-gone", "Sold out", meta=n_of(len(gone), "holding"), actions=buttons, note=_unmatched_note(gone)):
             chosen = gone_table(desk, gone, at) or chosen
     if chosen:
         _act(desk, *chosen, held)
@@ -148,7 +153,7 @@ class Gone:
     name: str
     symbol: str
     last: date
-    how: str                    # the last thing that took any of it away
+    how: str                    # how the last of it went
     cost: Decimal = ZERO
     proceeds: Decimal = ZERO
     unmatched: Decimal = ZERO   # what came for shares never bought here; no gain is made of it
@@ -156,6 +161,9 @@ class Gone:
     @property
     def gain(self) -> Decimal:
         return self.proceeds - self.cost
+
+
+_LEAVES = SALES | {"TRANSFER_OUT", "MERGER"}
 
 
 def sold_out(desk: Desk, at: Scope, held: list[Holding]) -> list[Gone]:
@@ -167,7 +175,7 @@ def sold_out(desk: Desk, at: Scope, held: list[Holding]) -> list[Gone]:
             if t.asset in now or t.kind in INCOME:         # a dividend may come after the last sale
                 continue
             x = out.setdefault(t.asset, Gone(t.asset, assets[t.asset]["name"], assets[t.asset]["symbol"], t.date, t.kind))
-            if t.date >= x.last and (t.kind not in PURCHASES or x.how in PURCHASES):       # the last to go, not the last to come
+            if t.kind in _LEAVES and (x.how not in _LEAVES or t.date >= x.last):       # not a bonus or a return of capital that came after
                 x.last, x.how = t.date, t.kind
         book = desk.book(pid)
         for m in book.matches:
@@ -192,11 +200,11 @@ def gone_table(desk: Desk, gone: list[Gone], at: Scope) -> tuple[str, str] | Non
         return {"cost": money(cost), "proceeds": money(proceeds), "gain": [signed(gain), percent(rate(gain, cost))]}
     rows = []
     for x in gone:
-        day, known = f"{x.last:%d %b %Y}", x.cost or x.proceeds
+        day, how, known = f"{x.last:%d %b %Y}", "" if x.how == "SELL" else KINDS[x.how], x.cost or x.proceeds
         got = cells(x.cost, x.proceeds, x.gain) if known else dict.fromkeys(("cost", "proceeds", "gain"), NONE)
         if x.unmatched:
             got["proceeds"] = [got["proceeds"], f"{money(x.unmatched)} left out"]
-        rows.append({"id": str(x.asset), "cells": {**got, "name": [x.name, x.symbol], "date": [day, "" if x.how in SALES else KINDS[x.how]]}, "when": day,
+        rows.append({"id": str(x.asset), "cells": {**got, "name": [x.name, x.symbol], "date": [day, how]}, "when": f"{day} · {how}" if how else day,
                      "tone": {"gain": tone(x.gain)} if known else {}, "find": f"{x.name} {x.symbol} {day}",
                      "sort": {"date": x.last.toordinal(), "cost": float(x.cost), "proceeds": float(x.proceeds), "gain": float(x.gain)},
                      "can": ["write", *(["price"] if x.asset in old else [])] if can_write else []})
@@ -212,12 +220,14 @@ def _unmatched_note(gone: list[Gone]) -> str:
 
 def shown_now(held: list[Holding], gone: list[Gone]) -> str:
     """Which of the lists is open. Its title is written before its buttons are drawn."""
-    if not gone:
-        return "Held"
+    if not (held and gone):             # with nothing to choose between, no buttons
+        return "Sold out" if gone else "Held"
+    s = st.session_state
     preset("held_or_sold", "Held")
-    if not st.session_state["held_or_sold"]:            # pressed again, the open one closed and none was marked
-        st.session_state["held_or_sold"] = "Held"
-    return st.session_state["held_or_sold"]
+    if s["held_or_sold"] not in LISTS:          # pressed again, the open one leaves none marked: it stays open
+        s["held_or_sold"] = s.get("_list", "Held")
+    s["_list"] = s["held_or_sold"]
+    return s["_list"]
 
 
 def _colour(v: Decimal) -> str:
@@ -227,7 +237,9 @@ def _colour(v: Decimal) -> str:
 def _title(desk: Desk, at: Scope, held: list[Holding], gone: list[Gone] | None = None) -> None:
     if gone:
         won = sum((x.gain for x in gone), ZERO)
-        return title("Holdings", f"{n_of(len(gone), 'share')} sold out, for a realised {'loss' if won < 0 else 'gain'} of ₹{money(abs(won), 0)}.")
+        known = any(x.cost or x.proceeds for x in gone)
+        return title("Holdings", ("" if held else f"{escape(scope_name(desk, at))} holds nothing now. ") + f"{n_of(len(gone), 'holding')} sold out"
+                     + (f", for a realised {'loss' if won < 0 else 'gain'} of ₹{money(abs(won), 0)}." if known else "."))
     value, n = sum((h.value for h in held), ZERO), len(held)
     if not n:
         return title("Holdings", f"{escape(scope_name(desk, at))} holds nothing now.")
@@ -239,16 +251,15 @@ def _title(desk: Desk, at: Scope, held: list[Holding], gone: list[Gone] | None =
 def _toolbar(desk: Desk, at: Scope, held: list[Holding], gone: list[Gone], which: str, session: date | None) -> str:
     """Which of them are listed, how they are grouped, and the file of what is listed."""
     with st.container(key="ledger-toolbar", horizontal=True, gap="small", vertical_alignment="center"):
-        if gone:
-            st.segmented_control("Show", ("Held", "Sold out", "All"), key="held_or_sold", label_visibility="collapsed")
+        if held and gone:
+            st.segmented_control("Show", LISTS, key="held_or_sold", label_visibility="collapsed")
         places = [desk.portfolio(p) for p in desk.members(at)]
         ways = [k for k in _GROUPED if (k != "portfolio" or len(places) > 1) and (k != "person" or len({p["entity"] for p in places}) > 1)]
         now, by = st.session_state.get("_grouped", "kind"), ""
         if held and which != "Sold out":
             by = st.selectbox("Group", ways, index=ways.index(now) if now in ways else 0, format_func=_GROUPED.get, key=f"group_{len(ways)}", label_visibility="collapsed", width=170)
             st.session_state["_grouped"] = by       # kept while other pages are open
-        if at[0] == "strategy" and may_choose(desk, at) and st.button("Choose what belongs to it"):       # a view of other portfolios: nothing is entered in it
-            _ask(kind="set:lines", id=at[1])
+        _belongs(desk, at)
         if which == "Sold out":
             _gone_file(desk, at, gone)
         elif held:
@@ -257,14 +268,19 @@ def _toolbar(desk: Desk, at: Scope, held: list[Holding], gone: list[Gone], which
     return by
 
 
+def _belongs(desk: Desk, at: Scope) -> None:
+    if at[0] == "strategy" and may_choose(desk, at) and st.button("Choose what belongs to it"):       # a view of other portfolios: nothing is entered in it
+        _ask(kind="set:lines", id=at[1])
+
+
 def _gone_file(desk: Desk, at: Scope, gone: list[Gone]) -> None:
     from core.reports import excel
-    rows = [[x.name, x.symbol, x.last, x.cost, x.proceeds, x.gain, rate(x.gain, x.cost), x.unmatched or None] for x in gone]
+    rows = [[x.name, x.symbol, x.last, KINDS[x.how], x.cost, x.proceeds, x.gain, rate(x.gain, x.cost), x.unmatched or None] for x in gone]
     cost, proceeds = sum((x.cost for x in gone), ZERO), sum((x.proceeds for x in gone), ZERO)
-    rows.append(["Total", "", None, cost, proceeds, proceeds - cost, rate(proceeds - cost, cost), sum((x.unmatched for x in gone), ZERO)])
-    head = ["Share", "Symbol", "Sold on", "Purchases", "Sales", "Realised gain", "Gain %", "Sold without a matching purchase, left out"]
+    rows.append(["Total", "", None, "", cost, proceeds, proceeds - cost, rate(proceeds - cost, cost), sum((x.unmatched for x in gone), ZERO)])
+    head = ["Share", "Symbol", "Sold on", "How", "Purchases", "Sales", "Realised gain", "Gain %", "Sold without a matching purchase, left out"]
     made = excel("Sold out", [f"Portfolio: {scope_name(desk, at)}", f"As on {today():%d %b %Y}"], desk.settings(), (head, rows),
-                 ["@", "@", "dd mmm yyyy", *["#,##0.00"] * 5])
+                 ["@", "@", "dd mmm yyyy", "@", *["#,##0.00"] * 5])
     st.download_button("Download", made, f"Sold out {today():%Y-%m-%d}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="gone_file",
                        on_click="ignore", help="What was sold out, as an Excel file")
 

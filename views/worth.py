@@ -85,7 +85,7 @@ def render(desk: Desk, at: Scope, begun: date, session: date | None, held: list)
     from ui.theme import PLOTLY_CONFIG, fix_hover_formats
     end = session or today()
     offered = [w for w, y in WINDOWS.items() if y is None or begun < _back(end, y)]
-    now = st.session_state.get("_worth", "1Y")
+    now = st.session_state.get("_worth", "1Y" if held else offered[-1])       # with nothing held now, the years it was
     now = now if now in offered else offered[0]
     if len(points(begun, end, None)[0]) < 2:
         return
@@ -113,6 +113,9 @@ def render(desk: Desk, at: Scope, begun: date, session: date | None, held: list)
             some.append(Stood(end, sum((h.value for h in held), ZERO), sum((h.cost for h in held), ZERO), {h.asset: h.cost for h in held if h.source == "cost"}))
         if len(some) - len(missing) < 2:
             slot.markdown('<div class="panel-state">The exchange\'s past prices could not be read. They are asked for again in ten minutes.</div>', unsafe_allow_html=True)
+            return
+        if not any(x.value or x.cost for x in some):
+            slot.markdown(f'<div class="panel-state">Nothing was held in this time.{" MAX shows the time before it." if now != offered[-1] else ""}</div>', unsafe_allow_html=True)
             return
         fig, unit = figure(some, missing)
         titled(f"{unit} · {name}", [(t.name, t.line.color, t.line.dash or "solid") for t in fig.data])

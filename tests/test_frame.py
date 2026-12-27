@@ -214,3 +214,12 @@ def test_a_panels_head_shows_names_as_they_are_written():
     from views.common import heading
     head = heading("A <b>", context="<i>x</i>", meta="1 & 2", marks=[("<u>", "red", "dash")])
     assert "A &lt;b&gt;" in head and "&lt;i&gt;x" in head and "1 &amp; 2" in head and "&lt;u&gt;" in head and "<b>" not in head
+
+
+def test_the_list_that_was_open_is_in_the_address_and_a_share_does_not_forget_it(browser):
+    visit(browser, "holdings", show="sold-out")
+    assert browser.session_state["held_or_sold"] == "Sold out" and browser.query_params.to_dict()["show"] == "sold-out"
+    visit(browser, "holdings", link=False, share="7")
+    assert browser.session_state["held_or_sold"] == "Sold out"
+    visit(browser, "holdings", link=False, show="<b>")
+    assert browser.session_state["held_or_sold"] == "Held"
