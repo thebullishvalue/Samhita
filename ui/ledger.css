@@ -326,3 +326,9 @@ html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role=
 @media (hover: none) { @layer family-inputs { :is(html, #none) :is(input, textarea):not([type="checkbox"], [type="radio"], #none) { font-size: 16px !important; } } }
 /* The period that is chosen has nothing to do when pressed: it lost its mark, while the chart stayed on it. */
 [class*="st-key-tf_"] button[data-testid$="Active"] { pointer-events: none; }
+
+/* Streamlit hides the menu's « until a mouse is over the menu: under a finger the first tap on it did nothing. */
+@media (pointer: coarse) {
+    [data-testid="stSidebar"][aria-expanded="true"] [data-testid="stSidebarCollapseButton"] { visibility: visible !important; }
+    [data-testid="stSidebar"] .nav-brand .tagline { letter-spacing: 0; white-space: nowrap; }          /* beside it, the line under the name broke in three */
+}

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.8.10] - 2026-12-27
+### Fixed
+- On a tablet the menu's « folds it at the first tap. It was hidden until the menu was touched, so the first tap did nothing.
+
 ## [v4.8.9] - 2026-12-27
 ### Fixed
 - **On a phone the menu button has a bar of its own.** It floated over the page with nothing behind it, and lay on whatever was scrolled under it. The same on a wide screen when the menu is folded away.
