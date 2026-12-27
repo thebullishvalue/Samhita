@@ -84,8 +84,8 @@ not ten things side by side.
 
 ```
 ┌─────────────┬──────────────────────────────────────────────────────────────────┐
-│ SAMHITA     │ Mehta family   ▾  ⟳                                   [ + Add ▾ ]│  1  header
-│             │ 24 Dec, close                                                    │
+│ SAMHITA     │ [M] Mehta family   ▾                                 ⟳  [ + Add ]│  1  header
+│             │     24 Dec, close                                                │
 ├─────────────┼──────────────────────────────────────────────────────────────────┤
 │ Overview    │ Holdings                                                         │  2  title and answer
 │ Holdings    │ 10 shares, worth ₹40,75,630. The largest is 19% of it.           │
@@ -100,7 +100,7 @@ not ten things side by side.
 └─────────────┴──────────────────────────────────────────────────────────────────┘
 ```
 
-1. **Header: whose, as of when, and Add.** One band, the same on every page, going on from the name's band over the rail; it stays while the page
+1. **Header: whose, as of when, and Add.** Whose at the left, under a mark of its first letter; what can be done at the right. One band, the same on every page, going on from the name's band over the rail; it stays while the page
    moves. It does not say what the portfolio is worth: that is Overview's answer. The chooser lists the family, its groups, people, strategies and portfolios, each with its value. It
    never moves or disappears. In Settings and in *Update*, which are about the whole record, it rests, greyed, and says so.
 2. **Title and answer.** The place's name, and one sentence in the record's own figures. Someone who reads only that has been told.
@@ -313,7 +313,7 @@ Nothing is lost. Every page, tab and button of 3.3.3, and its place.
 | · My account | Your name |
 | **Rail** · family and portfolios | Header chooser |
 | · Sensex, Nifty | Overview, beside today's change |
-| · Refresh prices | ⟳ beside *as of* |
+| · Refresh prices | ⟳ in the header, beside Add |
 | · Appearance | Your name |
 
 **Old addresses:** `/portfolio`, `/dashboard` → `/overview` · `/position` → the share · `/analytics` → `/performance`, Risk · `/import`, `/actions` → `/update` · `/tools` →

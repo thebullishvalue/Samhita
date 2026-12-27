@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.9.1] - 2026-12-27
+### Changed
+- **Whose portfolio it is has a mark: its first letter.** A change of portfolio is seen before it is read. *Update* and *Settings*, which are about every portfolio, have four squares.
+- In the header, whose stands at the left and what can be done at the right: the prices again, and Add. On a phone Add is its sign alone.
+- The lists that open from the header and elsewhere stand closer, and the amounts in them are level with the names.
+
 ## [v4.9.0] - 2026-12-27
 ### Changed
 - **The header is one band, the same on every page.** It goes on from the name's band at the top of the menu: as high, on the same ground, with one line under both. At its left stands whose portfolio and, under the name, the day of its prices, as one button; beside it the prices are read again; at its right is Add. It stays in sight while the page moves.

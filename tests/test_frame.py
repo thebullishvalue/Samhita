@@ -192,3 +192,8 @@ def test_a_rule_for_fields_lies_in_the_familys_layer():
     """Among rules marked important a layer wins over what is outside it: written outside, this one did nothing."""
     css = (ROOT / "ui" / "ledger.css").read_text("utf-8")
     assert css.index("@layer family-inputs") < css.index('[data-testid="stSelectboxVirtualDropdown"] *')
+
+
+@pytest.mark.parametrize("name, letter", [("Mehta family", "M"), (" asha", "A"), ("7 Hills", "7"), ("'} body{", ""), ("\\0", ""), ("", ""), ("आशा", "आ")])
+def test_the_mark_is_a_letter_and_never_a_sign_that_could_end_its_rule(name, letter):
+    assert frame.initial(name) == letter

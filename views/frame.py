@@ -347,6 +347,12 @@ def _add(desk: Desk, at: Scope | None) -> None:
         st.button("Import files", key="add_files", on_click=files, type="tertiary", width="stretch")
 
 
+def initial(name: str) -> str:
+    """The letter that stands for a portfolio in its mark; none for a name that begins with a sign."""
+    first = name.strip()[:1].upper()
+    return first if first.isalnum() else ""
+
+
 def header(desk: Desk, at: Scope | None, place: str, quotes: dict, as_of: str, refresh: Callable[[], None]) -> None:
     """One band, the same on every page: whose and as of when, said as one thing; the prices again; and the way in for something new.
     What it is worth is not the frame's to say: that is Overview's answer."""
@@ -354,7 +360,8 @@ def header(desk: Desk, at: Scope | None, place: str, quotes: dict, as_of: str, r
     with st.container(key="head", horizontal=True, vertical_alignment="center", gap=None):
         if at:
             said = f" :gray[{as_of}]"
-            with st.container(key="head-whose"), _slot():
+            st.markdown(f"<style>.stApp {{ --mark: '{'' if whole else initial(scope_name(desk, at))}'; }}</style>", unsafe_allow_html=True)
+            with st.container(key=f"head-whose{'-all' if whole else ''}"), _slot():
                 if whole:
                     st.button(f"The whole record{said}", key="whose_all", disabled=True, help="This page is about every portfolio at once.")
                 else:
