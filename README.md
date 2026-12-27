@@ -4,9 +4,9 @@
 
 **संहिता**
 
-Portfolio Tracker · Live Prices · Performance · Risk
+Investment Ledger · Live Prices · Performance · Risk
 
-[![Version](https://img.shields.io/badge/version-4.8.10-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-4.8.11-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -15,7 +15,7 @@ Portfolio Tracker · Live Prices · Performance · Risk
 
 ## Overview
 
-SAMHITA (संहिता) is a portfolio ledger and tracker for stocks and ETFs, built with Streamlit. With a private
+SAMHITA (संहिता) is an investment ledger for stocks and ETFs, built with Streamlit. With a private
 store set up, it keeps every transaction of every family member and works the rest out from them:
 
 - **Overview**: what a family, a group or one portfolio is worth, what today did to it, what needs you, and how each portfolio stands. One screen.

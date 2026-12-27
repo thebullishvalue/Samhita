@@ -1,7 +1,7 @@
 
 # -*- coding: utf-8 -*-
 """
-SAMHITA (संहिता) - Portfolio Tracker | A @thebullishvalue Product
+SAMHITA (संहिता) - Investment Ledger | A @thebullishvalue Product
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Real-time portfolio analytics with performance tracking.
 Time series analysis and historical performance insights.
@@ -1600,7 +1600,7 @@ def main() -> None:
     st.session_state["theme"] = "light" if theme_choice() == "Paper" else "dark"
     inject_css(theme=st.session_state["theme"])
     capture_library_output()
-    log.banner(PRODUCT_NAME, VERSION, "Portfolio Tracker", {"Maintainer": COMPANY})
+    log.banner(PRODUCT_NAME, VERSION, "Investment Ledger", {"Maintainer": COMPANY})
     st.session_state.setdefault("active_scope", "PORTFOLIO")
 
     # Single main-area progress slot, created UP FRONT (outside the rail) so the

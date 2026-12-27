@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.8.11] - 2026-12-27
+### Changed
+- The line under the name says what Samhita is: **Investment Ledger**. It said "Portfolio", which in the app is one person's account.
+
 ## [v4.8.10] - 2026-12-27
 ### Fixed
 - On a tablet the menu's « folds it at the first tap. It was hidden until the menu was touched, so the first tap did nothing.

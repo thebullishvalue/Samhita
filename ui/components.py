@@ -582,7 +582,7 @@ def render_header(title: str, tagline: str) -> None:
     )
 
 
-def render_nav_brand(title: str = "SAMHITA", tagline: str = "संहिता · Portfolio") -> None:
+def render_nav_brand(title: str = "SAMHITA", tagline: str = "संहिता · Investment Ledger") -> None:
     """Render the control rail's brand block.
 
     The mark is split so the second half carries the accent — a product mark
