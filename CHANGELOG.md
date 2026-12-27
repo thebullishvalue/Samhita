@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.0.1] - 2026-12-27
+### Changed
+- In the menu only the open page's name is in the heavier weight. All were, so colour alone told which was open.
+
 ## [v5.0.0] - 2026-12-27
 ### Changed
 - **One typeface.** Figures stood in a programmer's typeface beside words in another, on every row. All of it is Inter now, with figures of one width, so columns still line up. The
