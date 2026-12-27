@@ -11,7 +11,6 @@ import time
 from collections.abc import Callable
 from contextlib import nullcontext
 from datetime import date
-from html import escape
 from urllib.parse import quote, urlencode
 
 import streamlit as st
@@ -349,18 +348,19 @@ def _add(desk: Desk, at: Scope | None) -> None:
 
 
 def header(desk: Desk, at: Scope | None, place: str, quotes: dict, as_of: str, refresh: Callable[[], None]) -> None:
+    """One band, the same on every page: whose and as of when, said as one thing; the prices again; and the way in for something new.
+    What it is worth is not the frame's to say: that is Overview's answer."""
     whole = place == "settings" or place == "update"
-    with st.container(key="head", horizontal=True, vertical_alignment="center", gap="small"):
+    with st.container(key="head", horizontal=True, vertical_alignment="center", gap=None):
         if at:
+            said = f" :gray[{as_of}]"
             with st.container(key="head-whose"), _slot():
                 if whole:
-                    st.button("The whole record", key="whose_all", disabled=True, help="This page is about every portfolio at once.")
+                    st.button(f"The whole record{said}", key="whose_all", disabled=True, help="This page is about every portfolio at once.")
                 else:
-                    with st.popover(plain(scope_name(desk, at))):
+                    with st.popover(plain(scope_name(desk, at)) + said):
                         _whose(desk, at, quotes)
-        with st.container(key="head-day", horizontal=True, vertical_alignment="center", gap=None):
-            st.markdown(f'<span class="head-day">{escape(as_of)}</span>', unsafe_allow_html=True)
-            if at and st.button("Refresh prices", key="refresh", icon=":material/refresh:", type="tertiary", help="Read the prices again"):
+            if st.button("Refresh prices", key="refresh", icon=":material/refresh:", type="tertiary", help="Read the prices again"):
                 refresh()
         if (at and writable(desk) and at[0] != "strategy") or desk.is_admin or writable(desk, "import"):
             with st.container(key="head-add"), _slot(), st.popover("Add", icon=":material/add:", type="primary"):

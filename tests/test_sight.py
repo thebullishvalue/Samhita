@@ -203,3 +203,12 @@ def test_every_colour_and_size_samhita_names_exists():
     set_ = set(re.findall(r"(--[\w-]+)[\"']?\s*:", sheets))
     used = set(re.findall(r"var\((--[\w-]+)\)", (ui / "ledger.css").read_text()))
     assert not used - set_, sorted(used - set_)
+
+
+def test_the_header_is_as_high_as_the_name_s_band_and_says_no_worth():
+    """One band across the rail and the page. What the portfolio is worth is Overview's to say, and only the chooser's list repeats it."""
+    ledger = (ROOT / "ui" / "ledger.css").read_text("utf-8")
+    assert "--band: 64px" in ledger and re.search(r"\.nav-brand \{[^}]*height: 64px", CSS)
+    source = (ROOT / "views" / "frame.py").read_text("utf-8")
+    header = source[source.index("def header("):source.index("def cookie_text(")]
+    assert "money(" not in header and "gray[{as_of}]" in header

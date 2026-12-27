@@ -84,8 +84,9 @@ not ten things side by side.
 
 ```
 ┌─────────────┬──────────────────────────────────────────────────────────────────┐
-│ SAMHITA     │ Mehta family ▾                    24 Dec, close ⟳      [ + Add ▾ ]│  1  header
-│             ├──────────────────────────────────────────────────────────────────┤
+│ SAMHITA     │ Mehta family   ▾  ⟳                                   [ + Add ▾ ]│  1  header
+│             │ 24 Dec, close                                                    │
+├─────────────┼──────────────────────────────────────────────────────────────────┤
 │ Overview    │ Holdings                                                         │  2  title and answer
 │ Holdings    │ 10 shares, worth ₹40,75,630. The largest is 19% of it.           │
 │ Performance │                                                                  │
@@ -99,7 +100,8 @@ not ten things side by side.
 └─────────────┴──────────────────────────────────────────────────────────────────┘
 ```
 
-1. **Header: whose, as of when, and Add.** The chooser lists the family, its groups, people, strategies and portfolios, each with its value. It
+1. **Header: whose, as of when, and Add.** One band, the same on every page, going on from the name's band over the rail; it stays while the page
+   moves. It does not say what the portfolio is worth: that is Overview's answer. The chooser lists the family, its groups, people, strategies and portfolios, each with its value. It
    never moves or disappears. In Settings and in *Update*, which are about the whole record, it rests, greyed, and says so.
 2. **Title and answer.** The place's name, and one sentence in the record's own figures. Someone who reads only that has been told.
 3. **Tabs and controls.** Tabs change the view; controls narrow it. One row. Whatever acts on a table stands on that table.
@@ -108,7 +110,7 @@ not ten things side by side.
 **Add** is the only way in for something new, on every page, for whoever may write: *Buy or sell · Import files · Dividend · Bonus or split ·
 Something else*. From a share's page it is already filled with that share.
 
-**On a phone** the same rail is folded behind ☰ at the top left, and folds again once a place is chosen. The header keeps the chooser and Add.
+**On a phone** the same rail is folded behind ☰ at the top left, and folds again once a place is chosen. Its button stands in the header's band, with the chooser, the day and Add: one bar.
 *Tried and dropped:* a bar at the foot. It was a second navigation, with two places hidden under *More*, and it sat over the host's own badge.
 
 ### 4.1 The rules

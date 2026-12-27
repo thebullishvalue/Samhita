@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.9.0] - 2026-12-27
+### Changed
+- **The header is one band, the same on every page.** It goes on from the name's band at the top of the menu: as high, on the same ground, with one line under both. At its left stands whose portfolio and, under the name, the day of its prices, as one button; beside it the prices are read again; at its right is Add. It stays in sight while the page moves.
+- **On a phone the menu button, whose, the day and Add stand in that one bar.** They took three rows, one of them empty but for the menu button.
+- The empty strip over every page on a wide screen is gone. A name too long for the bar ends in dots there; the list has it whole.
+
 ## [v4.8.12] - 2026-12-27
 ### Fixed
 - The name at the top of the menu stands as in the rest of the family: the Sanskrit, its dot and the line run on, with the family's letters, and the « is back in its place.

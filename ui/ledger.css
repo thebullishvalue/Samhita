@@ -74,22 +74,30 @@ html body [data-testid="stSidebar"] [data-testid^="stBaseButton"] {
 .st-key-rail-me [data-testid="stPopoverButton"] { justify-content: flex-start; min-height: 40px; }
 .st-key-rail-me [data-testid="stPopoverButton"] > div:last-child { margin-left: auto; }
 
-/* The header: whose, as of when, and Add. */
-.stApp:has(.st-key-head) [data-testid="stMain"] .block-container { padding-top: 44px !important; }     /* below the host's own buttons, which stand at the top right */
-.stApp:has(.st-key-head) :is([data-testid="stHeader"], [data-testid="stToolbar"]) { pointer-events: none; }
+/* The header: one band, whose and as of when at its left and Add at its right. It goes on from the name's band at the top of the rail: as
+   high, on the same ground, with one line under both. It stays while the page moves, and where the rail is folded away its button stands in it. */
+.stApp:has(.st-key-head) { --band: 64px; }
+.stApp:has(.st-key-head) [data-testid="stMain"] { scroll-padding-top: calc(var(--band) + 8px); }
+.stApp:has(.st-key-head) [data-testid="stMain"] .block-container { padding-top: 0 !important; }
+.stApp:has(.st-key-head) :is([data-testid="stHeader"], [data-testid="stToolbar"]) { pointer-events: none; background: transparent !important; border: 0 !important; }
 .stApp:has(.st-key-head) [data-testid="stToolbar"] :is(button, a, [data-testid="stStatusWidget"]) { pointer-events: auto; }
-.st-key-head { border-bottom: 1px solid var(--line); padding: 0 0 12px; margin-bottom: 0; align-items: center !important; }
+[data-testid="stLayoutWrapper"]:has(> .st-key-head) { position: sticky; top: 0; z-index: 90; margin-bottom: 8px; }
+.st-key-head { min-height: var(--band); align-items: center !important; flex-wrap: nowrap !important; gap: 4px !important;
+    border-image: linear-gradient(var(--surface-1) calc(100% - 1px), var(--line) 0) fill 0 / 0 / 0 100vw; }      /* from edge to edge, whatever room the page keeps at its sides */
+.st-key-head-whose button :is(div, span:not(p span)) { min-width: 0; }
+.st-key-head-whose [data-testid="stPopoverButton"] > :last-child { flex: none; }
 .st-key-head > *, .st-key-head-whose, .st-key-head-add { width: auto !important; flex: 0 1 auto !important; min-width: 0; }
-.st-key-head-whose [data-testid="stPopoverButton"] { background: var(--surface-1) !important; border: 1px solid var(--line-strong, var(--line)) !important; min-height: 40px; }
-.st-key-head-whose [data-testid="stPopoverButton"] p { font-size: var(--fs-md) !important; font-weight: 650 !important; color: var(--ink) !important; }
-.st-key-head > [data-testid="stLayoutWrapper"]:has(> .st-key-head-day) { margin-left: auto; }
-.st-key-whose_all button:disabled { background: transparent !important; border-style: dashed !important; min-height: 40px; }
-.st-key-whose_all button:disabled p { color: var(--ink-tertiary) !important; }
-.st-key-head-day { width: auto !important; flex: 0 0 auto !important; align-items: center !important; }
-.st-key-head-day [data-testid="stElementContainer"] { height: auto !important; }
+.st-key-head > [data-testid="stLayoutWrapper"]:has(> .st-key-head-add) { flex: 0 0 auto !important; margin-left: auto; }
+.st-key-head > :is(.st-key-refresh, :has(> .st-key-refresh), [data-testid="stElementContainer"]) { flex: 0 0 40px !important; width: 40px !important; }
+.st-key-head > :has(> .st-key-head-whose) { margin-left: -10px; }      /* its words, not its room, stand at the page's edge */
+/* Whose, and as of when under it: one button, with no box of its own. */
+html body .stApp .st-key-head-whose button { min-height: 48px; height: auto !important; padding: 4px 10px !important; gap: 12px; border: 0 !important; border-radius: 8px !important; background: transparent !important; justify-content: flex-start; opacity: 1 !important; }
+html body .stApp .st-key-head-whose button:not(:disabled):is(:hover, [aria-expanded="true"]) { background: var(--surface-3, var(--surface-2)) !important; }
+html body .stApp .st-key-head-whose button p { font: 650 var(--fs-md)/1.35 Inter, system-ui, sans-serif !important; color: var(--ink) !important; display: block; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }      /* a long name ends in dots here; the list, and the page, have it whole */
+html body .stApp .st-key-head-whose button p span { display: block; overflow: hidden; text-overflow: ellipsis; font: 400 var(--fs-2xs)/1.4 Inter, system-ui, sans-serif !important; color: var(--ink-tertiary) !important; }
+html body .stApp .st-key-head-whose button:disabled p { color: var(--ink-secondary) !important; }
 html body .stApp .st-key-head-add [data-testid="stPopoverButton"]:is(*, :hover, :focus, :active) { background: var(--accent-solid) !important; border-color: var(--accent-solid) !important; min-height: 40px; }
 .st-key-head-add [data-testid="stPopoverButton"] :is(p, svg, [data-testid="stIconMaterial"]) { color: #fff !important; }
-.head-day { font: var(--fs-2xs)/1.4 Inter, system-ui, sans-serif; color: var(--ink-tertiary); white-space: nowrap; }
 .st-key-refresh p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 html body .stApp .st-key-refresh button { min-width: 40px; min-height: 40px; padding: 0 !important; border: 0 !important; background: transparent !important; }
 [data-testid="stPopoverBody"] { min-width: 280px; max-height: min(70vh, 620px); overflow-y: auto; }
@@ -124,21 +132,22 @@ html body .stApp .st-key-ledger-back button { min-width: max-content; border: 0 
 .stApp:is(:has(.st-key-head), :has([data-testid="stForm"] input[type="password"])) [data-testid="stExpandSidebarButton"] { width: 40px !important; height: 40px !important; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
 .stApp:is(:has(.st-key-head), :has([data-testid="stForm"] input[type="password"])) [data-testid="stExpandSidebarButton"] > * { display: none !important; }
 .stApp:is(:has(.st-key-head), :has([data-testid="stForm"] input[type="password"])) [data-testid="stExpandSidebarButton"]::before { content: ""; width: 18px; height: 12px; border-block: 2px solid var(--ink); background: linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat; }
-/* Folded, the rail's button has a bar of its own: over the page itself it lay on whatever was scrolled under it. */
-.stApp:has(.st-key-head):has([data-testid="stExpandSidebarButton"]) [data-testid="stHeader"] { height: 52px !important; min-height: 0 !important; background: var(--bg) !important; border-bottom: 1px solid var(--line); pointer-events: auto; }
-.stApp:has(.st-key-head):has([data-testid="stExpandSidebarButton"]) [data-testid="stToolbar"] { height: 100%; min-height: 0; }
-.stApp:has(.st-key-head):has([data-testid="stExpandSidebarButton"]) [data-testid="stMain"] { scroll-padding-top: 60px; }
-.stApp:has(.st-key-head):has([data-testid="stExpandSidebarButton"]) [data-testid="stMain"] .block-container { padding-top: 64px !important; }
+/* Folded away, the rail leaves its button in the band. */
+.stApp:has(.st-key-head):has([data-testid="stExpandSidebarButton"]) :is([data-testid="stHeader"], [data-testid="stToolbar"]) { height: var(--band) !important; min-height: 0 !important; }
+.stApp:has(.st-key-head):has([data-testid="stExpandSidebarButton"]) .st-key-head { padding-left: 48px; }
 @media (max-width: 768px) {          /* where Streamlit folds the rail away */
-    .st-key-head { flex-wrap: wrap !important; padding-right: 0; gap: 4px 8px !important; padding-bottom: 6px; }
-    .st-key-head > [data-testid="stLayoutWrapper"]:has(> .st-key-head-day) { order: 3; flex: 1 0 100% !important; margin: 0; }
-    .st-key-head-day { width: 100% !important; justify-content: space-between; }
-    .st-key-refresh { margin-right: -10px; }       /* its mark, not its room, stands at the edge */
-    .st-key-head > [data-testid="stLayoutWrapper"]:has(> .st-key-head-add) { margin-left: auto; }
+    .stApp:has(.st-key-head) { --band: 56px; }
+    .st-key-head { gap: 0 !important; }
+    .st-key-head > :has(> .st-key-head-whose) { margin-left: -6px; }
+    html body .stApp .st-key-head-whose button { padding: 4px 6px !important; gap: 8px; }
     .page-title h1 { font-size: var(--fs-xl) !important; }
     [data-testid="stSidebar"] .st-key-rail [data-testid^="stBaseButton"] { min-height: 44px !important; }
 }
-@media print { .st-key-head-add, .st-key-refresh { display: none !important; } }
+@media (max-width: 360px) {          /* the sign alone; its name is still read aloud */
+    .st-key-head-add [data-testid="stPopoverButton"] p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .st-key-head-add [data-testid="stPopoverButton"] { padding: 0 10px !important; }
+}
+@media print { .st-key-head-add, .st-key-refresh { display: none !important; } [data-testid="stLayoutWrapper"]:has(> .st-key-head) { position: static; } }
 
 /* Overview: what needs the reader, one line each with its cure. */
 .st-key-needs { border: 1px solid var(--line); border-radius: 6px; background: var(--surface-1); padding: 10px 14px !important; gap: 6px !important; }
