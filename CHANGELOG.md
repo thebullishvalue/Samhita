@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.8.7] - 2026-12-27
+### Fixed
+- Under a heading that opens, every row stands further in than the heading. On a phone, *To settle* had its shares to the left of theirs; on a wide screen the holdings of one portfolio, Settings and *To settle* stood level with it.
+### Changed
+- A share's chart: touching a bar tells the money too, which is what its height shows. In a week's window a trade is a bar and no longer a slab, bars are wider in the longer ones, days are written "19 Dec" as everywhere else, and the heading no longer repeats what the strip says of itself.
+
 ## [v4.8.6] - 2026-12-27
 ### Changed
 - **What you bought and sold stands in a strip under a share's price**, on the same days: bars up for bought, down for sold, as tall as the amount. The triangles on the line hid it and one another, were all of one size, and wore the colours of gain and loss. Point at a bar, or touch it, for the quantity and the price.

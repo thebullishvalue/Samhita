@@ -80,7 +80,7 @@ def test_a_day_is_one_bar_as_tall_as_its_amount_and_one_with_no_market_stands_at
     done = [(date(2026, 1, 2), True, D(1), D(100)), (date(2026, 1, 2), True, D(3), D(200)), (date(2026, 1, 3), True, D(1), D(9)),
             (date(2025, 1, 1), True, D(1), D(1)), (date(2026, 1, 1), False, D(1), D(1))]
     x, y, words, _ = samhita._trades(closes, done, True)
-    assert x == [closes.index[1], closes.index[2]] and y == [700.0, 9.0] and words[0] == "4 at ₹175.00"
+    assert x == [closes.index[1], closes.index[2]] and y == [700.0, 9.0] and words[0] == "4 at ₹175.00<br>₹700 in all"
     assert samhita._trades(closes, done, False)[1] == [1.0]
 
 
@@ -88,7 +88,7 @@ def test_in_a_long_window_no_bar_covers_the_next_and_nothing_is_lost():
     closes = pd.Series(1.0, index=pd.bdate_range("2021-01-01", periods=1250))
     done = [(d.date(), True, D(1), D(10)) for d in closes.index[::4]]
     x, y, words, width = samhita._trades(closes, done, True)
-    assert sum(y) == len(done) * 10 and "<br>" in words[0]
+    assert sum(y) == len(done) * 10 and " to " in words[0]
     assert min((b - a).total_seconds() * 1000 for a, b in zip(x, x[1:])) > width
 
 

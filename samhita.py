@@ -2692,7 +2692,7 @@ def _render_position(df: pd.DataFrame, progress_slot=None) -> None:
 
 
 #: How many bars the trades of a window are gathered into, so that each is wide enough to see and none covers another.
-_SLOTS = 60
+_SLOTS = 45
 
 
 def _trades(closes: pd.Series, done: list, bought: bool) -> tuple[list, list, list, float]:
@@ -2711,19 +2711,19 @@ def _trades(closes: pd.Series, done: list, bought: bool) -> tuple[list, list, li
         qty, amount, days = sum(q for _, q, _ in trades), sum(q * p for _, q, p in trades), sorted({d for d, _, _ in trades})
         x.append(closes.index[at])
         y.append(float(amount))
-        words.append(f"{qty:,.0f} at {format_currency(float(amount / qty))}" + (f"<br>{days[0]:%d %b} to {days[-1]:%d %b}" if len(days) > 1 else ""))
+        words.append(f"{qty:,.0f} at {format_currency(float(amount / qty))}<br>{format_currency(round(amount)).removesuffix(".00")} in all" + (f"<br>{days[0]:%d %b} to {days[-1]:%d %b}" if len(days) > 1 else ""))
     span = (closes.index[-1] - closes.index[0]).total_seconds() * 1000
-    return x, y, words, 0.72 * step * span / max(len(closes) - 1, 1)
+    return x, y, words, min(0.72 * step * span / max(len(closes) - 1, 1), span / 30)       # in a week's window a day was a slab
 
 
-def _draw_trades(fig, closes: pd.Series, done: list) -> bool:
+def _draw_trades(fig, closes: pd.Series, done: list) -> None:
     """The trades in a strip of their own under the price, on the same days: bars up for bought, down for sold, as tall as the amount.
     On the line itself they hid it and one another, and a purchase of five looked like one of five thousand. Direction tells them apart:
     green and red are for gain and loss."""
     both = [(name, sign, tone, _trades(closes, done, bought)) for name, bought, sign, tone in (("Bought", True, 1, chart_color("accent")), ("Sold", False, -1, ink_subtle()))]
     both = [b for b in both if b[3][0]]
     if not both:
-        return False
+        return
     most = max(max(y) for _, _, _, (_, y, _, _) in both)
     ends = {}
     for name, sign, tone, (x, y, words, width) in both:
@@ -2738,7 +2738,6 @@ def _draw_trades(fig, closes: pd.Series, done: list) -> bool:
                       yaxis2=dict(domain=[0, 0.25], anchor="x", side="right", range=[low * 1.05, top * 1.05], showgrid=False, fixedrange=True, zeroline=True, zerolinewidth=1,
                                   zerolinecolor=ink_subtle(), showline=False, showspikes=False, ticks="", tickfont=fig.layout.yaxis.tickfont,
                                   tickvals=[(top if k == "Bought" else low) / 2 for k in ends], ticktext=list(ends)))
-    return True
 
 
 def _price_chart(symbol: str, cost: float, book: list[str], progress_slot=None, done: list | None = None,
@@ -2776,8 +2775,9 @@ def _price_chart(symbol: str, cost: float, book: list[str], progress_slot=None, 
     lo, hi = min(closes.min(), cost or closes.min()), max(closes.max(), cost)       # a shape does not stretch the axis
     pad = (hi - lo) * 0.08 or hi * 0.05 or 1
     fig.update_yaxes(range=[lo - pad, hi + pad])
-    if _draw_trades(fig, closes, done or []):
-        context += " · below, what you bought and sold"
+    _draw_trades(fig, closes, done or [])
+    day = 86_400_000                                            # dates as the rest of the app writes them, the day first
+    fig.update_xaxes(tickformatstops=[dict(dtickrange=[None, 27 * day], value="%-d %b"), dict(dtickrange=[27 * day, "M11"], value="%b %Y"), dict(dtickrange=["M12", None], value="%Y")])
     render_chart_panel(fig, key="position-price", window=True,
                        context=context + (f" · dashed = your cost {format_currency(cost)}" if cost > 0 else ""))
 
