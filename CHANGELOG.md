@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.2.3] - 2026-12-27
+### Fixed
+- **Back from *Sold out* or *All* returns to the list before it**, as Back from a tab does. It left Holdings altogether.
+- **Pressing a marked button again keeps it, everywhere.** The period of *Portfolio value* lost its mark; *Attribution* by sector went back to shares; so did the funds of a tax report.
+- **What is seen of a closed portfolio changes no other.** Opening one made *MAX* the period of every portfolio opened after it.
+- A table being searched named the total of every row *Total* under the few it found: *Total of all 40*.
+### Changed
+- The period chosen for *Portfolio value* is kept while other pages are open, like the other choices.
+
 ## [v5.2.2] - 2026-12-27
 ### Fixed
 - **Holdings, *Sold out*, stays open** when it is pressed again, and when the page is reloaded or its address is kept: `?show=sold-out`. Both went back to *Held*.

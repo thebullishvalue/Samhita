@@ -14,7 +14,7 @@ from core.engine import ZERO
 from core.ledger import Desk, Scope
 from core.performance import Stood, history
 from ui.components import _glue
-from views.common import NONE, Past, closes, dates_below, heading, money, today
+from views.common import NONE, Past, closes, dates_below, heading, money, settled, today
 
 #: Name → how many years back; None is from the first day of the record.
 WINDOWS = {"1Y": 1, "3Y": 3, "5Y": 5, "MAX": None}
@@ -85,16 +85,15 @@ def render(desk: Desk, at: Scope, begun: date, session: date | None, held: list)
     from ui.theme import PLOTLY_CONFIG, fix_hover_formats
     end = session or today()
     offered = [w for w, y in WINDOWS.items() if y is None or begun < _back(end, y)]
-    now = st.session_state.get("_worth", "1Y" if held else offered[-1])       # with nothing held now, the years it was
-    now = now if now in offered else offered[0]
+    key = "worth_window" if held else "worth_window_closed"         # with nothing held now, the years it was; and no other portfolio opens so for that
+    now = settled(key, offered, offered[0] if held else offered[-1])
     if len(points(begun, end, None)[0]) < 2:
         return
     with st.container(key="panel-over-worth"):
         with st.container(key="panelrow-over-worth"):
             head = st.empty()
             if len(offered) > 1:
-                now = st.segmented_control("Period", offered, default=now, key="worth_window", label_visibility="collapsed") or now
-                st.session_state["_worth"] = now
+                st.segmented_control("Period", offered, key=key, label_visibility="collapsed")
         slot = st.empty()
         days, name = points(begun, end, WINDOWS[now])
 

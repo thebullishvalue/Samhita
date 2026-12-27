@@ -14,7 +14,7 @@ from core.marks import clean
 from core.ledger import KINDS, Aside, Desk, NothingNew, Plan, Row
 from ui.components import render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import REFUSALS, attempt, card, count, door, money, n_of, plain_table, scope, scope_family, slug, today, when, writable
+from views.common import REFUSALS, attempt, card, count, door, money, n_of, plain_table, scope, scope_family, settled, slug, today, when, writable
 from views.portfolio import isin_of, listed, symbol_box
 
 
@@ -414,7 +414,9 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
         tabs = {"New": [r for r, _ in plan.fresh][::-1], "To check": plan.odd, "Not matching": plan.differs,
                 "Already here": [r for r, _ in plan.alike], "Sales with no purchase": plan.shorts, "Skipped": aside}
         some = [k for k, v in tabs.items() if v] or ["New"]
-        view = (st.segmented_control("Show", some, default=some[0], key=f"imp_view_{n}", label_visibility="collapsed") if len(some) > 1 else None) or some[0]
+        view = settled(f"imp_view_{n}", some)
+        if len(some) > 1:
+            st.segmented_control("Show", some, key=f"imp_view_{n}", label_visibility="collapsed")
         chosen = tabs[view]
         if chosen and isinstance(chosen[0], Row):
             lines = [{"Share": r.asset, "Kind": KINDS[r.kind], "Date": f"{r.date:%d %b %Y}", "Quantity": f"{count(r.qty)} after it" if r.kind == "SPLIT" else count(r.qty), "Price": money(r.price),

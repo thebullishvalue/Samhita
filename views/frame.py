@@ -168,7 +168,7 @@ def leave(place: str, cookie: str) -> None:
         now |= _days("reg", "Last 1 year")
     keep()
     was, arrived = s.get("_address") or {}, s.pop("_arrived", False)
-    if not arrived and any(was.get(k) != now.get(k) for k in ("at", "share", "tab", "report")):
+    if not arrived and any(was.get(k) != now.get(k) for k in ("at", "share", "tab", "report", "show")):
         st.query_params.from_dict(now)      # a step of the reader's own: Back undoes it
     if was != now:
         s["_before"], s["_left"] = was, time.monotonic()

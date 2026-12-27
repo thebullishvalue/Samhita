@@ -223,3 +223,24 @@ def test_the_list_that_was_open_is_in_the_address_and_a_share_does_not_forget_it
     assert browser.session_state["held_or_sold"] == "Sold out"
     visit(browser, "holdings", link=False, show="<b>")
     assert browser.session_state["held_or_sold"] == "Held"
+
+
+def test_the_lists_of_holdings_are_steps_that_back_undoes(browser):
+    visit(browser, "holdings")
+    browser.session_state["held_or_sold"] = "Sold out"
+    frame.leave("holdings", '""')
+    assert browser.query_params["show"] == "sold-out"
+    browser.session_state["_left"] -= 5
+    browser.query_params.from_dict({"at": "portfolio-1"})
+    frame.arrive(DESK, "holdings")
+    assert browser.session_state["held_or_sold"] == "Held"
+
+
+def test_pressing_the_marked_button_again_keeps_it_and_what_is_not_offered_falls_to_the_first(browser):
+    s = browser.session_state
+    assert common.settled("k", ("A", "B", "C")) == "A"
+    s["k"] = "B"
+    assert common.settled("k", ("A", "B", "C")) == "B"
+    s["k"] = None
+    assert common.settled("k", ("A", "B", "C")) == s["k"] == "B"
+    assert common.settled("k", ("A", "C"), "C") == "C"

@@ -14,7 +14,7 @@ from core.engine import ZERO
 from core.ledger import Desk, Scope
 from ui.components import render_empty_state, render_kpi_strip, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, a_year, card, go, measure, money, n_of, nothing_yet, own_days, percent, period, preset, quiet, rupees, scope_family, scope_name, signed, teller, today, title, tone, unpriced, unread)
+from views.common import (NONE, a_year, card, go, measure, money, n_of, nothing_yet, own_days, percent, period, preset, quiet, rupees, scope_family, scope_name, settled, signed, teller, today, title, tone, unpriced, unread)
 
 _MOST = 5
 _COLUMNS = [dict(k="name", label="Name"), dict(k="opening", label="Opening value", num=True), dict(k="inflow", label="Purchases", num=True),
@@ -181,10 +181,7 @@ def _parts(desk: Desk, at: Scope, some: list[pf.Piece], since: date, until: date
     """The same gain, divided."""
     places = [desk.portfolio(p) for p in desk.members(at)]
     ways = [b for b in pf.BY if (b != "Portfolio" or len(places) > 1) and (b != "Person" or len({p["entity"] for p in places}) > 1) and (b != "Adviser" or desk.advised())]
-    preset("perf_by", "Share")
-    if st.session_state["perf_by"] not in ways:
-        st.session_state["perf_by"] = "Share"
-    by = st.session_state["perf_by"] or "Share"
+    by = settled("perf_by", ways, "Share")
     rows = []
     for name, part in pf.gather(desk, some, by, told.kind).items():
         inner = pf.gather(desk, part, pf.INSIDE[by], told.kind)

@@ -21,7 +21,7 @@ from core import performance as pf
 from core.statements import EARNED, KINDS_OF, PRICED, TAXED, Report, build
 from ui.components import render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, a_year, attempt, card, count, forget, go, n_of, nothing_yet, own_days, percent, period, preset, quiet, quotes_on, scope_family, scope_name, signed, slug, tax_choice, teller, title, today, tone,
+from views.common import (NONE, a_year, attempt, card, count, forget, go, n_of, nothing_yet, own_days, percent, period, preset, quiet, quotes_on, scope_family, scope_name, settled, signed, slug, tax_choice, teller, title, today, tone,
                           unpriced, unread, when)
 from views.portfolio import Quotes
 
@@ -229,8 +229,7 @@ def _ask(desk: Desk, at: Scope, kind: str) -> Asked:
         if kind in TAXED or toggles:
             with st.container(key="report-tax", horizontal=True, gap="medium", vertical_alignment="center"):
                 if kind in TAXED:
-                    _keep_valid("report_of", _FUNDS)
-                    preset("report_of", _FUNDS[0])
+                    settled("report_of", _FUNDS)
                     preset("report_strip", True)
                     out.of = _FUNDS[0] if kind == "Schedule 112A" else st.segmented_control("Of", _FUNDS, key="report_of", label_visibility="collapsed") or _FUNDS[0]
                     out.stripping = kind == "Unrealised capital gains" or st.toggle("Bonus stripping", key="report_strip", help="A loss on shares bought within "

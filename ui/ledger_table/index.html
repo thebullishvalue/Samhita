@@ -228,7 +228,7 @@ function draw() {
     const tr = el('tr'), td = el('td'), b = el('button', '', `Show all ${drawn.toLocaleString('en-IN')}`); b.type = 'button'; b.id = 'rest'; b.onclick = () => { every = true; draw(); };
     td.colSpan = A.columns.length; td.style.padding = 0; td.append(b); tr.append(td); out.push(tr);
   }
-  if (A.foot && shown) { const t = line(A.foot, 'foot'); t.cells[0].textContent = [].concat(A.foot.cells[A.columns[0].k])[0]; out.push(t); }
+  if (A.foot && shown) { const t = line(A.foot, 'foot'); const all = A.groups.reduce((n, g) => n + g.rows.length, 0), name = [].concat(A.foot.cells[A.columns[0].k])[0]; t.cells[0].textContent = name === 'Total' && shown < all ? `Total of all ${all.toLocaleString('en-IN')}` : name; out.push(t); }
   if (!shown) { const tr = el('tr'), td = el('td', 'none', asked.length ? 'Nothing matches the search.' : A.empty); td.colSpan = A.columns.length; tr.append(td); out.push(tr); }
   if (!A.groups.some(g => g.rows.length)) $('thead').hidden = true;         // nothing yet: its headings would head nothing
   body.replaceChildren(...out);

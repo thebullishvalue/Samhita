@@ -17,7 +17,7 @@ from core.strategy import CHOSEN
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
 from ui.components import render_empty_state, render_kpi_strip, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (LISTS, NONE, REFUSALS, a_year, apart, attempt, card, count, dated, day_of, forget, go, kinds, money, n_of, nothing_yet, own_days, percent, period, preset, rate, rupees, scope_family, scope_name, signed, today, tabs, title, tone, writable, year_start)
+from views.common import (LISTS, NONE, REFUSALS, a_year, apart, attempt, card, count, dated, day_of, forget, go, kinds, money, n_of, nothing_yet, own_days, percent, period, preset, rate, rupees, scope_family, scope_name, settled, signed, today, tabs, title, tone, writable, year_start)
 
 Quotes = dict[str, tuple[float, float]]
 
@@ -222,12 +222,7 @@ def shown_now(held: list[Holding], gone: list[Gone]) -> str:
     """Which of the lists is open. Its title is written before its buttons are drawn."""
     if not (held and gone):             # with nothing to choose between, no buttons
         return "Sold out" if gone else "Held"
-    s = st.session_state
-    preset("held_or_sold", "Held")
-    if s["held_or_sold"] not in LISTS:          # pressed again, the open one leaves none marked: it stays open
-        s["held_or_sold"] = s.get("_list", "Held")
-    s["_list"] = s["held_or_sold"]
-    return s["_list"]
+    return settled("held_or_sold", LISTS)
 
 
 def _colour(v: Decimal) -> str:

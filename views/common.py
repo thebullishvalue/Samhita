@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -381,8 +381,20 @@ def preset(key: str, value: Any) -> None:
 #: The lists of Holdings, the first of them open when nothing is said.
 LISTS = ("Held", "Sold out", "All")
 
+def settled(key: str, options: Sequence[str], first: str = "") -> str:
+    """The choice of a row of buttons, made good before they are drawn. Pressing the open one again leaves none marked: it stays open."""
+    s = st.session_state
+    first = first or options[0]
+    preset(key, first)
+    if s[key] not in options:
+        was = s.get("_marked", {}).get(key)
+        s[key] = was if s[key] is None and was in options else first
+    s["_marked"] = {**s.get("_marked", {}), key: s[key]}
+    return s[key]
+
+
 #: The choices that outlive their page: Streamlit forgets a widget's as soon as it is not drawn.
-_KEPT = ("perf_", "rep_", "report_", "risk_", "reg_", "held_or_sold")
+_KEPT = ("perf_", "rep_", "report_", "risk_", "reg_", "held_or_sold", "worth_window")
 
 
 def keep() -> None:
