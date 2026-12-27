@@ -125,7 +125,7 @@ def _return(desk: Desk, at: Scope, x: pf.Line, since: date, until: date, begun: 
     with right:
         def choose() -> None:
             with st.popover("Choose indices"):
-                st.multiselect("Set beside", list(desk.measures()), format_func=desk.measures().get, max_selections=_MOST, key=f"perf_beside_{desk.benchmark(at, scope_family(desk, at))}",
+                st.multiselect("Compare with", list(desk.measures()), format_func=desk.measures().get, max_selections=_MOST, key=f"perf_beside_{desk.benchmark(at, scope_family(desk, at))}",
                                placeholder="Up to five indices or blends", help="Which is this portfolio's own benchmark is chosen in Settings: open the portfolio there. Blends are made there too.")
         with card("perf-index", "Benchmark comparison", actions=choose) as it:
             _indices(x, lines, rate, how)
@@ -169,7 +169,7 @@ def _indices(x: pf.Line, lines: list[tuple], rate: float | None, how: str) -> No
     most = max((v for v in (rate, *(n[2] for n in lines)) if v is not None and v > 0), default=0)
     bar = (lambda v: None if v is None or not most else v / most if v > 0 else None)
     rows = [{"id": "you", "plain": True, "strong": True, "tone": {"rate": tone(rate or 0)}, "bar": {"rate": bar(rate)},
-             "cells": {"name": "Portfolio", "rate": say(rate), "ahead": ["", money(x.closing, 0)]}}]
+             "cells": {"name": "Portfolio", "rate": say(rate), "ahead": [NONE, money(x.closing, 0)]}}]
     rows += [{"id": n, "plain": True, "tone": {"rate": tone(v or 0), "ahead": tone(ahead)}, "dim": True, "bar": {"rate": bar(v)},
               "cells": {"name": [n, f"Index return {own}" if own != NONE else ""], "rate": say(v), "ahead": [signed(ahead, 0), money(stands, 0)]}} for n, own, v, stands, ahead in lines]
     ledger_table([dict(k="name", label="Benchmark"), dict(k="rate", label="Return", sub="A year (XIRR)" if how == "XIRR" else "Over the period", num=True, keep=True),

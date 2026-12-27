@@ -322,14 +322,14 @@ def _others(desk: Desk, held: set[int], days: tuple[date, date]) -> None:
         if st.button("Enter one by hand"):
             hand(desk)
             st.rerun()
-        with st.popover("Look through another time"):
+        with st.popover("Look up other dates"):
             assets = desk.assets()
             with st.form("ca-again", border=False):
                 asset = st.selectbox("Share", [None, *sorted(held, key=lambda k: assets[k]["name"].casefold())], format_func=lambda k: assets[k]["name"] if k else "Every share")
                 a, b = st.columns(2)
                 since = a.date_input("From", value=days[0], min_value=actions.FIRST, max_value=today(), format="DD/MM/YYYY")
                 until = b.date_input("To", value=today(), min_value=actions.FIRST, max_value=today(), format="DD/MM/YYYY")
-                if st.form_submit_button("Look", type="primary", width="stretch"):
+                if st.form_submit_button("Look up", type="primary", width="stretch"):
                     if since > until:
                         st.error("The first day is after the last.")
                     else:

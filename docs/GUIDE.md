@@ -189,7 +189,7 @@ family and portfolio, or type new names, read the preview, and import. Do the sa
 
 ### Bringing in a broker's trades
 
-*Update › Trades* takes a broker's trade file: Excel, CSV, or a web page saved under an Excel name. Zerodha's tradebook and Religare's trade book (*Trade History Cash*) are known. Any other
+*Update › Trades* takes a broker's trade book: Excel, CSV, or a web page saved under an Excel name. Zerodha's tradebook and Religare's trade book (*Trade History Cash*) are known. Any other
 file asks once which broker it is from and which column is which, and is kept as that broker's template.
 
 - A share's trades on one day become one purchase and one sale at their average price. A file that repeats some of
@@ -292,7 +292,7 @@ Every line opens what it names: press a portfolio, a family, a group, a goal, an
 
 ### If something goes wrong
 
-*Settings › The record* lists every change, and every earlier version of the record. Any of the latest 30 can be
+*Settings › Record* lists every change, and every earlier version of the record. Any of the latest 30 can be
 brought back, and a copy downloaded to keep; bringing one back is itself a save, so nothing is lost by it. Users, their passwords and rights, and
 the list of changes stay as they are now.
 

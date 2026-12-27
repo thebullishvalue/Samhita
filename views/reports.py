@@ -221,7 +221,7 @@ def _ask(desk: Desk, at: Scope, kind: str) -> Asked:
             first = desk.benchmark(at, scope_family(desk, at))
             _keep_valid("rep_beside", ["", *names])
             preset("rep_beside", "")
-            out.beside = next(cells).selectbox("Beside", ["", *names], format_func=lambda k: names.get(k, f"Its own: {names[first]}"), key="rep_beside") or first
+            out.beside = next(cells).selectbox("Compare with", ["", *names], format_func=lambda k: names.get(k, f"Its own: {names[first]}"), key="rep_beside") or first
         if under:
             _keep_valid("rep_under", pf.UNDER)
             preset("rep_under", "Absolute")
@@ -241,7 +241,7 @@ def _ask(desk: Desk, at: Scope, kind: str) -> Asked:
                     out.split = st.toggle(f"Open each to its {pf.INSIDE[out.by].lower()}s", key="rep_split")
                 else:
                     preset("rep_every", False)
-                    out.every = st.toggle("With what was sold out", key="rep_every")
+                    out.every = st.toggle("Include what was sold out", key="rep_every")
     return out
 
 
@@ -360,7 +360,9 @@ def _settings(desk: Desk, kind: str) -> None:
         if not mine:
             st.caption("None yet for this report.")
         name = st.text_input("Save these choices as", key=f"keep_name_{kind}", placeholder="A name", help="One that has this name already is replaced.")
-        if st.button("Save settings", disabled=not name.strip()):
+        if st.button("Save settings"):
+            if not name.strip():
+                return st.error("Give them a name.")
             attempt(lambda: desk.save_choices(kind, name, _choices()) or True, "Settings saved")
 
 
@@ -397,7 +399,7 @@ def _again(m: dict) -> dict:
 
 def _library(desk: Desk, at: Scope) -> None:
     taxed = at[0] != "strategy"         # tax is worked out on whole accounts
-    title("Reports", f"On {escape(scope_name(desk, at))}, for tax, review and the record.")
+    title("Reports", f"{sum(taxed or k not in TAXED for s in SHELVES.values() for k in s)} reports on {escape(scope_name(desk, at))}, each to read here or save as Excel, PDF or CSV.")
     made, saved = desk.made(), [s for s in desk.saved() if s["report"] in KINDS_OF]
     if not taxed:
         made, saved = [m for m in made if m["report"] not in TAXED], [s for s in saved if s["report"] not in TAXED]
@@ -442,7 +444,7 @@ def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
         st.button("Reports", icon=":material/arrow_back:", type="tertiary", key="to_reports", on_click=_back)
     with st.container(key="report-head", horizontal=True, vertical_alignment="bottom", gap="small"):
         with st.container(key="report-title", width="stretch"):
-            title(shown(kind), f"{next(k[kind] for k in SHELVES.values() if kind in k)}. For\u00a0{escape(name)}.")
+            title(shown(kind), f"{next(k[kind] for k in SHELVES.values() if kind in k)}.")
         _settings(desk, kind)
         save = st.container(key="report-save")
     ask = _ask(desk, at, kind)
@@ -454,7 +456,7 @@ def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
     if _empty(r) and not any(desk.txns(p) for p in desk.members(at)):
         return nothing_yet(desk, at)
     if _empty(r):
-        render_empty_state("Nothing to report", _why_empty(desk, at, kind, ask), eyebrow=shown(kind))
+        render_empty_state("Nothing to report", _why_empty(desk, at, kind, ask))
         return
     about, days = _heading(desk, at, name, r, ask, done)
     lines = len(r.rows) - r.total - len(r.strong)

@@ -508,7 +508,8 @@ def render_transactions(desk: Desk, at: Scope) -> None:
         return
     own = own_days("reg")
     named = "visible" if own else "collapsed"
-    one, left, middle, *rest = st.columns(3 + 2 * own)
+    with st.container(key="reg-controls"):
+        one, left, middle, *rest = st.columns(3 + 2 * own)
     # Both boxes keep their choice while other pages are open; one that this portfolio does not have is dropped.
     offered = {"reg_share": sorted(names, key=lambda a: names[a].casefold()), "reg_kind": [k for k in KINDS if any(r["kind"] == k for r in rows)]}
     for key, options in offered.items():
@@ -560,7 +561,7 @@ def _on_these(desk: Desk, rows: list[dict], every: bool) -> None:
     def go_(**what) -> None:
         _ask(**what)
         _shut()
-    with st.container(horizontal=True, horizontal_alignment="right"), _slot(), st.popover(("The one shown" if n == 1 else f"All {n:,} shown") if every else f"The {n:,} you may change"):
+    with st.container(horizontal=True, horizontal_alignment="right"), _slot(), st.popover(f"Change {'this one' if n == 1 else f'these {n:,}' if every else f'{n:,} of these'}"):
         if left_out:
             st.button(f"Count the charges of {len(left_out):,} in cost", key="these_in", type="tertiary", width="stretch", on_click=go_, kwargs={"kind": "charges", "txns": left_out, "on": True})
         if counted:
@@ -631,7 +632,9 @@ def _strategy_form(desk: Desk, at: Scope, tid: int) -> None:
         st.caption(f"{'All' if not now else count(dec(now))} of them belong to it already.")
         if st.button("Take it out"):
             attempt(lambda: desk.unassign(have[name], [tid]), "Removed")
-    if st.button("Save", type="primary", width="stretch", disabled=not name):
+    if st.button("Save", type="primary", width="stretch"):
+        if not name:
+            return st.error("Choose a strategy or goal, or type a new name.")
         there = next((k for n, k in have.items() if n.casefold() == " ".join(name.split()).casefold()), None)
         attempt(lambda: desk.assign(there or desk.save_strategy(family, name), [tid], qty), "Added")
 
@@ -664,7 +667,7 @@ def _pick(desk: Desk, label: str, key: str, asset: int | None = None, **kw) -> s
     return st.selectbox(label, names, index=start, accept_new_options=True, placeholder="Choose, or type a new name", key=key, **kw)
 
 
-@st.dialog("Contract note", width="large")
+@st.dialog("Buy or sell", width="large")
 def _note_form(desk: Desk, at: Scope, asset: int | None) -> None:
     a, b, c = st.columns([2, 1.2, 1.6])
     with a:
@@ -729,7 +732,7 @@ def _note_form(desk: Desk, at: Scope, asset: int | None) -> None:
                 st.rerun(scope="fragment")
         done = attempt(lambda: desk.add_note(pid, day, lines, broker=broker, contract=contract, settlement=settlement,
                                              count_stt=count_stt, spread=spread, **levies),
-                       "Contract note saved", rerun=False, undo=desk)
+                       f"{n_of(len([x for x in lines if x['asset']]) or 1, 'trade')} saved", rerun=False, undo=desk)
         if done:
             _clear("note_", "_note_warn")
             st.rerun()
@@ -938,7 +941,9 @@ def _join_form(desk: Desk, aid: int) -> None:
     others = {k: a["name"] for k, a in desk.assets().items() if k != aid}
     into = st.selectbox("The other one", list(others), index=None, format_func=others.get, placeholder="Choose", key=f"share_into_{aid}")
     st.caption(JOIN_NOTE)
-    if st.button("Join the two", disabled=into is None):
+    if st.button("Join the two"):
+        if into is None:
+            return st.error("Choose the other share.")
         attempt(lambda: join(desk, aid, into), "Shares joined")
 
 

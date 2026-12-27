@@ -252,7 +252,7 @@ not apply, or says is right is remembered and not asked again. Many short sales 
 | **Brokers** | The accounts kept on the portfolios' forms, seen by broker, with how far each is in; nothing is entered here. File templates: how each broker's file is read |
 | **People** | Who may see and do what |
 | **Reports** | The name and address printed on them |
-| **The record** | History of changes, a copy to keep, earlier versions |
+| **Record** | History of changes, a copy to keep, earlier versions |
 
 **Your name**, at the foot of the rail: password, Paper or Slate, sign out.
 
@@ -323,7 +323,7 @@ Nothing is lost. Every page, tab and button of 3.3.3, and its place.
 | · Reconcile | *Update* › Check with broker |
 | · Users | Settings › People |
 | · Reports' heading | Settings › Reports |
-| · History, copy, versions | Settings › The record |
+| · History, copy, versions | Settings › Record |
 | · My account | Your name |
 | **Rail** · family and portfolios | Header chooser |
 | · Sensex, Nifty | Overview, beside today's change |

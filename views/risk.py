@@ -240,7 +240,7 @@ def _by_month(table: dict[int, list[float | None]], value: pd.Series) -> None:
     part = first.year if (first.month, first.day) > (1, 5) else None
     body = "".join(f'<tr><th scope="row">{y}{"*" if y == part else ""}</th>{"".join(cell(v, i == 12) for i, v in enumerate(row))}</tr>' for y, row in reversed(table.items()))
     with card("risk-months", "Monthly returns", meta="Per cent", note=f"* {part} counts from {first:%d %b}." if part else ""):
-        st.markdown(f'<div class="months" tabindex="0" role="region" aria-label="Return of each month"><table><thead><tr><th></th>{"".join(f"<th>{m}</th>" for m in _MONTHS)}<th>Year</th></tr></thead>'
+        st.markdown(f'<div class="months{" late" if value.index[-1].month > 6 else ""}" tabindex="0" role="region" aria-label="Return of each month"><table><thead><tr><th></th>{"".join(f"<th>{m}</th>" for m in _MONTHS)}<th>Year</th></tr></thead>'
                     f"<tbody>{body}</tbody></table></div>", unsafe_allow_html=True)
 
 

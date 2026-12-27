@@ -94,7 +94,7 @@ expression, case-insensitive).
   names for one share, a broker's check that differs, strategies, and five people: owner, admin, one who may change, one who may
   only read, one with nothing. Then open each menu and form, save, edit, delete and undo, bring in a file of each kind (a wrong
   one too), look up corporate actions, and press Back, Forward and refresh. Open it with an empty store and with none as well.
-- **Pragyam:** set the analysis date to a past one (`RAIL_DATE=2026/09/15`, year first), or Performance and Style Attribution have
+- **Pragyam:** set the analysis date to a past one (`RAIL_DATE=15/09/2026`, day first as the field shows it), or Performance and Style Attribution have
   no history and are never drawn.
 - **Terminal:** try a share, one with loss years, an index and a coin (RELIANCE, IDEA, NIFTY, BTCUSD).
 - **Nivesa:** coupon tracking is off in the sample book, so the tick table is not drawn. Open the app once (it makes
@@ -102,7 +102,7 @@ expression, case-insensitive).
   shows its form only after a security is chosen. `NIVESA_PASSWORD` turns on the sign-in screen; the landing page is for an
   empty ledger only, after signing in (4.9.0).
 - **Tattva:** Universe holds the board and opens without a run, at `/universe`. Targets have addresses: `/?target=Gold`.
-- **Vaaydo, Sanket:** their charts are in later tabs. `touch.js` needs `TAB=` with the tab's words, after a run that has results.
-- **Vyāpti:** run NSE ALL and the ETF 30 as well as the default universe.
+- **Vaaydo, Sanket:** they have no page list, so `rail.js` finds nothing and times out: skip it. Their charts are in later tabs. `touch.js` needs `TAB=` with the tab's words, after a run that has results.
+- **Vyāpti:** run NSE ALL and the ETF 30 (India Indexes, then ETF 30) as well as the default universe.
 - If the owner's sheet is not available, a synthetic stand-in checks layout, format and colour. Say in the
   report that the numbers were synthetic.

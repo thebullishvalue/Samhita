@@ -34,7 +34,7 @@ td.name { min-width:min(200px, 40vw); max-width:360px; white-space:normal; overf
 .pick { font:500 14px/1.4 Inter,system-ui,sans-serif; color:var(--ink); } 
 .act { font:500 14px/1 Inter,system-ui,sans-serif; color:var(--accent); padding:6px 10px; border:1px solid var(--line); border-radius:5px; white-space:nowrap; }
 .act { margin:-4px 0; display:inline-block; }     /* its words stand on the row's own line */
- body.small .act { padding:10px 12px; margin:-8px 0; }
+ body.small .act { padding:10px 12px; margin:-8px 0; } body.small #menu button { padding:12px 10px; line-height:20px; }      /* a thumb's height */
 td.wrap { white-space:normal; min-width:260px; font:14px/1.5 Inter,system-ui,sans-serif; color:var(--dim); }
 body.small td.wrap { min-width:92px; }
 .flex { display:flex; gap:4px; align-items:flex-start; }
@@ -62,12 +62,12 @@ body.small th { white-space:normal; } body.small th.line { white-space:nowrap; }
 @media (min-width:480px) { body.small th { white-space:nowrap; } }      /* half a wide page has the room */
 body.small #q { max-width:none; }
 /* Wider than its frame, and so moved sideways: the names stay where they are, and get their room. */
-body.wide td.name, body.wide th:first-child { position:sticky; left:0; z-index:1; border-right:1px solid var(--line); min-width:200px; } body.wide th:first-child, body.wide tr.foot td.name { z-index:3; }
+body.wide:not(.tight) :is(th, td) { padding-left:12px; padding-right:12px; } body.wide :is(th, td):first-child:first-child { padding-left:16px; } body.wide :is(th, td):last-child:last-child { padding-right:16px; } body.wide td.name, body.wide th:first-child { position:sticky; left:0; z-index:1; border-right:1px solid var(--line); min-width:200px; } body.wide th:first-child, body.wide tr.foot td.name { z-index:3; }
 body.small td.name { min-width:0; width:100%; } .up small.down, small.down { color:var(--down); } small.up { color:var(--up); }
 body.small td.name small { white-space:normal; } body.small tr.kid td.name { padding-left:46px; } body.small tr.kid.in td.name { padding-left:58px; }
 body.small tr.detail { display:table-row; } body.small tr.detail td { white-space:normal; padding-left:46px; } body.small tr.detail.in td { padding-left:58px; }
 tr.told td { border-bottom:0; } body.small tr.told td { padding-bottom:4px; } body.small tr.told .act { margin-bottom:0; }
-body.small tr.tell td { white-space:normal; padding:0 8px 10px 46px; font:14px/1.45 Inter,system-ui,sans-serif; color:var(--dim); }
+body.small tr.tell td { white-space:normal; padding:0 16px 10px 46px; font:14px/1.45 Inter,system-ui,sans-serif; color:var(--dim); }
 body.small tr.tell.in td { padding-left:58px; } body.small tr.tell.plain td { padding-left:8px; } body.small tr.tell.in.plain td { padding-left:58px; }
 body.small .more, body.small .open { width:34px; height:34px; line-height:34px; margin-top:-7px; margin-bottom:-7px; }
 body.small .pick { position:relative; overflow-wrap:anywhere; } body.small button.pick::before { content:""; position:absolute; inset:-10px -6px; }     /* a thumb's room, without moving the name off its figures' line */
@@ -97,8 +97,9 @@ const FEW = 40;                 // rows drawn at once on a phone, where the tabl
 let last = '', A = null, every = false, sort = null, shut = new Set(), open = new Set(), menu = null, menuFor = null, small = null;
 const $ = s => document.querySelector(s);
 const send = (type, more) => parent.postMessage({ isStreamlitMessage: true, type, ...more }, '*');
-// A dot never starts a line: it stays with the words it ends.
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text).replace(/ · /g, '\u00a0· '); return e; };
+// A dot never starts a line: it stays with the words it ends. A date, its time, and a quantity and its number are never parted.
+const unparted = t => String(t).replace(/ · /g, '\u00a0· ').replace(/\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})\b(?: (?=\d\d:\d\d))?/g, (a, d, m, y) => `${d}\u00a0${m}\u00a0${y}${a.endsWith(' ') ? '\u00a0' : ''}`).replace(/\b(quantity) (?=\d)/gi, '$1\u00a0');
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = unparted(text); return e; };
 const press = (act, row) => { shutMenu(); send('streamlit:setComponentValue', { dataType: 'json', value: { act, row, n: Date.now() + Math.random() } }); };
 
 const words = s => /^[A-Za-z]|[a-z]{4}/.test(s ?? '');      // "Long term", "300 long term"; not a figure, a date or a dash
@@ -243,7 +244,7 @@ function size() {
   document.body.classList.remove('snug', 'tight', 'wide');      // a little too wide: closer together before it has to be moved sideways
   $('#wrap').style.maxHeight = small ? 'none' : A.tall + 'px';
   const wide = () => !small && $('#wrap').scrollWidth > $('#wrap').clientWidth;
-  document.body.classList.toggle('snug', wide()); if (wide()) { document.body.classList.remove('snug'); document.body.classList.add('tight'); } document.body.classList.toggle('wide', wide());
+  document.body.classList.toggle('snug', wide()); if (wide()) { document.body.classList.remove('snug'); document.body.classList.add('tight'); } if (wide()) { document.body.classList.remove('tight'); document.body.classList.add('wide'); }      // moved sideways all the same: then nothing is gained by crowding it
   let h = ($('#bar').hidden ? 0 : $('#bar').offsetHeight) + $('#wrap').offsetHeight + 1;      // with the scrollbar, where the browser gives it room of its own
   if (menu) h = Math.max(h, menu.offsetHeight + 16);
   send('streamlit:setFrameHeight', { height: h });

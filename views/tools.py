@@ -411,7 +411,7 @@ def _brokers(desk: Desk) -> None:
         key = p["id"], c["code"] if c else ""
         day = date.fromisoformat(upto[key]) if upto.get(key) else None
         return {"id": f"{p['id']}:{c['id'] if c else ''}", "find": f"{p['name']} {c['broker']} {c['code']}" if c else p["name"],
-                "cells": {"place": [p["name"], p["family"] if several else ""], "code": (c["code"] or "Not known yet") if c else "None", "upto": f"{day:%d %b %Y}" if day else "—", "last": when(last[key]) if key in last else "—"},
+                "cells": {"place": [p["name"], p["family"] if several else ""], "code": (c["code"] or "Not known yet") if c else "—", "upto": f"{day:%d %b %Y}" if day else "—", "last": when(last[key]) if key in last else "—"},
                 "sort": {"upto": day.toordinal() if day else 0, "last": last.get(key, "")}}
     by: dict[str, list] = {}
     held = desk.clients()

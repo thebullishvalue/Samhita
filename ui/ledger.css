@@ -476,3 +476,39 @@ html body .stApp .st-key-ledger-toolbar [data-testid="stElementContainer"]:has([
 }
 /* What a file says, before it is brought in. */
 [class*="st-key-plain-"] { border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; background: var(--surface-1); }
+
+/* ── 5.5.0 ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+/* Five places in Settings on a phone: the last was cut in half at the edge, even when it was the one open. */
+@media (max-width: 480px) { [class*="st-key-tabs-"] [data-testid="stButtonGroup"] > div { gap: clamp(10px, 3.4vw, 14px) !important; } }
+@media (max-width: 340px) { [class*="st-key-tabs-"] [data-testid="stButtonGroup"] > div { gap: 6px !important; } }
+/* The sections of Update are as tall as the tallest: beside a date in two lines the others stopped short, and the mark of the open one with them. */
+.st-key-sections > *, .st-key-sections [class*="st-key-section-"] { display: flex !important; flex-direction: column; align-self: stretch !important; height: auto !important; }
+.st-key-sections :is([class*="st-key-section-"], [data-testid="stElementContainer"], [data-testid="stButton"]) { flex: 1 1 auto !important; }
+.st-key-sections :is([data-testid="stElementContainer"], [data-testid="stButton"]) { display: flex !important; flex-direction: column; height: auto !important; }
+html body .stApp .st-key-sections button { flex: 1 1 auto; height: auto !important; align-items: flex-start !important; }
+/* The way to mend a figure stands beside the words, not on a line of its own. */
+@media (min-width: 641px) { .st-key-quiet { flex-wrap: nowrap !important; } .stApp .st-key-quiet > [data-testid="stElementContainer"]:has(button) { flex: 0 0 auto !important; } }
+/* Two shelves and one: the row is filled, where a third of the page stood empty beside a rail. */
+.st-key-report-shelves [data-testid="stColumn"] { flex-grow: 1 !important; }
+/* Beside a rail on a tablet the choices of a page keep to one line. */
+@media (min-width: 641px) and (max-width: 1100px) {
+    :is(.st-key-perf-controls, .st-key-reg-controls) [data-testid="stColumn"] { flex: 1 1 150px !important; min-width: 150px !important; }
+    .st-key-perf-controls [data-testid="stColumn"]:not(:has([data-testid="stElementContainer"])) { display: none !important; }
+}
+/* What is not chosen yet is not as dark as what is. */
+@layer family-inputs {
+    html body [data-testid="stSelectbox"] [data-baseweb="select"] > div > div:first-child > div:nth-child(2):not([value], :has(input)) { color: var(--ink-tertiary) !important; margin-left: -2px !important; }
+}
+[class*="st-key-note-line-"] { border-color: var(--line) !important; }
+html body .stApp [class*="st-key-head-whose"] button[aria-expanded="true"] p span { color: var(--ink-secondary) !important; }
+/* A year's return stays in sight while its months move under it; late in a year the newest months are what is seen first. */
+.months :is(thead, tbody) :is(th, td):last-child { position: sticky; right: 0; background: var(--surface-1); border-left: 1px solid var(--line) !important; }
+.months thead th:first-child { position: sticky; left: 0; background: var(--surface-1); z-index: 1; }
+@media (max-width: 1100px) { .months.late { direction: rtl; } .months.late table { direction: ltr; } }
+/* A thumb's 44px for the two buttons at the ends of the header; the signs stay where they were. */
+@media (pointer: coarse) {
+    .stApp:is(:has(.st-key-head), :has([data-testid="stForm"] input[type="password"])) [data-testid="stExpandSidebarButton"] { width: 44px !important; height: 44px !important; min-width: 44px; margin-left: -2px; }
+}
+@media (pointer: coarse) and (max-width: 480px) {
+    html body .stApp .st-key-head-add [data-testid="stPopoverButton"]:is(*, :hover, :focus, :active) { width: 44px; min-width: 44px; min-height: 44px; }
+}

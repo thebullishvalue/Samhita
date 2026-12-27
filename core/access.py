@@ -84,6 +84,8 @@ class Guard:
 
 def sign_in(con: sqlite3.Connection, guard: Guard, email: str, password: str) -> int:
     name = email.strip().lower()[:254]
+    if not name or not password:
+        raise AccessError("Enter your email and your password.")
     guard.allow(name)
     row = con.execute("SELECT id, password FROM user WHERE email=? AND active=1", (name,)).fetchone()
     if not check_secret(password, row["password"] if row else None):

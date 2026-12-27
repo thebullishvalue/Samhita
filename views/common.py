@@ -267,16 +267,21 @@ def tabs(place: str, only: Iterable[str] | None = None) -> str:
     st.session_state[f"tab_{place}"] = now
     n = st.session_state.get("_tab_n", 0)
     with st.container(key=f"tabs-{place}"):
-        pick = st.segmented_control("View", shown, default=now, key=f"tabs_{place}_{now}_{n}", label_visibility="collapsed")
+        pick = st.segmented_control("View", shown, format_func=lambda t: t.removeprefix("The ").capitalize(), default=now, key=f"tabs_{place}_{now}_{n}", label_visibility="collapsed")
     if pick != now:                     # drawn anew under another name, so that pressing the open one does not leave none marked
         st.session_state[f"tab_{place}"], st.session_state["_tab_n"] = pick or now, n + 1
         st.rerun()
     return now
 
 
+def unparted(said: str) -> str:
+    """A day stays on one line: "28 Dec" ended one and "2026" began the next."""
+    return re.sub(r"\b(\d\d) ([A-Z][a-z]{2}) (\d{4})\b", "\\1\u00a0\\2\u00a0\\3", said)
+
+
 def title(name: str, answer: str = "") -> None:
     """The head of every page: its name, and one sentence in the record's own figures. ``answer`` is markup; names in it are escaped by the caller."""
-    st.markdown(f'<div class="page-title"><h1>{escape(name)}</h1>{f"<p>{answer}</p>" if answer else ""}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="page-title"><h1>{escape(name)}</h1>{f"<p>{unparted(answer)}</p>" if answer else ""}</div>', unsafe_allow_html=True)
 
 
 def dates_below(fig) -> None:
@@ -321,7 +326,7 @@ def card(key: str, name: str = "", *, context: str = "", meta: str = "", marks: 
             st.markdown(heading(name, context=context, meta=meta, marks=marks), unsafe_allow_html=True)
         yield it
         if it.note:
-            st.markdown(f'<div class="card-note">{_glue(it.note)}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="card-note">{unparted(_glue(it.note))}</div>', unsafe_allow_html=True)
 
 
 def plain_table(rows: list[dict[str, str]], key: str, *, tall: int = 360, fold: int = 700) -> None:
@@ -351,7 +356,7 @@ def nothing_yet(desk: Desk, at: Scope | None) -> None:
         if not desk.is_admin:
             return render_empty_state("Nothing is open to you yet", "Whoever added you chooses which portfolios you may see.")
         with st.container(key="empty"):
-            render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or a broker's trade file, and its portfolio is made with it. "
+            render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or a broker's trade book, and its portfolio is made with it. "
                                "Or add a portfolio, and enter its trades by hand.")
             with st.container(key="begin-ways", horizontal=True):
                 if st.button("Import files", type="primary", key="begin"):
@@ -370,7 +375,7 @@ def nothing_yet(desk: Desk, at: Scope | None) -> None:
         return
     may = bool(writable(desk, "import"))
     with st.container(key="empty"):
-        render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or a broker's trade file; or press <strong>Add</strong> to enter one by hand. "
+        render_empty_state("Nothing is recorded here yet", "Import MProfit's transaction export, or a broker's trade book; or press <strong>Add</strong> to enter one by hand. "
                            "What is held, what it cost and what it earned all follow from it." if may else "It fills once whoever keeps this portfolio enters its transactions.", eyebrow=name)
         if may and st.button("Import files", type="primary", key="begin"):
             go("update", "Trades")

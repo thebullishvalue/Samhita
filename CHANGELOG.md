@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.5.0] - 2026-12-28
+### Fixed
+- **Settings on a phone: the fifth tab was cut in half** at the edge, even when it was the open one. All five fit now, and it is called *Record*.
+- **Forms opened with the keyboard on a button**, at times on *Delete* or *Undo*, so that Enter pressed it. A form now opens on itself, and Tab goes to its first field.
+- **Reports wider than the page** were squeezed as well as scrolled, and figures all but touched the next column's dates. They have room again.
+- **Monthly returns on a phone** opened on January, with the newest months and the year out of sight. The year stays in view, and late in a year the newest months come first.
+- **On a tablet** the third shelf of Reports left a hole beside it, the choices on Performance and Transactions took two lines, and the sections of Update were of unequal height.
+- **Dates and quantities no longer break** over two lines ("28 Dec" and "2026").
+- **Signing in with nothing filled in** said the password was not right. It says what is missing, and is not counted as a wrong try.
+- **On a phone** the menus of a line, and the two buttons at the ends of the header, are large enough for a thumb; the sentences under *Unresolved* no longer run to the panel's edge.
+- **A choice not made yet** was as dark as one that was made.
+### Changed
+- **Buttons say what they do.** *All 120 shown* is *Change these 120*, *Look through another time* is *Look up other dates*, *Take it out again* is *Undo this import*, *Beside* is *Compare with*, and *With what was sold out* is *Include what was sold out*. *Buy or sell* opens a form of that name, not *Contract note*.
+- **Save is always there to press**, and says what is missing. In four forms it was grey without a reason.
+- **Said once:** a report no longer names the portfolio that the header names, an empty one no longer repeats its own title, and *Items to resolve* no longer repeats the count above it.
+- **Resolve** stands beside the sentence it belongs to.
+
 ## [v5.4.9] - 2026-12-28
 ### Fixed
 - **A share the broker calls by another name was counted twice.** Where the record has one name, the broker's file another, and no list has the old one, trades already here were offered as new. Now the trades themselves tell: the same quantity for the same amount on the same days is the same share. Each is said in the file's panel with a tick that can be taken off, and the name is kept for the next file.

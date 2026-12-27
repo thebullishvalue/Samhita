@@ -228,8 +228,10 @@ def blend_form(desk: Desk, bid: int | None) -> None:
     parts = {c: st.number_input(f"{indices.NAMES[c]}, %", 0.0, 100.0, float(r["parts"].get(c, 0)), 5.0, key=f"{k}{c}") for c in chosen}
     total = sum((Decimal(str(v)) for v in parts.values()), Decimal(0))
     if chosen:
-        st.caption(f"Total {total.normalize():f}%." + ("" if total == 100 else " It must make 100%.") + (" Choose at least two." if len(chosen) < 2 else ""))
-    if st.button("Save", type="primary", width="stretch", disabled=total != 100 or len(chosen) < 2):
+        st.caption(f"Total {total.normalize():f}%." + ("" if total == 100 else " It must make 100%.") )
+    if st.button("Save", type="primary", width="stretch"):
+        if total != 100 or len(chosen) < 2:
+            return st.error("Choose at least two indices." if len(chosen) < 2 else "The parts must make 100%.")
         attempt(lambda: desk.save_blend(name, parts, bid), "Blend saved")
     if bid:
         used = sum(v == f"blend:{bid}" for v in desk.benchmarks().values())

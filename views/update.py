@@ -18,7 +18,7 @@ from core.ledger import Desk
 from ui.components import render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
 from views import actions, importing, reconcile
-from views.common import TABS, attempt, card, count, go, money, n_of, nothing_yet, tab_now, title, writable
+from views.common import TABS, attempt, card, count, go, money, n_of, nothing_yet, tab_now, title, unparted, writable
 from views.portfolio import JOIN_NOTE, _md, join, listed
 
 TRADES, ACTIONS, CHECK, SETTLE = TABS["update"]
@@ -190,7 +190,7 @@ def _sections(s: State, open_: str, may: list[str]) -> None:
                 continue
             waits = t == ACTIONS and s.approve or t == SETTLE and s.lines
             with st.container(key=f"section-{n}{'-on' if t == open_ else ''}{'-waits' if waits else ''}"):
-                st.button(f"{t} :gray[{s.said.get(t) or ' '}]", key=f"section_{n}", type="tertiary", width="stretch", on_click=choose, args=(t,))
+                st.button(f"{t} :gray[{unparted(s.said.get(t) or ' ')}]", key=f"section_{n}", type="tertiary", width="stretch", on_click=choose, args=(t,))
 
 
 def render(desk: Desk, quotes: dict) -> None:
@@ -260,7 +260,7 @@ def _settle(desk: Desk, quotes: dict) -> None:
         groups.append({"id": g, "label": g, "cells": {"name": [g, n_of(len(some), "item")], "left": money(lost, 0) if (lost := sum((x.left for x in some), ZERO)) else ""}, "rows": [
             {"id": x.id, "plain": True, "when": x.say + (f". ₹{money(x.left, 0)} is left out of the gains." if x.left else ""), "find": f"{x.name} {x.place}", "nomenu": not x.skip, "can": ["skip"] if x.skip else [],
              "sort": {"left": float(x.left)}, "cells": {"name": [x.name, x.place], "say": x.say, "left": money(x.left, 0) if x.left else "", "do": x.press}} for x in some]})
-    with card("settle", "Items to resolve", meta=n_of(len(lines), "item")):
+    with card("settle", "Items to resolve"):
         pressed = ledger_table(_COLUMNS, groups, key="settle", menu=_MENU, search="Search these" if len(lines) > 12 else "", tall=700)
     if any(x.group == SALES for x in lines) and (found := actions.waiting(desk)) and any(d.kind in ("BONUS", "SPLIT") for d in found.new):
         st.caption("Bonuses or splits wait to be approved. They may be what was sold: approve them first.")
@@ -284,14 +284,17 @@ def join_form(desk: Desk, drop: int, keep: int) -> None:
         attempt(lambda: join(desk, drop, keep) or True, "Shares joined")
 
 
-@st.dialog("Take it out again")
 def undo_form(desk: Desk, what: str, key: int) -> None:
+    st.dialog("Undo this import" if what == "import" else "Undo these entries")(_undo_form)(desk, what, key)
+
+
+def _undo_form(desk: Desk, what: str, key: int) -> None:
     rows = desk.imports() if what == "import" else desk.tasks()
     r = next((r for r in rows if r["id"] == key and not r["undone_at"]), None)
     if r is None:
         st.write("That was already undone.")
         return
-    st.markdown(f"**{r['added']:,}** record{'' if r['added'] == 1 else 's'} from {_md(r['file'] if what == 'import' else r['what'])}"
+    st.markdown(f"**{r['added']:,}** transaction{'' if r['added'] == 1 else 's'} from {_md(r['file'] if what == 'import' else r['what'])}"
                 + (f", in {_md(r['portfolio'])}" if what == "import" else "") + ".")
     st.caption("What you have changed in them since goes too. The file can be brought in again." if what == "import" else "Those the exchange listed are found again, and wait to be approved.")
     if odd := desk.stranded(desk.brought("import" if what == "import" else "task", key)):
