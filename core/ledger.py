@@ -985,6 +985,55 @@ class Desk(Marks):
         then = {"BONUS": " It would stand here as shares that cost nothing.", "SPLIT": " It would change nothing."}.get(kind, "")
         return f"{name} was not held on {day:%d %b %Y} in {self.portfolio(pid)['name']}. Check the share and the date.{then}"
 
+    def stranded(self, drop: Iterable[int] = (), put: Iterable[tuple[int, Txn]] = ()) -> str:
+        """What a change would do to sales on record: those left with no purchase behind them, in words, or nothing. ``put``: a portfolio and what
+        would stand in it, an id of none for what is new; ``drop``: what would go. Nothing is changed here."""
+        gone, put = set(drop), list(put)
+        pairs = {r["pair"] for i in gone if (r := self.record.con.execute("SELECT pair FROM txn WHERE id=?", (i,)).fetchone()) and r["pair"]}
+        for pair in pairs:              # the other half goes with it
+            gone |= {r["id"] for r in self.record.con.execute("SELECT id FROM txn WHERE pair=?", (pair,))}
+        out = []
+        for pid in [p["id"] for p in self.portfolios()]:
+            new, had = [replace(t, id=t.id or 10 ** 12 + i) for i, (p, t) in enumerate(put) if p == pid], self.txns(pid)
+            if not new and not any(t.id in gone for t in had):
+                continue
+            then = engine.run(sorted([t for t in had if t.id not in gone] + new, key=lambda t: (t.date, t.id)), None, not self.portfolio(pid)["trading"])
+            was: dict[int, Decimal] = defaultdict(lambda: ZERO)
+            more: dict[int, Decimal] = defaultdict(lambda: ZERO)        # of each share: what was missing already may only have moved to another sale
+            for s in self.book(pid).shorts:
+                was[s.sale_id] += s.qty
+                more[s.asset] -= s.qty
+            now: dict[int, list] = {}
+            for s in then.shorts:
+                now.setdefault(s.sale_id, [s, ZERO])[1] += s.qty
+                more[s.asset] += s.qty
+            out += [(s, q - was[i]) for i, (s, q) in now.items() if q > was[i] and more[s.asset] > 0 and i < 10 ** 12]
+        if not out:
+            return ""
+        names, out = self.assets(), sorted(out, key=lambda x: x[0].sold)
+        if len(out) == 1:
+            from core.reports import indian
+            s, q = out[0]
+            whole, dot, part = text(q).partition(".")
+            return f"{indian(int(whole), 0)}{dot}{part} of the {names[s.asset]['name']} sold on {s.sold:%d %b %Y} would have no purchase behind them, and be left out of the gains."
+        first = ", ".join(f"{names[s.asset]['name']} on {s.sold:%d %b %Y}" for s, _ in out[:3])
+        return f"{len(out)} sales would have no purchase behind them, in whole or part, and be left out of the gains: {first}{f' and {len(out) - 3} more' if len(out) > 3 else ''}."
+
+    def brought(self, what: str, key: int) -> list[int]:
+        """The transactions that an import, or a task of corporate actions, brought in."""
+        column = {"import": "import_id", "task": "task_id"}[what]
+        return [r["id"] for r in self.record.con.execute(f"SELECT id FROM txn WHERE {column}=?", (key,))]
+
+    def takes(self, pid: int, day: date, lines: Iterable[tuple[str, str, Any]], ratio: Decimal | None = None) -> str:
+        """The same, of entries of one day not yet made, (kind, share, quantity): a sale of later may have needed the shares they take."""
+        ids, put = {a["name"].casefold(): k for k, a in self.assets().items()}, []
+        for kind, name, qty in lines:
+            aid = ids.get(" ".join(name.split()).casefold())
+            if aid is not None and kind in ("BUY", "SELL", "BUYBACK", "WRITE_OFF", "TRANSFER_OUT", "MERGER", "SPLIT"):
+                n = self.book(pid, day).held(aid)[0] if kind == "MERGER" else dec(qty)
+                put.append((pid, Txn(0, day, kind, aid, n, link=-1 if kind == "MERGER" else None, ratio=ratio)))
+        return self.stranded(put=put) if any(t.kind != "BUY" for _, t in put) else ""
+
     def edit(self, tid: int, *, day: date, qty: Any, price: Any, amount: Any, note: str = "", ratio: Any = None,
              tds: Any = None) -> None:
         def change(con):

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from html import escape
@@ -707,7 +707,7 @@ def _note_form(desk: Desk, at: Scope, asset: int | None) -> None:
     if about != entered:                # what was warned of has been changed since: looked at afresh
         warn = ""
     if warn:
-        st.warning(warn)
+        st.warning(_md(warn))
     if st.button("Save anyway" if warn else "Save", type="primary", width="stretch"):
         if pid is None:
             st.error("Choose a portfolio.")
@@ -720,6 +720,8 @@ def _note_form(desk: Desk, at: Scope, asset: int | None) -> None:
                 st.error(str(e))
                 return
             said = [f"More of {', '.join(short)} is sold than was held on that day."] * bool(short)
+            if not short and (later := desk.takes(pid, day, [(x["side"], x["asset"], x["qty"]) for x in lines if x["asset"]])):
+                said.append(later)
             said += [f"{', '.join(free)} has no price."] * bool(free)
             if said:
                 st.session_state["_note_warn"] = (entered, " ".join(said))
@@ -805,7 +807,10 @@ def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | 
             return
         if not warn and any(str(v or "").strip() for v in given.values()):          # left empty, it is refused below
             try:
+                new, old = dec(given.get("new")), dec(given.get("old"))
                 odd = desk.doubt(pid, kind, name, given.get("qty"), day)
+                if not odd and (kind != "SPLIT" or new and old):
+                    odd = desk.takes(pid, day, [(kind, name, given.get("qty"))], new / old if old else None)
             except EntryError as e:
                 st.error(str(e))
                 return
@@ -967,7 +972,24 @@ def _edit_form(desk: Desk, at: Scope, tid: int) -> None:
     ratio = st.text_input("New shares for each old one", r["ratio"]) if r["kind"] == "SPLIT" else None
     tds = st.text_input("Tax deducted", r["tds"]) if r["kind"] in ("DIVIDEND", "DISTRIBUTION") else None
     note = st.text_input("Note", r["note"])
-    if st.button("Save", type="primary", width="stretch"):
+    entered = repr((tid, day, qty, ratio))
+    about, warn = st.session_state.get("_edit_warn") or ("", "")
+    if about != entered:
+        warn = ""
+    if warn:
+        st.warning(_md(warn))
+    if st.button("Save anyway" if warn else "Save", type="primary", width="stretch"):
+        if not warn and entered != repr((tid, date.fromisoformat(r["date"]), r["qty"], r["ratio"] if ratio is not None else None)):
+            try:
+                was = next(t for t in desk.txns(r["portfolio_id"]) if t.id == tid)
+                odd = desk.stranded([tid], [(r["portfolio_id"], replace(was, date=day, qty=dec(qty), ratio=dec(ratio) if ratio is not None else was.ratio))])
+            except EntryError as e:
+                st.error(str(e))
+                return
+            if odd:
+                st.session_state["_edit_warn"] = (entered, odd)
+                st.rerun(scope="fragment")
+
         def work():
             now = amount
             if r["kind"] in _PRICED and not (price.strip() and amount.strip()):
@@ -990,6 +1012,8 @@ def _delete_form(desk: Desk, at: Scope, tid: int) -> None:
     st.markdown(f"**{KINDS[r['kind']]} · {_md(r['asset'])}** · {date.fromisoformat(r['date']):%d %b %Y} · ₹{money(dec(r['amount']))}")
     if r["pair"]:
         st.write("Its other half goes with it.")
+    if odd := desk.stranded([tid]):
+        st.warning(_md(odd))
     if st.button("Delete", type="primary", width="stretch"):
         attempt(lambda: desk.delete([tid]), "Transaction deleted", undo=desk)
 
@@ -1006,6 +1030,8 @@ def _many_form(desk: Desk, at: Scope, tids: list[int]) -> None:
     st.markdown(f"**{n:,} transaction{'' if n == 1 else 's'}** from {date.fromisoformat(min(days)):%d %b %Y} to {date.fromisoformat(max(days)):%d %b %Y}, in {_md(', '.join(places))}: "
                 f"{', '.join(f'{k} {v:,}' for k, v in kinds.most_common())}.")
     st.caption("These are the lines the page shows." + (" The other half of a transfer, merger or demerger goes with its first." if any(r["pair"] for r in rows) else ""))
+    if odd := desk.stranded(tids):
+        st.warning(_md(odd))
     if st.button(f"Delete {n:,}", type="primary", width="stretch"):
         attempt(lambda: desk.delete(tids), f"{n:,} transaction{'' if n == 1 else 's'} deleted", undo=desk)
 

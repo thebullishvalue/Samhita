@@ -158,3 +158,29 @@ def test_an_event_on_a_share_not_held_that_day_is_asked_about(desk):
     assert not any(desk.doubt(1, k, "New Ltd", "5", held) for k in ("IPO", "OPENING"))
     with pytest.raises(EntryError, match="None were held"):
         desk.add(1, "WRITE_OFF", "New Ltd", held, qty="1")
+
+
+def test_a_change_that_leaves_a_sale_with_no_purchase_is_told_of_before_it_is_made(desk):
+    R, d = Row, lambda m, n: date(2025, m, n)
+    desk.import_rows(1, [R(1, d(1, 6), "BUY", "Tie Ltd", D(10), D(10), D(100)), R(2, d(3, 6), "BUY", "Tie Ltd", D(5), D(10), D(50)), R(3, d(6, 6), "SELL", "Tie Ltd", D(12), D(13), D(156)),
+                         R(4, d(6, 7), "SELL", "Bare Ltd", D(3), D(5), D(15)), R(5, d(6, 9), "SELL", "Bare Ltd", D(3), D(5), D(15)), R(6, d(6, 8), "BUY", "Bare Ltd", D(1), D(5), D(5))], "t.csv", "test")
+    aid = next(k for k, a in desk.assets().items() if a["name"] == "Tie Ltd")
+    first, second, sale = [t for t in desk.txns(1) if t.asset == aid]
+    from dataclasses import replace as put
+    assert desk.stranded([sale.id]) == "" and desk.stranded([first.id, sale.id]) == ""
+    assert desk.stranded([first.id]).startswith("7 of the Tie Ltd sold on 06 Jun 2025 would have no purchase")
+    assert desk.stranded([first.id], [(1, put(first, qty=D(8)))]) == "" and desk.stranded([first.id], [(1, put(first, qty=D(6)))]).startswith("1 of")
+    assert desk.stranded([first.id], [(1, put(first, date=d(7, 1)))]).startswith("7 of")
+    assert desk.takes(1, d(4, 1), [("SELL", "tie ltd", "3")]) == "" and desk.takes(1, d(4, 1), [("SELL", "Tie Ltd", "4")]).startswith("1 of")
+    assert desk.takes(1, d(4, 1), [("SELL", "Tie Ltd", "2"), ("SELL", "Tie Ltd", "2"), ("BUY", "Tie Ltd", "1")]) == ""
+    assert desk.takes(1, d(4, 1), [("MERGER", "Tie Ltd", "")]).startswith("12 of")
+    assert desk.takes(1, d(4, 1), [("SPLIT", "Tie Ltd", "")], D(2)) == "" and desk.takes(1, d(4, 1), [("SPLIT", "Tie Ltd", "")], D("0.5")).startswith("4.5 of")
+    assert desk.takes(1, d(4, 1), [("SELL", "New Ltd", "4")]) == ""
+    bare = [t for t in desk.txns(1) if desk.assets()[t.asset]["name"] == "Bare Ltd"]
+    assert desk.stranded([bare[0].id]) == ""        # it had none before
+    desk.import_rows(1, [R(1, d(5, 1), "BUY", "Bulk Ltd", D(1100), D(1), D(1100))], "b.csv", "test")
+    desk.import_rows(1, [R(1, d(5, 9), "SELL", "Bulk Ltd", D(1100), D(2), D(2200))], "s.csv", "test")
+    bought, sold = sorted(r["id"] for r in desk.imports() if r["file"] in ("b.csv", "s.csv") and r["portfolio_id"] == 1)
+    assert desk.stranded(desk.brought("import", bought)).startswith("1,100 of the Bulk") and desk.stranded(desk.brought("import", sold)) == ""
+    assert desk.brought("task", 99) == []
+    assert len(desk.txns(1)) == 12 and desk.stranded([first.id])        # and nothing was changed by asking

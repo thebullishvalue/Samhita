@@ -275,6 +275,8 @@ def undo_form(desk: Desk, what: str, key: int) -> None:
     st.markdown(f"**{r['added']:,}** record{'' if r['added'] == 1 else 's'} from {_md(r['file'] if what == 'import' else r['what'])}"
                 + (f", in {_md(r['portfolio'])}" if what == "import" else "") + ".")
     st.caption("What you have changed in them since goes too. The file can be brought in again." if what == "import" else "Those the exchange listed are found again, and wait to be approved.")
+    if odd := desk.stranded(desk.brought("import" if what == "import" else "task", key)):
+        st.warning(_md(odd))
     if st.button("Undo", type="primary", width="stretch"):
         st.session_state.pop("_after", None)
         attempt(lambda: desk.undo_import(key) if what == "import" else desk.undo_task(key), "Undone")

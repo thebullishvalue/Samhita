@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.2.7] - 2026-12-27
+### Added
+- **What a change would do to sales already recorded is said before it is made.** A purchase deleted, made smaller or moved past its sale left the sale with no purchase behind it, and out of the gains,
+  without a word. *Delete*, and *Undo* of a file or of corporate actions, now name the sales they would leave so; *Edit transaction* too, with *Save anyway*; and so does a sale, buyback, transfer, merger or write-off entered of a day before one.
+
 ## [v5.2.6] - 2026-12-27
 ### Added
 - **A bonus, split, dividend or other event on a share not held that day is asked about before it is saved**, as a sale of too many is: *Check the share and the date*, and *Save anyway*. A bonus with
