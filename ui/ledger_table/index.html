@@ -259,7 +259,7 @@ addEventListener('resize', () => { if (!A) return; const now = innerWidth < A.fo
 // What opens and closes answers when the finger lifts, and does not wait for the browser's click: an iPhone withholds that at times,
 // after a quick second tap or while it settles a page whose height has just changed. The click, if it comes too, is not counted twice.
 let touch = null, done = -1e9;
-addEventListener('pointerdown', e => { const b = e.pointerType === 'touch' && e.isPrimary && e.target.closest?.('.open, #fold, tr.group'); touch = b ? { b, x: e.clientX, y: e.clientY, t: e.timeStamp } : null; });
+addEventListener('pointerdown', e => { done = -1e9; const b = e.pointerType === 'touch' && e.isPrimary && e.target.closest?.('.open, #fold, tr.group'); touch = b ? { b, x: e.clientX, y: e.clientY, t: e.timeStamp } : null; });
 addEventListener('pointercancel', () => { touch = null; });
 addEventListener('pointerup', e => {
   const at = touch; touch = null;

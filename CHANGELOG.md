@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.8.4] - 2026-12-27
+### Fixed
+- **On a phone, opening one share froze the whole table.** Its details did not open, and from then on no heading opened or closed, nothing sorted and the search found nothing, until the page was loaded again. It came with 4.8.2, wherever a table's rows open: holdings, transactions, reports, Update and Settings.
+- **The host's own bar no longer covers the page.** Share, the star, the pencil and GitHub, shown only to the owner on Streamlit's cloud, lay over *Sold out*, *All* and *Add* and took their presses. They are in Streamlit's own dashboard.
+- The eye that shows a password can be pressed after something is typed. "Press Enter to submit form" lay over it.
+### Changed
+- On a phone a heading opens and closes wherever its row is touched, its figures too, and answers as the finger lifts.
+- Two quick taps are two presses. An iPhone took them for a double-tap and could withhold the second.
+- On a phone the hint of a ? stays until you touch elsewhere. It was gone within a second.
+- A press leaves no highlight behind on a phone, no hint opens under the finger, and the cross that shuts a form is easier to hit.
+
 ## [v4.8.3] - 2026-12-27
 ### Fixed
 - **₹ looks the same on every device in tables too**: JetBrains Mono has none, so each device drew its own.

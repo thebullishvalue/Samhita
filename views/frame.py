@@ -235,9 +235,14 @@ def _mine(desk: Desk) -> None:
 
 #: A form that opens puts the cursor in its first field. Where that is a date, its calendar would open by itself and cover the form;
 #: so a date takes the cursor only from the reader's own hand: a press on it, or the Tab key.
+#: On a touch screen a button shows no hint for the mouse, which an iPhone may spend the first tap on; and the hint of a ? stays until the next tap,
+#: where the browser took it away as it came.
 _CALM = """(function(){var at=null,tab=0,finger=false;
 document.addEventListener('pointerdown',function(e){at=e.target;finger=e.pointerType==='touch'},true);
 window.addEventListener('mouseover',function(e){if(finger&&e.target.closest&&e.target.closest('button'))e.stopImmediatePropagation()},true);
+var held=null,HINT='[data-testid="stTooltipHoverTarget"]';
+document.addEventListener('pointerdown',function(e){var h=held;held=null;if(h&&!h.contains(e.target))h.dispatchEvent(new MouseEvent('mouseout',{bubbles:true,relatedTarget:document.body}))},true);
+window.addEventListener('mouseout',function(e){var h=finger&&e.isTrusted&&e.target.closest&&e.target.closest(HINT);if(h&&at&&h.contains(at)){held=h;e.stopImmediatePropagation()}},true);
 document.addEventListener('keydown',function(e){if(e.key==='Tab')tab=Date.now()},true);
 window.addEventListener('focusin',function(e){var x=e.target,box=x.closest&&x.closest('[role="dialog"]');
 if(!box||x.tagName!=='INPUT'||!/^Select a date/.test(x.getAttribute('aria-label')||''))return;

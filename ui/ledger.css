@@ -314,3 +314,7 @@ html body [data-testid="stExpander"] summary :is(p, [data-testid="stMarkdownCont
 html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role="tab"], [role="option"], [role="combobox"], [role="menuitem"]) { touch-action: manipulation; }
 /* The host's own bar, Share and the rest, which only the owner is shown: it lay over the page's own buttons and took their presses. */
 .stApp [data-testid="stToolbarActions"] { display: none !important; }
+/* The cross that shuts a form: a thumb's room round a small sign. */
+[role="dialog"] button[aria-label="Close"]::after { content: ""; position: absolute; inset: -10px; }
+/* "Press Enter to submit form" lay over the eye that shows a password. Every form has its button in sight. */
+[data-testid="stForm"] [data-testid="InputInstructions"], [role="dialog"] [data-testid="InputInstructions"] { display: none !important; }
