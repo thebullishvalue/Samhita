@@ -115,7 +115,7 @@ def render(desk: Desk) -> None:
         if not c and not desk.txns(p["id"]):
             continue
         said = "Not checked yet" if not c else f"All {len(c['lines'])} agree" if not c["off"] else f"{len(c['off'])} of {len(c['lines'])} differ"
-        rows.append({"id": str(p["id"]), "plain": True, "tone": {"said": 0 if not c else -1 if c["off"] else 1}, "when": f"{c['day']:%d %b %Y}" if c else "",
+        rows.append({"id": str(p["id"]), "plain": True, "tone": {"said": 2 if c and c["off"] else 0}, "when": f"{c['day']:%d %b %Y}" if c else "",
                      "sort": {"day": c["day"].toordinal() if c else 0}, "cells": {"name": label(p["id"]), "day": f"{c['day']:%d %b %Y}" if c else "", "said": said}})
 
     def file() -> None:

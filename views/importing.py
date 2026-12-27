@@ -177,7 +177,7 @@ def _broker_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
             return None
         kind, columns = kept
         with st.container(key=f"import-kept-{n}", horizontal=True, vertical_alignment="center"):
-            st.caption(f"Read as “{kind}”. " + " · ".join(f"{broker.LABELS[f]}: {head[i].capitalize()}" for f, i in columns.items() if i < len(head)))
+            st.caption(f"Read as “{kind}”. " + " · ".join(f"{broker.LABELS[f]}: {head[i].upper()}" for f, i in columns.items() if i < len(head)))
             if st.button("Match its columns again", key=f"col_again_{n}"):
                 attempt(lambda: desk.forget_template(sign) or True)
     t = _trades(name, data, tuple(columns.items()), kind)
@@ -209,7 +209,7 @@ def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]],
         if i % 3 == 0:
             cols = st.columns(3)
         got = cols[i % 3].selectbox(broker.LABELS[f], options, index=options.index(guess[f]) if guess.get(f) in options else None,
-                                    format_func=lambda k: head[k].capitalize(), placeholder="Not in this file", key=f"col_{n}_{f}")
+                                    format_func=lambda k: head[k].upper(), placeholder="Not in this file", key=f"col_{n}_{f}")
         if got is not None:
             chosen[f] = got
     called = st.text_input("Name for this kind of file", placeholder="The broker, and which statement", key=f"col_name_{n}")
@@ -374,8 +374,8 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
     days = f"{min(r.date for r in rows):%d %b %Y} to {max(r.date for r in rows):%d %b %Y}" if rows else "no rows"
     fills = sum(len(r.marks) for r, _ in plan.fresh)
     st.markdown(f"**{kind}** · {days} · **{len(plan.fresh):,} {'new' if placed else 'to bring in'}**" + (f" from {fills:,} trades" if fills else "")
-                + (f", {plan.already:,} already here" if placed else ". Choose the portfolio to see what is new")      # nothing has been compared yet
-                + (f", {len(aside):,} left aside" if aside else ""))
+                + (f", {plan.already:,} already here" if placed else "")
+                + (f", {len(aside):,} left aside" if aside else "") + ("." if placed else ". Choose the portfolio to see what is new."))      # nothing has been compared yet
     notes = []
     if fills > len(plan.fresh):
         notes.append({"kind": "info", "title": "Joined by day", "body": "A share's trades on one day become one purchase or one sale at their average price, "

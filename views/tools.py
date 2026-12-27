@@ -11,7 +11,7 @@ from core.access import AccessError
 from core.ledger import Desk, EntryError
 from core.marks import GONE
 from core.store import StoreError
-from ui.components import panel
+from ui.components import panel, panel_foot
 from ui.ledger_table import ledger_table
 from views import gate, marks
 from views.common import attempt, delete_box, go, nothing_yet, tabs, title, today, when
@@ -135,7 +135,7 @@ def _portfolio_form(desk: Desk, pid: int | None) -> None:
         full = st.text_input("Full name, for reports", p.get("full_name", ""), key=k + "full", placeholder="As above")
         people = [e["name"] for e in desk.entities(old)] if old else []
         entity = st.selectbox("Person or company", people, index=people.index(p["entity"]) if p.get("entity") in people else None, accept_new_options=True,
-                              placeholder="Optional: gathers one person's accounts", key=k + "entity")
+                              placeholder="Optional", key=k + "entity")
         brokers = desk.brokers()
         broker = st.selectbox("Broker", brokers, index=brokers.index(p["broker"]) if p.get("broker") in brokers else None, accept_new_options=True, placeholder="Optional", key=k + "broker")
     if p:
@@ -347,12 +347,14 @@ def _user_form(desk: Desk, uid: int | None) -> None:
 # ── the heading of reports ───────────────────────────────────────────────────────────────────────────────────────────
 def _firm(desk: Desk) -> None:
     now = desk.settings()
-    with st.form("firm", border=True):
-        st.caption("Printed at the head of every report, in PDF and Excel. What is left empty is not printed.")
+    with panel("form-firm", "The head of every report"), st.container(key="formbody-firm"), st.form("firm", border=False):
+        st.caption("Printed in PDF and Excel. What is left empty is not printed.")
         firm = st.text_input("Name", now.get("firm", ""))
         address = st.text_input("Address", now.get("address", ""))
         contact = st.text_input("Email or phone", now.get("contact", ""))
-        if st.form_submit_button("Save", type="primary"):
+        with panel_foot("firm"):
+            pressed = st.form_submit_button("Save", type="primary")
+        if pressed:
             attempt(lambda: desk.set_settings({"firm": firm.strip(), "address": address.strip(), "contact": contact.strip()}) or True, "Saved")
 
 
@@ -440,11 +442,11 @@ def _version_form(desk: Desk, what: dict) -> None:
 # ── one's own account ────────────────────────────────────────────────────────────────────────────────────────────────
 @st.dialog("Change password")
 def password_form(desk: Desk) -> None:
-    with st.form("password", border=True):
+    with st.form("password", border=False):
         old = st.text_input("Present password", type="password", autocomplete="current-password")
         new = st.text_input("New password", type="password", autocomplete="new-password")
         again = st.text_input("The new one again", type="password", autocomplete="new-password")
-        if st.form_submit_button("Change password"):
+        if st.form_submit_button("Change password", type="primary", width="stretch"):
             if new != again:
                 st.error("The two new passwords are not the same.")
             else:

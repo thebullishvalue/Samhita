@@ -24,12 +24,13 @@ def ledger_table(columns: list[dict], groups: list[dict], *, key: str, foot: dic
     ``columns``: ``k`` its key, ``label``, ``sub`` a second line for the heading, ``num`` right-aligned, ``keep`` stays on a phone, ``wrap`` runs over lines,
     ``lead`` is told under the name on a phone by the row's ``when``, ``act`` holds a button's words: pressing it answers with the column's key.
     ``groups``: ``label``, ``cells``, ``rows``. A row: ``id``, ``cells`` {k: [first line, second line]}, ``sort`` {k: number},
-    ``tone`` {k: 1 or -1}, ``tip`` {k: text}, ``bar`` {k: 0 to 1} a bar under the figure, ``strong`` for one that stands out, ``kids`` rows that open beneath it. ``menu``: ``id`` and ``label``, or ``label`` alone for a heading. ``fixed``: the order
+    ``tone`` {k: 1 or -1, or 2 for what needs the reader}, ``tip`` {k: text}, ``bar`` {k: 0 to 1} a bar under the figure, ``strong`` for one that stands out, ``kids`` rows that open beneath it. ``menu``: ``id`` and ``label``, or ``label`` alone for a heading. ``fixed``: the order
     means something, so it is not sorted by its columns. Columns without a label leave the heading out. ``fold``: the width under
     which only the columns to ``keep`` are shown.
     """
+    light = st.session_state.get("theme") == "light"
     got: Any = _draw(columns=columns, groups=groups, foot=foot, menu=menu or [], search=search, empty=empty, tall=tall, fixed=fixed, fold=fold,
-                     tokens=_table_tokens(), light=st.session_state.get("theme") == "light", key=key, default=None)
+                     tokens=_table_tokens() | {"amber": "#664A00" if light else "#F0C766"}, light=light, key=key, default=None)
     if not got or got.get("n") == st.session_state.get(f"_{key}_n"):
         return None
     st.session_state[f"_{key}_n"] = got["n"]

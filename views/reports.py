@@ -44,7 +44,7 @@ def _show(r: Report) -> list[list[str]]:
 
 
 #: What a line is read for, most wanted first: the figure that stays beside its name on a phone.
-_WANTED = ("In all", "Gain", "Capital gain", "(14) Balance", "Current value", "Closing value", "Value", "XIRR %", "Net amount", "Amount", "Lower of the two", "Closing quantity", "Quantity")
+_WANTED = ("In all", "Gain", "Capital gain", "(14) Balance", "Current value", "Closing value", "Value", "XIRR %", "Net amount", "Amount", "Sale consideration", "Purchase Value", "Lower of the two", "Closing quantity", "Quantity")
 
 
 def _draw(desk: Desk, at: Scope, r: Report) -> tuple[str, str] | None:
@@ -65,7 +65,7 @@ def _draw(desk: Desk, at: Scope, r: Report) -> tuple[str, str] | None:
         aid = ids.get(str(row[first]).strip())
         rows.append({"id": str(aid) if aid else f"line-{k}", "plain": not aid, "strong": k in r.strong, "cells": {str(i): w for i, w in enumerate(words)},
                      "find": " ".join(str(v) for v in row if isinstance(v, str)),
-                     "tone": {str(i): tone(row[i]) for i in range(n) if r.head[i] in r.signed and isinstance(row[i], (int, float, Decimal))},
+                     "tone": {str(i): tone(row[i]) for i in range(n) if r.head[i] in r.signed - {"Net"} and isinstance(row[i], (int, float, Decimal))},
                      "sort": {str(i): v.toordinal() if isinstance(v, date) else float(v) for i, v in enumerate(row) if isinstance(v, (date, int, float, Decimal))}})
     foot = rows.pop() if r.total and len(r.rows) <= _FEW else None
     return ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key=f"report_{slug(r.title)}", foot=foot, search="Search" if len(rows) > 12 else "",
@@ -203,11 +203,11 @@ def _ask(desk: Desk, at: Scope, kind: str) -> Asked:
             first = desk.benchmark(at, scope_family(desk, at))
             _keep_valid("rep_beside", ["", *names])
             preset("rep_beside", "")
-            out.beside = next(cells).selectbox("Beside", ["", *names], format_func=lambda k: names.get(k, f"Its benchmark: {names[first]}"), key="rep_beside") or first
+            out.beside = next(cells).selectbox("Beside", ["", *names], format_func=lambda k: names.get(k, f"Its own: {names[first]}"), key="rep_beside") or first
         if under:
             _keep_valid("rep_under", pf.UNDER)
             preset("rep_under", "Absolute")
-            out.yearly = pf.UNDER[next(cells).selectbox("Returns under a year", list(pf.UNDER), key="rep_under")]
+            out.yearly = pf.UNDER[next(cells).selectbox("Under a year", list(pf.UNDER), key="rep_under", help="Whether the return of less than a year is told as it is, or as a yearly rate")]
         if kind in TAXED or toggles:
             with st.container(key="report-tax", horizontal=True, gap="medium", vertical_alignment="center"):
                 if kind in TAXED:
@@ -234,7 +234,7 @@ def _make(desk: Desk, at: Scope, kind: str, ask: Asked, quotes: Quotes, as_of: s
         spans = pf.spans(ask.spans, begun, today()) if KINDS_OF[kind] == "spans" else [("", max(ask.since, begun), ask.until)]
         days = sorted({d for _, a, b in spans for d in (b, *([a - timedelta(days=1)] if a > begun else []))})
         told = teller(desk, at, quotes, days, ask.beside, by=ask.by, split=ask.split, yearly=ask.yearly)
-        since, until = spans[0][1], spans[-1][2]
+        since, until = min(a for _, a, _ in spans), max(b for _, _, b in spans)      # the heading tells the whole of it
         if since > until:
             return Done(Report(kind, ["Name"], [], [0], total=False), f"{until:%d %b %Y}")
         r = {"Advanced performance review": lambda: pf.review(desk, at, since, until, told), "Advanced performance snapshot": lambda: pf.snapshot(desk, at, since, until, told),
@@ -340,7 +340,7 @@ def _settings(desk: Desk, kind: str) -> None:
                     attempt(lambda s=s: desk.forget_choices(s["id"]) or True, "Removed")
         if not mine:
             st.caption("None yet for this report.")
-        name = st.text_input("Save the present choices as", key=f"keep_name_{kind}", placeholder="A name; one that is there is replaced")
+        name = st.text_input("Save these choices as", key=f"keep_name_{kind}", placeholder="A name", help="One that has this name already is replaced.")
         if st.button("Save settings", disabled=not name.strip()):
             attempt(lambda: desk.save_choices(kind, name, _choices()) or True, "Settings saved")
 
@@ -423,7 +423,7 @@ def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
         st.button("Reports", icon=":material/arrow_back:", type="tertiary", key="to_reports", on_click=_back)
     with st.container(key="report-head", horizontal=True, vertical_alignment="bottom", gap="small"):
         with st.container(key="report-title", width="stretch"):
-            title(shown(kind), f"{next(k[kind] for k in SHELVES.values() if kind in k)}. For {escape(name)}.")
+            title(shown(kind), f"{next(k[kind] for k in SHELVES.values() if kind in k)}. For\u00a0{escape(name)}.")
         _settings(desk, kind)
         save = st.container(key="report-save")
     ask = _ask(desk, at, kind)

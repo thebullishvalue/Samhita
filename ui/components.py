@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import html as html_mod
+import re
 import re as _re
 from contextlib import contextmanager as _contextmanager
 
@@ -129,7 +130,7 @@ def render_section_header(
     # could not be placed and fell back to flowing under the title with its
     # own margin. That is the gap that made the subtitle read as a detached
     # paragraph.
-    desc_html = f'<div class="desc">{html_mod.escape(description)}</div>' if description else ""
+    desc_html = f'<div class="desc">{_glue(html_mod.escape(description))}</div>' if description else ""
     st.markdown(
         f'<div class="{hdr_class}">'
         f'<div class="{icon_class}">{svg}</div>'
@@ -148,7 +149,7 @@ def render_sub_header(title: str) -> None:
     the tab files had been hand-rolling as inline-styled divs at three
     different sizes.
     """
-    st.markdown(f'<div class="sub-head">{html_mod.escape(title)}</div>',
+    st.markdown(f'<div class="sub-head">{_glue(html_mod.escape(title))}</div>',
                 unsafe_allow_html=True)
 
 
@@ -162,7 +163,7 @@ def render_control_hint(text: str) -> None:
     visual hierarchy. Keep the text terse and ``·``-separated.
     """
     st.markdown(
-        f'<div class="control-hint">{html_mod.escape(text)}</div>',
+        f'<div class="control-hint">{_glue(html_mod.escape(text))}</div>',
         unsafe_allow_html=True,
     )
 
@@ -196,6 +197,27 @@ def render_note(text: str) -> None:
 # of markdown can wrap. The container carries `key="panel-<id>"`, and
 # theme.css styles `[class*="st-key-panel-"]`.
 
+def _glue(html: str) -> str:
+    """Running text that breaks after a dot, never before it, and keeps a sign with its rupees."""
+    return re.sub(r"([+\u2212-])\u20b9", "\\1\u2060\u20b9", html).replace(" \u00b7 ", "\u00a0\u00b7 ")
+
+
+def _own_case(html: str) -> str:
+    """Escaped heading text whose Greek letters keep their case: headings are set in capitals, and σ became Σ, a sum."""
+    # The mono face draws a combining hat beside its letter, so the hat is laid over it.
+    html = re.sub(r"([α-ω])\u0302", r'\1<span style="position:absolute;left:0">ˆ</span>', html)
+    return re.sub(r"[α-ω](<span [^>]*>ˆ</span>)?", r'<span style="text-transform:none;position:relative">\g<0></span>', html)
+
+
+def _phrases(text) -> str:
+    """Escaped, with each part of "A · B · C" kept whole, so a line that wraps breaks at a dot."""
+    parts = _own_case(html_mod.escape(str(text))).split(" · ")
+    if len(parts) == 1:
+        return parts[0]
+    return " ".join(f'<span class="phrase">{p}{chr(0xa0) + "·" if i < len(parts) - 1 else ""}</span>'
+                    for i, p in enumerate(parts))
+
+
 def render_panel_header(
     title: str = "",
     *,
@@ -217,7 +239,7 @@ def render_panel_header(
     if title:
         left += f'<span class="ph-title">{html_mod.escape(title)}</span>'
     if context:
-        left += f'<span class="ph-context">{html_mod.escape(context)}</span>'
+        left += f'<span class="ph-context">{_phrases(context)}</span>'
     right = ""
     if meta:
         right += f'<span>{html_mod.escape(meta)}</span>'
@@ -282,7 +304,7 @@ def panel_foot(key: str, note: str = ""):
     foot = st.container(key=f"footband-{key}", horizontal=True, gap="small", vertical_alignment="center",
                         horizontal_alignment="right")
     if note:
-        foot.markdown(f'<div class="foot-note">{note}</div>', unsafe_allow_html=True)
+        foot.markdown(f'<div class="foot-note">{_glue(note)}</div>', unsafe_allow_html=True)
     return foot
 
 
@@ -462,6 +484,13 @@ def render_chip(label: str, tone: str = "neutral", *, as_html: bool = False) -> 
     return None
 
 
+def _figure(value) -> str:
+    """A card's value, with its longest word's length: theme.css sets the row smaller when that would not fit."""
+    text = str(value)
+    longest = min(20, max((len(word) for word in text.split(" ")), default=0))
+    return f'<h2 data-n="{longest}"><span>{html_mod.escape(text)}</span></h2>'
+
+
 def render_metric_card(
     label: str,
     value: str,
@@ -491,12 +520,12 @@ def render_metric_card(
             f'</div>'
         )
 
-    sub_metric_html = f'<div class="sub-metric">{html_mod.escape(subtext)}</div>' if subtext else ""
+    sub_metric_html = f'<div class="sub-metric">{_glue(html_mod.escape(subtext))}</div>' if subtext else ""
     icon_html = f'<span class="card-icon">{get_icon(icon, size=12)}</span> ' if icon else ""
     st.markdown(
         f'<div class="metric-card {html_mod.escape(color_class)}">'
-        f'<span class="label">{icon_html}{html_mod.escape(label)}</span>'
-        f"<h2>{html_mod.escape(value)}</h2>"
+        f'<span class="label">{icon_html}{_own_case(_glue(html_mod.escape(label)))}</span>'
+        f"{_figure(value)}"
         f"{sub_metric_html}"
         f"{tooltip_html}"
         f"</div>",
@@ -566,7 +595,7 @@ def render_nav_brand(title: str = "SAMHITA", tagline: str = "संहिता 
         f'<div class="nav-brand">'
         f'<div class="mark">{html_mod.escape(head)}'
         f'<span class="accent-ink">{html_mod.escape(tail)}</span></div>'
-        f'<div class="tagline">{html_mod.escape(tagline)}</div>'
+        f'<div class="tagline">{" ".join(f"<span>{html_mod.escape(t)}</span>" for t in tagline.replace(" · ", " ·|").split("|"))}</div>'
         f'</div>',
         unsafe_allow_html=True,
     )
@@ -575,6 +604,7 @@ def render_nav_brand(title: str = "SAMHITA", tagline: str = "संहिता 
 def render_top_bar(
     *,
     target: str = "",
+    eyebrow: str = "Instrument",
     price: str | None = None,
     change_pct: float | None = None,
     status_label: str = "",
@@ -582,7 +612,6 @@ def render_top_bar(
     meta: str = "",
     meta_items: "list[tuple[str, str]] | None" = None,
     open_strip: bool = False,
-    eyebrow: str = "Instrument",
 ) -> None:
     """Render the command bar — the first element on every page.
 
@@ -599,9 +628,9 @@ def render_top_bar(
     price/change when unresolved, e.g. before prices have loaded).
     ``status_label``/``status_tone`` render as one chip summarising freshness
     at a glance — the full explanation lives in the notice rail below.
-    ``meta_items`` are key/value pairs shown right-aligned (as-of date,
-    horizon, spine size); ``meta`` is the legacy single-caption form and is
-    folded into them. ``open_strip=True`` leaves the bottom corners square
+    ``meta_items`` are the facts, two to six key/value pairs in a row of cells,
+    the as-of date last; ``meta`` is the legacy single-caption form and is
+    folded into them. Where each part stands at which width: theme.css, "TWO BANDS". ``open_strip=True`` leaves the bottom corners square
     for a ``toolbar_strip`` to dock flush underneath.
     """
     instrument_html = ""
@@ -609,7 +638,7 @@ def render_top_bar(
         instrument_html = (
             f'<div class="cb-instrument">'
             f'<span class="eyebrow">{html_mod.escape(eyebrow)}</span>'
-            f'<span class="sym">{html_mod.escape(target)}</span>'
+            f'<span class="sym">{_phrases(target)}</span>'
             f'</div>'
         )
     quote_html = ""
@@ -637,20 +666,23 @@ def render_top_bar(
         items.append(("As of", meta.replace("As of ", "")))
     meta_html = "".join(
         f'<div class="cb-meta"><span class="k">{html_mod.escape(str(k))}</span>'
-        f'<span class="v">{html_mod.escape(str(v))}</span></div>'
+        f'<span class="v">{_phrases(v)}</span></div>'
         for k, v in items if v
     )
     chip_html = render_chip(status_label, status_tone, as_html=True) if status_label else ""
+    status_html = f'<div class="cb-status">{chip_html}</div>' if chip_html else ""
+    facts_html = f'<div class="cb-facts">{meta_html}</div>' if meta_html else ""
     open_cls = " open" if open_strip else ""
     st.markdown(
-        f'<div class="command-bar{open_cls}">'
-        f'<div class="cb-left">'
+        f'<div class="command-bar{open_cls}"><div class="cb-in">'
+        f'<div class="cb-head">'
         f'<div class="cb-brand"><span class="mark">SAM<span class="accent-ink">HITA</span></span>'
         f'<span class="sub">संहिता</span></div>'
         f'{instrument_html}{quote_html}'
+        f'{status_html}'
         f'</div>'
-        f'<div class="cb-right">{meta_html}{chip_html}</div>'
-        f'</div>',
+        f'{facts_html}'
+        f'</div></div>',
         unsafe_allow_html=True,
     )
 
@@ -742,7 +774,8 @@ def render_ticker(rows, seconds_per_item: float = 3.6) -> None:
     duration = max(40.0, len(items) * float(seconds_per_item))
     st.markdown(
         f'<div class="ticker" role="marquee" aria-label="Live holdings tape">'
-        f'<div class="tt-track" style="--tt-duration:{duration:.0f}s">{run}<span aria-hidden="true" style="display:contents">{run}</span></div>'
+        f'<div class="tt-track" style="--tt-duration:{duration:.0f}s">{run}<span class="tt-copy" aria-hidden="true">{run}</span></div>'
+        f'<details class="tt-hold"><summary aria-label="Pause the tape" title="Pause the tape"></summary></details>'
         f'</div>',
         unsafe_allow_html=True,
     )
@@ -785,7 +818,7 @@ def render_info_box(title: str, content: str, color: str = "cyan") -> None:
     st.markdown(
         f'<div class="info-box {html_mod.escape(color)}">'
         f"<h4>{html_mod.escape(title)}</h4>"
-        f"<p>{html_mod.escape(content)}</p>"
+        f"<p>{_glue(html_mod.escape(content))}</p>"
         f"</div>",
         unsafe_allow_html=True,
     )
@@ -827,38 +860,38 @@ def render_interpretation_card(
 # and a stale colour here is the visible symptom. Header rule/hover use the
 # primary ACCENT (not amber — amber is caution/warning only in this system).
 _TABLE_TOKENS_DARK = {
-    "ink_primary":   "#E6EAF1",   # --ink
-    "ink_tertiary":  "#8B95A6",   # --ink-tertiary
-    "border":        "rgba(255, 255, 255, 0.07)",   # --line
-    "border_subtle": "rgba(255, 255, 255, 0.035)",  # --line-faint
-    "accent":        "#4C7DF0",   # --accent
-    "emerald":       "#2CA36B",   # --long   (positive numeric cells)
-    "rose":          "#DD5A5A",   # --short  (negative numeric cells)
-    "accent_border": "rgba(76, 125, 240, 0.34)",
-    "accent_hover":  "rgba(76, 125, 240, 0.10)",
+    "ink_primary":   "#E1E7F0",   # --ink
+    "ink_tertiary":  "#B0B9C6",   # --ink-tertiary
+    "border":        "rgba(255, 255, 255, 0.14)",   # --line
+    "border_subtle": "rgba(255, 255, 255, 0.07)",   # --line-faint
+    "accent":        "#9DBDF9",   # --accent
+    "emerald":       "#5CDDBB",   # --long   (positive numeric cells)
+    "rose":          "#F4A39C",   # --short  (negative numeric cells)
+    "accent_border": "rgba(157, 189, 249, 0.34)",
+    "accent_hover":  "rgba(157, 189, 249, 0.08)",
     "row_odd":       "rgba(255, 255, 255, 0.015)",
     "row_even":      "transparent",
-    "surface_a":     "#0F1217",   # --surface-1
-    "surface_b":     "#0F1217",
-    "header_a":      "#151920",   # --surface-2
-    "header_b":      "#151920",
+    "surface_a":     "#1C2025",   # --surface-1
+    "surface_b":     "#1C2025",
+    "header_a":      "#262B32",   # --surface-2
+    "header_b":      "#262B32",
 }
 _TABLE_TOKENS_LIGHT = {
-    "ink_primary":   "#141920",
-    "ink_tertiary":  "#5E6979",
-    "border":        "rgba(15, 23, 42, 0.10)",
-    "border_subtle": "rgba(15, 23, 42, 0.05)",
-    "accent":        "#2B5FD9",
-    "emerald":       "#0F7A54",
-    "rose":          "#C0392F",
-    "accent_border": "rgba(43, 95, 217, 0.32)",
-    "accent_hover":  "rgba(43, 95, 217, 0.07)",
+    "ink_primary":   "#141920",   # --ink
+    "ink_tertiary":  "#444E5B",   # --ink-tertiary
+    "border":        "rgba(15, 23, 42, 0.18)",   # --line
+    "border_subtle": "rgba(15, 23, 42, 0.08)",   # --line-faint
+    "accent":        "#114C8C",   # --accent
+    "emerald":       "#07594A",   # --long   (positive numeric cells)
+    "rose":          "#8A1F3B",   # --short  (negative numeric cells)
+    "accent_border": "rgba(17, 76, 140, 0.34)",
+    "accent_hover":  "rgba(17, 76, 140, 0.08)",
     "row_odd":       "rgba(15, 23, 42, 0.022)",
     "row_even":      "transparent",
-    "surface_a":     "#FFFFFF",
+    "surface_a":     "#FFFFFF",   # --surface-1
     "surface_b":     "#FFFFFF",
-    "header_a":      "#EEF1F5",
-    "header_b":      "#EEF1F5",
+    "header_a":      "#F3F5F8",   # --surface-2
+    "header_b":      "#F3F5F8",
 }
 
 
@@ -877,7 +910,7 @@ def _fmt_cell(value, precision: int) -> str:
     Dates render date-only: Samhita is a DAILY system, so a Timestamp's
     ``00:00:00`` time component is noise — never shown.
     """
-    if value is None:
+    if value is None or (isinstance(value, str) and not value.strip()):    # an empty cell says so
         return "—"
     # Date-only for any datetime-like (pd.Timestamp subclasses datetime.date).
     if isinstance(value, (pd.Timestamp, _dt.date)):
@@ -976,7 +1009,7 @@ def _prettify_header(name: str) -> str:
         else:
             out.append(word[:1].upper() + word[1:])
         # Preserve non-alphanumeric tokens verbatim (Δ, %, etc.)
-        if not word[:1].isalnum():
+        if not word[:1].isalnum() or "α" <= word[:1] <= "ω":
             out[-1] = word
     return " ".join(out)
 
@@ -993,7 +1026,7 @@ def render_data_table(
     label_col: str | None = None,
     col_labels: dict[str, str] | None = None,
     max_height: int = 520,
-    row_height: int = 30,
+    row_height: int = 33,
     sortable: bool = False,
 ) -> None:
     """Render a DataFrame as the app's one institutional table.
@@ -1070,7 +1103,7 @@ def render_data_table(
             cells.append(f'<th class="lbl">{html_mod.escape(str(idx_header))}</th>')
         for c in cols:
             cls = "num" if c in numeric_cols and c != label_col else "lbl" if c == label_col else "txt"
-            text = html_mod.escape(_header(c))
+            text = _own_case(html_mod.escape(_header(c)))
             cells.append(f'<th class="{cls}"><button type="button">{text}</button></th>' if sortable
                          else f'<th class="{cls}">{text}</th>')
         return "".join(cells)
@@ -1113,10 +1146,12 @@ def render_data_table(
         body_rows.append(f"<tr>{''.join(tds)}</tr>")
 
     n_rows = len(view)
-    _HEADER_H = 30                      # sticky header row, matches the CSS above
-    _pad_v = max(0.0, (row_height - 17.5) / 2)   # 16.5px line box + 1px row rule
+    _HEADER_H = 33                      # sticky header row, matches the CSS above
+    _pad_v = max(0.0, (row_height - 21) / 2)   # 20px line box + 1px row rule
     content_h = _HEADER_H + n_rows * row_height + 4
-    iframe_h = min(content_h, max_height)
+    # A longer table stops half-way down a row, so it is plain there are more; one or two rows over, it is shown whole.
+    iframe_h = content_h if content_h <= max_height + 2 * row_height else int(_HEADER_H + (max(1, round((max_height - _HEADER_H) / row_height)) - 0.5) * row_height)
+    _pad_x = "0.5rem" if len(cols) + bool(show_index) > 10 else "0.75rem"     # many columns: a desk shows them all
 
     # The iframe cannot see the app's stylesheet, so the design tokens it needs
     # are restated here as literals (see _TABLE_TOKENS_*). Values below mirror
@@ -1169,7 +1204,7 @@ def render_data_table(
        own rule, so the sticky header sits flush under it. The 2px that once
        kept the two apart showed the panel's surface as a white strip between
        two grey header rows (Vyāpti's Daily Breadth, on a phone). */
-    .tt-scroll {{ padding-top:0; max-height:{max_height}px; overflow:auto;
+    .tt-scroll {{ padding-top:0; max-height:{iframe_h}px; overflow:auto;
                   scrollbar-width:thin; scrollbar-color:{t['ink_tertiary']} transparent; }}
     .tt-scroll::-webkit-scrollbar {{ width:9px; height:9px; }}
     .tt-scroll::-webkit-scrollbar-track {{ background:transparent; }}
@@ -1183,8 +1218,8 @@ def render_data_table(
        a column, not a claim about it. */
     thead th {{ position:sticky; top:0; z-index:2;
         background:{t['header_a']};
-        color:{t['ink_tertiary']}; font-size:0.625rem; font-weight:600;
-        text-transform:uppercase; letter-spacing:0.12em; padding:0.5rem 0.75rem;
+        color:{t['ink_tertiary']}; font-size:0.75rem; font-weight:600;
+        text-transform:uppercase; letter-spacing:0.06em; padding:0.5rem {_pad_x}; line-height:16px;
         border-bottom:1px solid {t['border']}; text-align:left; white-space:nowrap; }}
     thead th.num {{ text-align:right; }}
     /* Row separation is a hairline OR a tint, never both — the two together
@@ -1194,11 +1229,11 @@ def render_data_table(
     tbody tr:last-child {{ border-bottom:none; }}
     tbody tr:hover {{ background:{t['accent_hover']}; }}
     /* Vertical padding is derived from row_height so a row really is
-       row_height tall (11px x 1.5 line + 1px rule + 2 x pad) — a fixed 0.4rem
+       row_height tall (20px line + 1px rule + 2 x pad) — a fixed 0.4rem
        pad rendered ~30px rows against a 27px budget and clipped the last row
        of every short table. */
-    tbody td {{ padding:{_pad_v}px 0.75rem; color:{t['ink_primary']}; font-size:0.6875rem;
-                line-height:1.5; vertical-align:middle; white-space:nowrap; }}
+    tbody td {{ padding:{_pad_v}px {_pad_x}; color:{t['ink_primary']}; font-size:0.875rem;
+                line-height:20px; vertical-align:middle; white-space:nowrap; }}
     tbody td.num {{ text-align:right; }}
     tbody td.lbl {{ font-weight:600; color:{t['ink_primary']}; }}
     tbody td.txt {{ color:{t['ink_tertiary']}; }}
@@ -1221,7 +1256,7 @@ def render_warning_box(title: str, content: str) -> None:
             <div class="icon"></div>
             <div>
                 <div class="title">{html_mod.escape(title)}</div>
-                <div class="content">{html_mod.escape(content)}</div>
+                <div class="content">{_glue(html_mod.escape(content))}</div>
             </div>
         </div>
         """,

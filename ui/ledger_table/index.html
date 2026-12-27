@@ -4,81 +4,90 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 * { margin:0; padding:0; box-sizing:border-box; }
 html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
-body { font-family:'JetBrains Mono',ui-monospace,Menlo,monospace; background:transparent; color:var(--ink); font-size:11.5px;
+body { font-family:'JetBrains Mono',ui-monospace,Menlo,monospace; background:transparent; color:var(--ink); font-size:14px;
        line-height:1.45; font-variant-numeric:tabular-nums; }
 [hidden] { display:none !important; }
 button { all:unset; box-sizing:border-box; cursor:pointer; }
 button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; border-radius:3px; }
 #bar { display:flex; gap:8px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); background:var(--ground); }
-#q { flex:1; min-width:0; max-width:320px; height:30px; padding:0 10px; font:12px Inter,system-ui,sans-serif; color:var(--ink);
+#q { flex:1; min-width:0; max-width:320px; height:34px; padding:0 10px; font:14px Inter,system-ui,sans-serif; color:var(--ink);
      background:transparent; border:1px solid var(--line); border-radius:5px; }
 #q::placeholder { color:var(--dim); opacity:1; }
-#fold { font:500 12px Inter,system-ui,sans-serif; color:var(--dim); padding:6px 8px; margin-left:auto; white-space:nowrap; }
+#fold { font:500 14px Inter,system-ui,sans-serif; color:var(--dim); padding:6px 8px; margin-left:auto; white-space:nowrap; }
 #fold:hover { color:var(--ink); }
 #wrap { overflow:auto; scrollbar-width:thin; scrollbar-color:var(--dim) transparent; }
 table { width:100%; border-collapse:separate; border-spacing:0; }
-th { position:sticky; top:0; z-index:2; background:var(--head); color:var(--dim); font-size:10px; font-weight:600; letter-spacing:.08em;
+th { position:sticky; top:0; z-index:2; background:var(--head); color:var(--dim); font-size:12px; font-weight:600; letter-spacing:.08em;
      text-transform:uppercase; text-align:left; padding:7px 12px; border-bottom:1px solid var(--line); white-space:nowrap; vertical-align:top; }
 th.num, td.num { text-align:right; }
-th small { display:block; font-size:10px; font-weight:500; letter-spacing:0; text-transform:none; }
+th small { display:block; font-size:12px; font-weight:500; letter-spacing:0; text-transform:none; }
 th button { position:relative; } th button::before { content:""; position:absolute; inset:-8px -6px; }     /* the whole height of the head sorts */
 th button:hover, th[aria-sort] button { color:var(--ink); }
 th[aria-sort=ascending] button::after { content:" ↑"; } th[aria-sort=descending] button::after { content:" ↓"; }
-td { padding:7px 12px; border-bottom:1px solid var(--faint); vertical-align:top; white-space:nowrap; background:var(--ground); }
-td small { overflow-wrap:anywhere; display:block; font-size:10.5px; color:var(--dim); min-height:15px; }
+td { padding:6px 12px; border-bottom:1px solid var(--faint); vertical-align:top; white-space:nowrap; background:var(--ground); }
+td small { overflow-wrap:anywhere; display:block; font-size:12px; color:var(--dim); min-height:17px; }
+td.name small { font-family:Inter,system-ui,sans-serif; }
 td.name { min-width:min(200px, 40vw); max-width:360px; white-space:normal; }
 tr.row:hover td { background:linear-gradient(var(--hover),var(--hover)),var(--ground); }
-.pick { font:500 12.5px/1.4 Inter,system-ui,sans-serif; color:var(--ink); } .pick:hover { color:var(--accent); text-decoration:underline; }
-.act { font:500 12px/1 Inter,system-ui,sans-serif; color:var(--accent); padding:6px 10px; border:1px solid var(--line); border-radius:5px; white-space:nowrap; }
-.act:hover { background:var(--hover); border-color:var(--accent); } body.small .act { padding:10px 12px; }
-td.wrap { white-space:normal; min-width:260px; font:12.5px/1.5 Inter,system-ui,sans-serif; color:var(--dim); }
+.pick { font:500 14px/1.4 Inter,system-ui,sans-serif; color:var(--ink); } .pick:hover { color:var(--accent); text-decoration:underline; }
+.act { font:500 14px/1 Inter,system-ui,sans-serif; color:var(--accent); padding:6px 10px; border:1px solid var(--line); border-radius:5px; white-space:nowrap; }
+.act { margin:-4px 0; display:inline-block; }     /* its words stand on the row's own line */
+.act:hover { background:var(--hover); border-color:var(--accent); } body.small .act { padding:10px 12px; margin:-8px 0; }
+td.wrap { white-space:normal; min-width:260px; font:14px/1.5 Inter,system-ui,sans-serif; color:var(--dim); }
 body.small td.wrap { min-width:92px; }
 .flex { display:flex; gap:4px; align-items:flex-start; }
 .more, .open { flex:none; width:24px; height:22px; text-align:center; color:var(--dim); border-radius:4px; line-height:22px; }
 .more:hover, .open:hover, .more[aria-expanded=true] { color:var(--ink); background:var(--hover); }
 .more { margin-left:auto; } .open::before { content:"▸"; } .open[aria-expanded=true]::before { content:"▾"; }
-.up, .up small { color:var(--up); } .down, .down small { color:var(--down); } tr.dim td small { color:var(--dim); }
+.up, .up small { color:var(--up); } .down, .down small { color:var(--down); } tr.dim td small, td small.none { color:var(--dim); } .warn { color:var(--warn); }
 tr.group td { background:var(--head); font-weight:600; } tr.group .pick { font-weight:600; }
-tr.kid td { background:var(--ground); color:var(--dim); } tr.kid td.name { padding-left:44px; font:400 12px/1.4 Inter,system-ui,sans-serif; }
-tr.foot td { position:sticky; bottom:0; z-index:2; background:var(--head); border-top:1px solid var(--line); border-bottom:0; font-weight:700; }
+tr.kid td { background:var(--ground); color:var(--dim); } tr.kid td.name { padding-left:44px; font:400 14px/1.4 Inter,system-ui,sans-serif; }
+tr.foot td { position:sticky; bottom:0; z-index:2; background:var(--head); border-top:1px solid var(--line); border-bottom:0; font-weight:700; } tr.foot td.name { font-family:Inter,system-ui,sans-serif; font-weight:600; }
 #menu { position:absolute; z-index:9; min-width:220px; max-width:calc(100vw - 16px); background:var(--ground); border:1px solid var(--line); border-radius:7px;
         box-shadow:0 10px 28px rgba(0,0,0,.28); padding:5px; }
-#menu button { display:block; width:100%; padding:8px 10px; font:500 12.5px Inter,system-ui,sans-serif; border-radius:4px; }
+#menu button { display:block; width:100%; padding:8px 10px; font:500 14px Inter,system-ui,sans-serif; border-radius:4px; }
 #menu button:hover, #menu button:focus { background:var(--hover); }
-#menu span { display:block; padding:9px 10px 3px; font:600 10px Inter,system-ui,sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); }
-.none { white-space:normal; line-height:1.5; padding:28px 12px; text-align:center; color:var(--dim); font:13px Inter,system-ui,sans-serif; }
+#menu span { display:block; padding:9px 10px 3px; font:600 12px Inter,system-ui,sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); }
+td.none { white-space:normal; line-height:1.5; padding:28px 12px; text-align:center; color:var(--dim); font:14px Inter,system-ui,sans-serif; }
 .detail { display:none; }
 tr.in td.name { padding-left:40px; } body.small tr.in td.name { padding-left:20px; }
-body.tight td, body.tight th { padding-left:6px; padding-right:6px; } body.tight th { letter-spacing:.03em; } body.tight td.name { min-width:min(120px, 40vw); } body.tight .act { padding:6px; }
+body.tight td, body.tight th { padding-left:6px; padding-right:6px; } body.tight th { letter-spacing:.03em; } body.tight td.name { min-width:min(120px, 40vw); } body.tight tr.in td.name { padding-left:34px; } body.tight .act { padding:6px; }
 body.small .side { display:none; }
-body.small td, body.small th { padding-left:8px; padding-right:8px; }
+body.small td, body.small th { padding-left:8px; padding-right:8px; } body.small td { padding-top:10px; padding-bottom:10px; }
+body.small th { white-space:normal; }      /* a long heading runs to a second line; it pushed the figures out of sight */
+body.small #q { max-width:none; }
+/* Wider than its frame, and so moved sideways: the names stay where they are, and get their room. */
+body.wide td.name, body.wide th:first-child { position:sticky; left:0; z-index:1; border-right:1px solid var(--line); min-width:200px; } body.wide th:first-child, body.wide tr.foot td.name { z-index:3; }
 body.small td.name { min-width:0; width:100%; } .up small.down, small.down { color:var(--down); } small.up { color:var(--up); }
 body.small td.name small { white-space:normal; } body.small tr.kid td.name { padding-left:20px; }
 body.small tr.detail { display:table-row; } body.small tr.detail td { white-space:normal; }
-body.small .more, body.small .open { width:34px; height:34px; line-height:34px; }
-body.small .pick { padding:6px 0; overflow-wrap:anywhere; }
-@media (hover:hover) { body.flat .pick { padding:0; } }
+tr.told td { border-bottom:0; } body.small tr.told td { padding-bottom:4px; } body.small tr.told .act { margin-bottom:0; }
+body.small tr.tell td { white-space:normal; padding:0 8px 10px 46px; font:14px/1.45 Inter,system-ui,sans-serif; color:var(--dim); }
+body.small tr.tell.in td { padding-left:58px; } body.small tr.tell.plain td { padding-left:8px; } body.small tr.tell.in.plain td { padding-left:20px; }
+body.small .more, body.small .open { width:34px; height:34px; line-height:34px; margin-top:-7px; margin-bottom:-7px; }
+body.small .pick { position:relative; overflow-wrap:anywhere; } body.small button.pick::before { content:""; position:absolute; inset:-10px -6px; }     /* a thumb's room, without moving the name off its figures' line */
 .bar { display:block; height:5px; margin:5px 0 2px; border-radius:2px; background:var(--dim); opacity:.55; } tr.strong .bar { background:var(--accent); opacity:1; }
 tr.strong td { background:var(--head); font-weight:600; } tr.strong .pick { font-weight:600; }
-#rest { font:500 12.5px Inter,system-ui,sans-serif; color:var(--accent); padding:12px; width:100%; text-align:center; } #rest:hover { background:var(--hover); }
+#rest { font:500 14px Inter,system-ui,sans-serif; color:var(--accent); padding:12px; width:100%; text-align:center; } #rest:hover { background:var(--hover); }
 body.bare tr.row:last-child td { border-bottom:0; }
-dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; } dt { color:var(--dim); font:12px Inter,system-ui,sans-serif; } dd { text-align:right; }
+dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; } dt { color:var(--dim); font:14px Inter,system-ui,sans-serif; } dd { text-align:right; }
 </style></head>
 <body><div id="bar"><input id="q" type="search" autocomplete="off"><button id="fold" type="button"></button></div>
 <div id="wrap"><table><thead></thead><tbody></tbody></table></div>
 <script>
 const FEW = 40;                 // rows drawn at once on a phone, where the table does not scroll within itself
-let A = null, every = false, sort = null, shut = new Set(), open = new Set(), menu = null, menuFor = null, small = null;
+let last = '', A = null, every = false, sort = null, shut = new Set(), open = new Set(), menu = null, menuFor = null, small = null;
 const $ = s => document.querySelector(s);
 const send = (type, more) => parent.postMessage({ isStreamlitMessage: true, type, ...more }, '*');
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+// A dot never starts a line: it stays with the words it ends.
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text).replace(/ · /g, '\u00a0· '); return e; };
 const press = (act, row) => { shutMenu(); send('streamlit:setComponentValue', { dataType: 'json', value: { act, row, n: Date.now() + Math.random() } }); };
 
 function cell(td, c, v, tone, tip, bar) {
   const [a, b] = Array.isArray(v) ? v : [v, null];
   td.append(document.createTextNode(a ?? ''));
-  if (b != null && b !== '') td.append(el('small', '', b));
-  if (tone) td.classList.add(tone > 0 ? 'up' : 'down');
+  if (b != null && b !== '') td.append(el('small', b === '—' ? 'none' : '', b));
+  if (tone) td.classList.add(tone === 2 ? 'warn' : tone > 0 ? 'up' : 'down');
   if (tip) td.title = tip;
   if (bar != null) { const b = el('span', 'bar'); b.style.cssText = `width:${Math.max(1, bar * 100)}%;margin-left:auto`; td.append(b); }
   return td;
@@ -91,7 +100,8 @@ function line(r, cls) {
     if (c.act) {
       if (r.cells[c.k]) { const b = el('button', 'act', r.cells[c.k]); b.type = 'button'; b.setAttribute('aria-label', r.cells[c.k] + ', ' + [].concat(r.cells[A.columns[0].k])[0]); b.onclick = () => press(c.k, r.id); td.append(b); }
       td.classList.add('num');
-    } else if (i) cell(td, c, r.cells[c.k], (r.tone || {})[c.k], (r.tip || {})[c.k], (r.bar || {})[c.k]);
+    } else if (i) cell(td, c, cls.startsWith('row') && !r.strong && [].concat(r.cells[c.k] ?? '').every(x => x === '') ? '—' : r.cells[c.k],      // an empty cell says so
+       (r.tone || {})[c.k], (r.tip || {})[c.k], (r.bar || {})[c.k]);
     if (i && small && c.under && r.cells[c.under]) {       // on a phone the gain stands under the value
       const v = [].concat(r.cells[c.under]), t = (r.tone || {})[c.under];
       v.forEach(x => td.append(el('small', t > 0 ? 'up' : t < 0 ? 'down' : '', x)));
@@ -102,6 +112,8 @@ function line(r, cls) {
 }
 // On a phone a row opens for what its columns have no room for; when they hide nothing, it does not open.
 const hides = r => !(r.strong && A.columns.slice(1).every(c => !r.cells[c.k])) && A.columns.some((c, i) => (i && !c.keep && !A.columns.some(x => x.under === c.k) && !((c.k === 'date' || c.lead) && r.when)) || (r.tip || {})[c.k]);
+// A sentence about a row has the row's whole width on a phone: in the name's narrow column it ran to seven lines.
+const tells = r => small && r.when && A.columns.some(c => c.lead && c.wrap);
 function lead(td, r, group) {
   const f = el('div', 'flex'), v = r.cells[A.columns[0].k], [a, b] = Array.isArray(v) ? v : [v, null];
   if (group || (r.kids && r.kids.length) || (small && hides(r))) {
@@ -117,7 +129,7 @@ function lead(td, r, group) {
   else if (r.plain) box.append(el('span', 'pick', a)); else {
     const p = el('button', 'pick', a); p.type = 'button'; p.onclick = () => press('open', r.id); box.append(p);
   }
-  const about = small && r.when ? [r.when, b].filter(Boolean).join(' · ') : b;
+  const about = small && r.when && !tells(r) ? [r.when, b].filter(Boolean).join(' · ') : b;
   if (about) box.append(el('small', '', about));
   f.append(box);
   if (!group && A.menu.length && !r.nomenu) {
@@ -176,6 +188,7 @@ function draw() {
     rows.forEach(r => {
       if (++drawn > FEW && !whole) return;
       const tr = line(r, (single ? 'row' : 'row in') + (r.strong ? ' strong' : '') + (r.dim ? ' dim' : '')); lead(tr.cells[0], r, false); out.push(tr);
+      if (tells(r)) { const t = el('tr', 'tell' + (single ? '' : ' in')), td = el('td', '', r.when); td.colSpan = A.columns.length; t.append(td); out.push(t); tr.classList.add('told'); if (!hides(r)) t.classList.add('plain'); }
       if (!open.has(r.id)) return;
       if (small) {
         const d = el('tr', 'detail'), td = el('td'), dl = el('dl'); td.colSpan = A.columns.length;
@@ -202,20 +215,21 @@ function draw() {
   size();
 }
 function size() {
-  document.body.classList.remove('tight');      // a little too wide: closer together before it has to be moved sideways
+  document.body.classList.remove('tight', 'wide');      // a little too wide: closer together before it has to be moved sideways
   $('#wrap').style.maxHeight = small ? 'none' : A.tall + 'px';
-  document.body.classList.toggle('tight', !small && $('#wrap').scrollWidth > $('#wrap').clientWidth);
-  const bar = $('#bar').hidden ? 0 : $('#bar').offsetHeight, table = $('table').offsetHeight;
-  const over = $('#wrap').scrollWidth > $('#wrap').clientWidth ? 10 : 0;
-  let h = bar + (small ? table : Math.min(table, A.tall)) + over + 1;
+  const wide = () => !small && $('#wrap').scrollWidth > $('#wrap').clientWidth;
+  document.body.classList.toggle('tight', wide()); document.body.classList.toggle('wide', wide());
+  let h = ($('#bar').hidden ? 0 : $('#bar').offsetHeight) + $('#wrap').offsetHeight + 1;      // with the scrollbar, where the browser gives it room of its own
   if (menu) h = Math.max(h, menu.offsetHeight + 16);
   send('streamlit:setFrameHeight', { height: h });
 }
 addEventListener('message', e => {
   if (e.source !== parent || e.data.type !== 'streamlit:render') return;
   if (!A) (e.data.args.groups || []).forEach(g => { if (g.closed) shut.add(g.id); });
+  // Streamlit sends the same again whenever the frame's height changes: drawn afresh, that shut a menu as it opened in a short table.
+  const now = JSON.stringify(e.data.args); if (now === last) return; last = now;
   A = e.data.args; const t = A.tokens, s = document.documentElement.style;
-  Object.entries({ ink: t.ink_primary, dim: t.ink_tertiary, line: t.border, faint: t.border_subtle, accent: t.accent, up: t.emerald, down: t.rose,
+  Object.entries({ ink: t.ink_primary, dim: t.ink_tertiary, line: t.border, faint: t.border_subtle, accent: t.accent, up: t.emerald, down: t.rose, warn: t.amber,
     hover: t.accent_hover, ground: t.surface_a, head: t.header_a }).forEach(([k, v]) => s.setProperty('--' + k, v));
   s.colorScheme = A.light ? 'light' : 'dark';
   $('#bar').hidden = !A.search; $('#bar').style.display = A.search ? '' : 'none';

@@ -126,3 +126,16 @@ def test_every_old_address_has_a_place_and_every_tab_a_name(browser):
 
 def test_a_name_is_shown_as_it_is_in_a_menu():
     assert frame.plain("A*B* [x](y) :red[z]") == r"A\*B\* \[x\]\(y\) \:red\[z\]"
+
+
+def test_a_name_in_a_sentence_reads_as_it_is():
+    """Its hyphens printed a backslash before a number, and an address was made a link that took a form's focus."""
+    from ui.theme import typographic_minus
+    from views.portfolio import _md
+    assert typographic_minus(_md("huf-trades-2024.csv")) == "huf-trades-2024.csv"
+    assert _md("a@example.com") == "a\u2060@example.com" and _md("- a *b*") == "\\- a \\*b\\*"
+
+
+def test_the_familys_history_rule_leaves_the_ledgers_steps_alone():
+    from ui import theme
+    assert "!window.__ownHistory&&" in theme._POPOVER_GUARD_JS and "window.parent.__ownHistory = true" in (ROOT / "views" / "frame.py").read_text(encoding="utf-8")

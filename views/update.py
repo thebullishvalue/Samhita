@@ -17,7 +17,7 @@ from core.ledger import Desk
 from ui.components import panel, render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
 from views import actions, importing, reconcile
-from views.common import TABS, attempt, count, go, money, tab_now, title, writable
+from views.common import TABS, attempt, count, go, money, nothing_yet, tab_now, title, writable
 from views.portfolio import JOIN_NOTE, _md, join, listed
 
 TRADES, ACTIONS, CHECK, SETTLE = TABS["update"]
@@ -176,6 +176,8 @@ def render(desk: Desk, quotes: dict) -> None:
     may = [t for t in TABS["update"] if (desk.is_admin or writable(desk, "import") if t == TRADES else writable(desk))]
     if not may:
         title("Update")
+        if not desk.portfolios():
+            return nothing_yet(desk, None)
         render_empty_state("Nothing to update here", "You may read these portfolios. Whoever keeps them brings them up to date.", eyebrow="Update")
         return
     now = tab_now("update") if tab_now("update") in may else may[0]

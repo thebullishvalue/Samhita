@@ -70,7 +70,7 @@ def render(desk: Desk, at: Scope, quotes: dict, bar, view: str) -> None:
     x = pf.together(some, since, until)
     preset("perf_under", "Absolute")
     if view != "Return" or x.days < 365:        # where any rate shown can be of less than a year
-        d.selectbox("Returns under a year", list(pf.UNDER), key="perf_under", help="Three good months read as a yearly rate promise a year like them, so "
+        d.selectbox("Under a year", list(pf.UNDER), key="perf_under", help="Three good months read as a yearly rate promise a year like them, so "
                     "a short period is told as it is, unless you ask.")
     yearly = pf.UNDER[st.session_state["perf_under"]]
     by = st.session_state.get("perf_by") or "Share"

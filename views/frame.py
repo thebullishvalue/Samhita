@@ -268,6 +268,7 @@ def fold() -> None:
     """On a phone the rail closes once a choice in it was made, signing out too: it lies over the page."""
     components_html(f"""<script>/* sidebar-popover-guard {st.session_state.get("_menu", 0)} */(function(){{try{{
         var d = window.parent.document;
+        window.parent.__ownHistory = true;      // each step within a place is one that Back undoes: the family's guard leaves them be
         if (!d.getElementById('samhita-calm')) {{ var s = d.createElement('script'); s.id = 'samhita-calm'; s.textContent = {json.dumps(_CALM)}; d.head.appendChild(s); }}
         d.querySelectorAll('[data-testid="stExpandSidebarButton"],[data-testid="stSidebarCollapseButton"] button').forEach(function(x){{
             x.setAttribute('aria-label', x.closest('[data-testid="stSidebar"]') ? 'Close the menu' : 'Menu')}});

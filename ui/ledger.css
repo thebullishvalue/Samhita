@@ -5,11 +5,12 @@
 [data-testid="stFileUploaderDropzone"]:hover { border-color: var(--accent) !important; }
 [data-testid="stFileUploaderDropzone"] :is(span, small, div) { color: var(--ink-secondary) !important; }
 [data-testid="stFileUploaderDropzone"] svg, [data-testid="stFileUploaderFile"] svg { color: var(--ink-tertiary) !important; }
-[data-testid="stFileUploaderFile"], [data-testid="stFileUploaderFileName"] { color: var(--ink) !important; font-size: 13px !important; }
+[data-testid="stFileUploaderFile"], [data-testid="stFileUploaderFileName"] { color: var(--ink) !important; font-size: var(--fs-xs) !important; }
 [data-testid="stFileUploaderFile"] small, [data-testid="stFileUploaderPagination"] small { color: var(--ink-tertiary) !important; }
 [data-testid="stTextInput"] button[aria-label*="password"] svg { color: var(--ink-tertiary) !important; }
-[data-testid="stMultiSelect"] [data-baseweb="select"] > div > div:first-child > div { color: var(--ink-secondary) !important; font-family: var(--mono) !important; font-size: 0.75rem !important; }
-[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color: var(--ink-tertiary) !important; opacity: 1 !important; }
+[data-testid="stMultiSelect"] [data-baseweb="select"] > div > div:first-child > div { color: var(--ink-secondary) !important; font-family: var(--mono) !important; font-size: var(--fs-xs) !important; }
+/* One face for a note, wherever it is said: the page's own, at a width that is read. */
+:is([data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p, .control-hint) { font: 400 var(--fs-xs)/1.5 Inter, system-ui, sans-serif !important; color: var(--ink-tertiary) !important; opacity: 1 !important; max-width: 76ch; text-wrap: pretty; }
 
 [data-testid="stCode"], [data-testid="stCode"] pre { background: var(--surface-2) !important; border-radius: 6px !important; }
 [data-testid="stCode"] code, [data-testid="stCode"] code * { color: var(--ink) !important; }
@@ -17,14 +18,18 @@
 /* Dialogs paint themselves from Streamlit's dark theme too. */
 [data-testid="stDialog"] [role="dialog"] { background: var(--surface-1) !important; color: var(--ink) !important; border: 1px solid var(--line) !important; }
 [data-testid="stDialog"] [role="dialog"] :is(h1, h2, h3), [data-testid="stDialog"] [role="dialog"] > div:first-child { color: var(--ink) !important; font-family: Inter, sans-serif !important; }
-[data-testid="stDialog"] [role="dialog"] h2, [data-testid="stDialog"] [role="dialog"] > div:first-child { font-size: 18px !important; }
+[data-testid="stDialog"] [role="dialog"] h2, [data-testid="stDialog"] [role="dialog"] > div:first-child { font-size: var(--fs-lg) !important; }
 /* Streamlit's own messages too (an address that is no page, a lost connection): their words kept the dark theme's ink. */
 [role="dialog"] > div, [role="dialog"] > div > [data-testid="stMarkdownContainer"] { color: var(--ink) !important; }
 /* The lost connection told whoever read it to run a command. Our own forms are made of blocks, this box is not. */
 [role="dialog"]:has(pre):not(:has([data-testid="stVerticalBlock"])) > div:not(:first-child) > * { display: none !important; }
-[role="dialog"]:has(pre):not(:has([data-testid="stVerticalBlock"])) > div:not(:first-child)::after { content: "Samhita is not answering just now. What you have saved is safe. This page comes back by itself; if it does not within a few minutes, load it again."; font: 400 15px/1.55 var(--sans); }
+[role="dialog"]:has(pre):not(:has([data-testid="stVerticalBlock"])) > div:not(:first-child)::after { content: "Samhita is not answering just now. What you have saved is safe. This page comes back by itself; if it does not within a few minutes, load it again."; font: 400 var(--fs-md)/1.55 var(--sans); }
 [data-testid="stDialog"] button[aria-label="Close"] svg { color: var(--ink-secondary) !important; }
-[data-testid="stDialog"] [data-testid="stButtonGroup"] { background: transparent !important; }
+/* The frame is round the choices, not round their name as well. */
+[data-testid="stDialog"] [data-testid="stButtonGroup"] { background: transparent !important; border: 0 !important; padding: 0 !important; }
+[data-testid="stDialog"] [data-testid="stButtonGroup"] > :is([role="radiogroup"], [role="group"]) { border: 1px solid var(--line); border-radius: var(--r-md); padding: 2px; gap: 2px; width: fit-content; }
+/* Plain sentences are in the page's face; Streamlit's own stood in the forms. */
+[data-testid="stMarkdown"] p { font-family: Inter, system-ui, sans-serif; font-size: var(--fs-xs); }
 
 /* A panel that holds controls needs an inside. One that holds a table does not: its rows run to the edge. */
 .stApp [class*="st-key-panel-"] :is([class*="st-key-import-body-"], .st-key-import-symbols-body, .st-key-import-twins-body, .st-key-user-code-body, .st-key-versions-body) { padding: 30px 16px 16px !important; }   /* the header overlaps its panel by 16px */
@@ -34,6 +39,9 @@
 /* Forms in a dialog: a line of a contract note stays one line on a desk and folds in two on a phone. */
 @media (max-width: 640px) {
     [class*="st-key-note-line-"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; gap: 8px !important; }
+    .stApp [class*="st-key-note-line-"] > :first-child > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"], [data-testid="stDialog"] [class*="st-key-note-line-"] > :first-child > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { flex: 1 1 100% !important; min-width: 100% !important; }
+    html body .stApp [class*="st-key-right-f"], [data-testid="stDialog"] [class*="st-key-right-f"] { flex-wrap: wrap !important; }
+    [data-testid="stDialog"] [class*="st-key-right-f"] > [data-testid="stElementContainer"]:first-child { flex: 1 1 100% !important; }      /* a family's name is long: its rights stand under it */
     [class*="st-key-note-line-"] [data-testid="stHorizontalBlock"]:last-child > [data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 28% !important; }
     .st-key-ledger-toolbar button, [data-testid="stFileUploaderDropzone"] button { min-height: 40px; }
 }
@@ -43,7 +51,7 @@
 html body [data-testid^="stBaseButton"], html body [data-testid^="stBaseButton"] p, html body [data-testid^="stBaseButton-primary"] p,
 html body [data-testid="stPopoverButton"], html body [data-testid="stPopoverButton"] p, html body [data-testid="stFileUploaderDropzone"] button,
 html body [data-testid="stSidebar"] [data-testid^="stBaseButton"] {
-    font-family: Inter, system-ui, sans-serif !important; font-size: 13.5px !important; font-weight: 550 !important; text-transform: none !important; letter-spacing: 0 !important;
+    font-family: Inter, system-ui, sans-serif !important; font-size: var(--fs-xs) !important; font-weight: 600 !important; text-transform: none !important; letter-spacing: 0 !important;
 }
 
 /* The rail: seven places in two parts, and one's own name at its foot. */
@@ -73,7 +81,7 @@ html body [data-testid="stSidebar"] [data-testid^="stBaseButton"] {
 .st-key-head { border-bottom: 1px solid var(--line); padding: 0 0 12px; margin-bottom: 0; align-items: center !important; }
 .st-key-head > *, .st-key-head-whose, .st-key-head-add { width: auto !important; flex: 0 1 auto !important; min-width: 0; }
 .st-key-head-whose [data-testid="stPopoverButton"] { background: var(--surface-1) !important; border: 1px solid var(--line-strong, var(--line)) !important; min-height: 40px; }
-.st-key-head-whose [data-testid="stPopoverButton"] p { font-size: 15px !important; font-weight: 650 !important; color: var(--ink) !important; }
+.st-key-head-whose [data-testid="stPopoverButton"] p { font-size: var(--fs-md) !important; font-weight: 650 !important; color: var(--ink) !important; }
 .st-key-head > [data-testid="stLayoutWrapper"]:has(> .st-key-head-day) { margin-left: auto; }
 .st-key-whose_all button:disabled { background: transparent !important; border-style: dashed !important; min-height: 40px; }
 .st-key-whose_all button:disabled p { color: var(--ink-tertiary) !important; }
@@ -81,22 +89,25 @@ html body [data-testid="stSidebar"] [data-testid^="stBaseButton"] {
 .st-key-head-day [data-testid="stElementContainer"] { height: auto !important; }
 html body .stApp .st-key-head-add [data-testid="stPopoverButton"]:is(*, :hover, :focus, :active) { background: var(--accent-solid) !important; border-color: var(--accent-solid) !important; min-height: 40px; }
 .st-key-head-add [data-testid="stPopoverButton"] :is(p, svg, [data-testid="stIconMaterial"]) { color: #fff !important; }
-.head-day { font: 12.5px/1.4 Inter, system-ui, sans-serif; color: var(--ink-tertiary); white-space: nowrap; }
+.head-day { font: var(--fs-2xs)/1.4 Inter, system-ui, sans-serif; color: var(--ink-tertiary); white-space: nowrap; }
 .st-key-refresh p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 html body .stApp .st-key-refresh button { min-width: 40px; min-height: 40px; padding: 0 !important; border: 0 !important; background: transparent !important; }
 [data-testid="stPopoverBody"] { min-width: 280px; max-height: min(70vh, 620px); overflow-y: auto; }
 [data-testid="stPopoverBody"] > div, [data-testid="stPopoverBody"] [data-testid="stVerticalBlock"] { gap: 2px !important; }
+/* A menu's lines stand close; what is filled in does not. */
+[data-testid="stPopoverBody"] [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] :is(input, [data-testid="stCaptionContainer"])) { gap: 12px !important; }
 [data-testid="stPopoverBody"] [data-testid="stElementContainer"]:has(.menu-head) { height: 32px !important; }
-.menu-head { font: 600 12px/1.4 Inter, system-ui, sans-serif; color: var(--ink-tertiary); padding: 10px 10px 2px; }
+.menu-head { font: 600 var(--fs-2xs)/1.4 Inter, system-ui, sans-serif; color: var(--ink-tertiary); padding: 10px 10px 2px; }
 [class*="st-key-whose_"] button > div, [class*="st-key-whose_"] button [data-testid="stMarkdownContainer"] { width: 100%; }
 [class*="st-key-whose_"] button p { display: flex; justify-content: space-between; gap: 18px; text-align: left; }
-[class*="st-key-whose_"] button p span { font: 500 12.5px/1.6 "JetBrains Mono", monospace; color: var(--ink-tertiary) !important; white-space: nowrap; }
+[class*="st-key-whose_"] button p span { font: 500 var(--fs-2xs)/1.6 "JetBrains Mono", monospace; color: var(--ink-tertiary) !important; white-space: nowrap; }
 
 /* The page's name, and its answer. */
 [class*="st-key-page-"] > [data-testid="stElementContainer"] > [data-testid="stMarkdown"], [class*="st-key-page-"] > [data-testid="stElementContainer"] > [data-testid="stMarkdown"] > div,
 [data-testid="stMarkdown"]:has(.page-title), [data-testid="stMarkdown"]:has(.page-title) > div { width: 100% !important; }
-.page-title h1 { font: 650 26px/1.2 Inter, system-ui, sans-serif !important; letter-spacing: -.015em; color: var(--ink) !important; margin: 4px 0 4px !important; padding: 0 !important; text-transform: none !important; }
-.page-title p { font: 15px/1.5 Inter, system-ui, sans-serif !important; color: var(--ink-secondary) !important; margin: 0 0 6px !important; max-width: 78ch; overflow-wrap: anywhere; }
+.page-title h1 { font: 650 var(--fs-2xl)/1.2 Inter, system-ui, sans-serif !important; letter-spacing: -.015em; color: var(--ink) !important; margin: 4px 0 4px !important; padding: 0 !important; text-transform: none !important; }
+.page-title h1:last-child { margin-bottom: 14px !important; }      /* with no sentence under it, what follows touched it */
+.page-title p { font: var(--fs-md)/1.5 Inter, system-ui, sans-serif !important; color: var(--ink-secondary) !important; margin: 0 0 14px !important; max-width: 76ch; overflow-wrap: break-word; text-wrap: pretty; }
 html body .stApp .st-key-ledger-back button { min-width: max-content; border: 0 !important; background: transparent !important; padding: 0 !important; color: var(--accent) !important; min-height: 32px; }
 .st-key-ledger-back { margin-bottom: -14px; }
 
@@ -105,66 +116,70 @@ html body .stApp .st-key-ledger-back button { min-width: max-content; border: 0 
 [class*="st-key-tabs-"], [class*="st-key-tabs-"] [data-testid="stElementContainer"] { width: 100% !important; }
 [class*="st-key-tabs-"] [data-testid="stButtonGroup"] { background: transparent !important; border: 0 !important; width: 100% !important; }
 [class*="st-key-tabs-"] [data-testid="stButtonGroup"] button { background: transparent !important; border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important; box-shadow: none !important; padding: 9px 0 !important; min-height: 40px; flex: 0 0 auto !important; }
-[class*="st-key-tabs-"] [data-testid="stButtonGroup"] button p { color: var(--ink-tertiary) !important; font-size: 14.5px !important; white-space: nowrap; }
+[class*="st-key-tabs-"] [data-testid="stButtonGroup"] button p { color: var(--ink-tertiary) !important; font-size: var(--fs-xs) !important; white-space: nowrap; }
 [class*="st-key-tabs-"] [data-testid="stButtonGroup"] button[data-testid$="Active"] { border-bottom-color: var(--accent) !important; }
 [class*="st-key-tabs-"] [data-testid="stButtonGroup"] button[data-testid$="Active"] p { color: var(--ink) !important; }
 
 /* On a phone the rail is folded away. Its button stands alone at the top left, large enough for a thumb. */
-.stApp:has(.st-key-head) [data-testid="stExpandSidebarButton"] { width: 40px !important; height: 40px !important; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
-.stApp:has(.st-key-head) [data-testid="stExpandSidebarButton"] > * { display: none !important; }
-.stApp:has(.st-key-head) [data-testid="stExpandSidebarButton"]::before { content: ""; width: 18px; height: 12px; border-block: 2px solid var(--ink); background: linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat; }
+.stApp:is(:has(.st-key-head), :has([data-testid="stForm"] input[type="password"])) [data-testid="stExpandSidebarButton"] { width: 40px !important; height: 40px !important; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
+.stApp:is(:has(.st-key-head), :has([data-testid="stForm"] input[type="password"])) [data-testid="stExpandSidebarButton"] > * { display: none !important; }
+.stApp:is(:has(.st-key-head), :has([data-testid="stForm"] input[type="password"])) [data-testid="stExpandSidebarButton"]::before { content: ""; width: 18px; height: 12px; border-block: 2px solid var(--ink); background: linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat; }
 @media (max-width: 768px) {          /* where Streamlit folds the rail away */
     .stApp:has(.st-key-head) [data-testid="stMain"] .block-container { padding-top: 58px !important; }
     .st-key-head { flex-wrap: wrap !important; padding-right: 0; gap: 4px 8px !important; padding-bottom: 6px; }
     .st-key-head > [data-testid="stLayoutWrapper"]:has(> .st-key-head-day) { order: 3; flex: 1 0 100% !important; margin: 0; }
     .st-key-head-day { width: 100% !important; justify-content: space-between; }
+    .st-key-refresh { margin-right: -10px; }       /* its mark, not its room, stands at the edge */
     .st-key-head > [data-testid="stLayoutWrapper"]:has(> .st-key-head-add) { margin-left: auto; }
-    .page-title h1 { font-size: 23px !important; }
+    .page-title h1 { font-size: var(--fs-xl) !important; }
     [data-testid="stSidebar"] .st-key-rail [data-testid^="stBaseButton"] { min-height: 44px !important; }
 }
 @media print { .st-key-head-add, .st-key-refresh { display: none !important; } }
 
 /* Overview: what needs the reader, one line each with its cure. */
-.st-key-needs { border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: 6px; background: var(--surface-1); padding: 10px 14px !important; gap: 6px !important; }
+.st-key-needs { border: 1px solid var(--line); border-radius: 6px; background: var(--surface-1); padding: 10px 14px !important; gap: 6px !important; }
 .st-key-needs :is([data-testid="stElementContainer"], [data-testid="stMarkdownContainer"]) { margin: 0 !important; }
-.needs-head { font: 650 13.5px/1.4 Inter, system-ui, sans-serif; color: var(--ink); }
-.need { font: 400 13.5px/1.5 Inter, system-ui, sans-serif; color: var(--ink-secondary); }
+.needs-head { font: 650 var(--fs-xs)/1.4 Inter, system-ui, sans-serif; color: var(--ink); }
+.need { font: 400 var(--fs-xs)/1.5 Inter, system-ui, sans-serif; color: var(--ink-secondary); }
 .need strong { color: var(--ink); font-weight: 600; }
 [class*="st-key-need-"] > [data-testid="stElementContainer"]:first-child { flex: 1 1 320px !important; min-width: 0; }
 /* Its four figures stand closer than elsewhere, so that the page is seen whole. */
-:is(.st-key-kpi-overview, .st-key-kpi-holding) .metric-card { min-height: 0 !important; padding: 10px 14px !important; gap: 4px !important; }
-:is(.st-key-kpi-overview, .st-key-kpi-holding) .metric-card h2 { padding: 2px 0 !important; }
-:is(.st-key-kpi-overview, .st-key-kpi-holding) .metric-card .label { margin: 0 !important; }
-:is(.st-key-kpi-overview, .st-key-kpi-holding) .metric-card .sub-metric { margin: 2px 0 0 !important; }
+:is(.st-key-kpi-overview, .st-key-kpi-holding, .st-key-kpi-performance, .st-key-kpi-risk) .metric-card { min-height: 0 !important; padding: 10px 14px !important; gap: 4px !important; }
+:is(.st-key-kpi-overview, .st-key-kpi-holding, .st-key-kpi-performance, .st-key-kpi-risk) .metric-card h2 { padding: 2px 0 !important; }
+:is(.st-key-kpi-overview, .st-key-kpi-holding, .st-key-kpi-performance, .st-key-kpi-risk) .metric-card .label { margin: 0 !important; }
+:is(.st-key-kpi-overview, .st-key-kpi-holding, .st-key-kpi-performance, .st-key-kpi-risk) .metric-card .sub-metric { margin: 2px 0 0 !important; }
 
 /* The app's own scripts stand in frames of no height: no stop for the keyboard. */
 iframe[srcdoc*="sidebar-popover-guard"] { visibility: hidden; }
 
 /* A share's symbol, ISIN and kind, on the line that leads back. */
-.facts { font: 13px/1.5 Inter, system-ui, sans-serif; color: var(--ink-tertiary); }
+.facts { font: var(--fs-xs)/1.5 Inter, system-ui, sans-serif; color: var(--ink-tertiary); }
 .st-key-share-wait { min-height: 120px; }
 /* While a share's prices are awaited, the page it was opened from does not linger beneath it. */
 .stApp:has(.st-key-share-wait) [class*="st-key-page-"] :is([data-testid="stElementContainer"][data-stale="true"], [class*="st-key-panel-"]:not(:has([data-stale="false"]))) { display: none !important; }
 .st-key-share-facts [data-testid="stMarkdownContainer"] { margin: 0 !important; }
 .st-key-share-price .modebar-container { display: none !important; }      /* the window is chosen above it */
+.st-key-share-price [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(.stPlotlyChart) { padding-top: 0 !important; }      /* nor is a row kept for it on a touch screen */
 @media (max-width: 768px) {
     .st-key-ledger-back { flex-wrap: wrap !important; justify-content: space-between; margin-bottom: 0; row-gap: 2px !important; }
     .st-key-ledger-back > [data-testid="stLayoutWrapper"]:has(> .st-key-share-facts) { order: 3; flex: 1 0 100% !important; }
 }
 @media (min-width: 769px) { .st-key-share-facts .facts { line-height: 32px; } }
+@media (min-width: 769px) and (pointer: coarse) { .st-key-share-facts .facts { line-height: 44px; } }
 
 /* Update: four sections in a row, each saying where it stands. */
 .st-key-sections { border-bottom: 1px solid var(--line); margin-bottom: 8px; flex-wrap: nowrap !important; }
 .st-key-sections > * { flex: 1 1 0 !important; min-width: 0; }
 [class*="st-key-section-"]:not(.st-key-section-page) button { justify-content: flex-start !important; padding: 8px 12px 10px !important; min-height: 58px; border-radius: 6px 6px 0 0 !important; border: 0 !important; border-bottom: 2px solid transparent !important; }
-[class*="st-key-section-"]:not(.st-key-section-page) button p { font: 600 14px/1.4 Inter, system-ui, sans-serif !important; color: var(--ink-secondary) !important; text-align: left; white-space: normal; }
-[class*="st-key-section-"]:not(.st-key-section-page) button p span { display: block; font: 400 12.5px/1.5 Inter, system-ui, sans-serif; color: var(--ink-tertiary) !important; min-height: 19px; }
+[class*="st-key-section-"]:not(.st-key-section-page) button p { font: 600 var(--fs-xs)/1.4 Inter, system-ui, sans-serif !important; color: var(--ink-secondary) !important; text-align: left; white-space: normal; }
+[class*="st-key-section-"]:not(.st-key-section-page) button p span { display: block; font: 400 var(--fs-2xs)/1.5 Inter, system-ui, sans-serif; color: var(--ink-tertiary) !important; min-height: 19px; }
 [class*="st-key-section-"][class*="-waits"] button p span { color: var(--amber) !important; font-weight: 600; }
 [class*="st-key-section-"][class*="-on"] button { border-bottom-color: var(--accent) !important; }
 [class*="st-key-section-"][class*="-on"] button p { color: var(--ink) !important; }
 .st-key-ca-others { align-items: center !important; margin-top: 6px; }
-.st-key-ca-others button { min-height: 38px; }
-[class*="st-key-rail-update"] button::after { margin-left: auto; font: 600 12px/20px Inter, system-ui, sans-serif; color: var(--ink-secondary); padding: 0 7px; border-radius: 10px; background: var(--accent-fill); }
+/* A menu's button is as tall as the button beside it. */
+html body .stApp [data-testid="stPopoverButton"] { min-height: 40px; }
+[class*="st-key-rail-update"] button::after { margin-left: auto; font: 600 var(--fs-2xs)/20px Inter, system-ui, sans-serif; color: var(--ink-secondary); padding: 0 7px; border-radius: 10px; background: var(--accent-fill); }
 @media (max-width: 768px) {
     .st-key-sections { flex-wrap: wrap !important; row-gap: 0 !important; }
     .st-key-sections > * { flex: 1 1 45% !important; }
@@ -173,7 +188,7 @@ iframe[srcdoc*="sidebar-popover-guard"] { visibility: hidden; }
 
 /* What was just done, and the way back */
 .st-key-undo { background: color-mix(in srgb, var(--accent) 7%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 6px; padding: 6px 8px 6px 14px; }
-.st-key-undo .undo { font-size: 13px; font-weight: 500; }
+.st-key-undo .undo { font-size: var(--fs-xs); font-weight: 500; }
 .st-key-undo [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
 .st-key-undo [data-testid="stMarkdownContainer"] p { margin: 0 !important; line-height: 1.4; }
 [class*="st-key-footband-"] [data-testid="stVerticalBlock"]:has(> [data-testid="stLayoutWrapper"], > [data-testid="stElementContainer"]) { align-items: flex-end; }
@@ -181,28 +196,26 @@ iframe[srcdoc*="sidebar-popover-guard"] { visibility: hidden; }
 :is([class*="st-key-rail-"], [class*="st-key-whose-"])[class*="-on"] [data-testid^="stBaseButton-tertiary"] p { color: color-mix(in srgb, var(--accent) 86%, var(--ink)) !important; }
 @media (max-width: 480px) {
     [class*="st-key-panelrow-"] [data-testid="stButtonGroup"] button { padding: 0 1px !important; min-width: 0 !important; }
-    [class*="st-key-panelrow-"] [data-testid="stButtonGroup"] button p { font-size: 11px !important; letter-spacing: 0 !important; overflow: visible !important; text-overflow: clip !important; }
+    [class*="st-key-panelrow-"] [data-testid="stButtonGroup"] button p { font-size: var(--fs-2xs) !important; letter-spacing: 0 !important; overflow: visible !important; text-overflow: clip !important; }
 }
 .st-key-undo [data-testid="stElementContainer"]:has(.undo) { height: auto !important; align-self: center !important; }
 
 /* What the figures are without: one line, with its cure at the end of it. */
-.quiet { font: 400 13px/1.5 Inter, system-ui, sans-serif; color: var(--ink-tertiary); }
+.quiet { max-width: 76ch; font: 400 var(--fs-xs)/1.5 Inter, system-ui, sans-serif; color: var(--ink-tertiary); }
 .st-key-quiet > [data-testid="stElementContainer"] { width: auto !important; flex: 0 1 auto !important; min-width: 0; }
 .st-key-quiet { flex-wrap: wrap !important; row-gap: 0 !important; align-items: baseline !important; }
 .st-key-perf-controls button p { white-space: nowrap; }
 .st-key-report-save { width: auto !important; flex: 0 0 auto !important; }
 .st-key-report-head > [data-testid="stLayoutWrapper"]:has(> .st-key-report-save) { width: auto !important; flex: 0 0 auto !important; }
 .st-key-quiet [data-testid="stMarkdownContainer"], .st-key-report-lately [data-testid="stMarkdownContainer"] { margin: 0 !important; }
-html body .stApp .st-key-quiet button { border: 0 !important; background: transparent !important; padding: 0 4px !important; min-height: 28px; min-width: max-content; color: var(--accent) !important; }
+html body .stApp .st-key-quiet button { border: 0 !important; background: transparent !important; padding: 0 !important; min-height: 28px; min-width: max-content; color: var(--accent) !important; }
 .st-key-quiet button p { color: var(--accent) !important; white-space: nowrap; }
 
 /* Performance and Reports. */
-:is(.st-key-kpi-performance, .st-key-kpi-risk) .metric-card { min-height: 0 !important; padding: 12px 14px !important; gap: 4px !important; }
-:is(.st-key-kpi-performance, .st-key-kpi-risk) .metric-card h2 { padding: 2px 0 !important; }
 .months { overflow-x: auto; }
-.months table { width: 100%; border-collapse: collapse; font: 500 11.5px/1.4 "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; margin: 0 !important; }
+.months table { width: 100%; border-collapse: collapse; font: 500 var(--fs-2xs)/1.4 "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; margin: 0 !important; }
 .months :is(th, td) { border: 0 !important; border-bottom: 1px solid var(--line-faint, var(--line)) !important; padding: 8px 10px !important; text-align: right; color: var(--ink) !important; white-space: nowrap; }
-.months thead th { font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-tertiary) !important; }
+.months thead th { font-size: var(--fs-2xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-tertiary) !important; }
 .months tbody th { text-align: left; font-weight: 600; position: sticky; left: 0; background: var(--surface-1); }
 .months td:last-child { font-weight: 700; border-left: 1px solid var(--line) !important; }
 .st-key-report-lately { flex-wrap: wrap !important; }
@@ -225,7 +238,7 @@ html body .stApp .st-key-report-save [data-testid="stPopoverButton"]:is(*, :hove
 [class*="st-key-right-"] > [data-testid="stElementContainer"] { height: auto !important; }
 [class*="st-key-right-p"] .right { padding-left: 16px; }
 .right.all { font-weight: 600 !important; }
-.right { font: 13.5px/1.4 Inter, system-ui, sans-serif; color: var(--ink); overflow-wrap: anywhere; }
+.right { font: var(--fs-xs)/1.4 Inter, system-ui, sans-serif; color: var(--ink); overflow-wrap: anywhere; }
 [class*="st-key-right-"] [data-testid="stMarkdownContainer"] { margin: 0 !important; }
 [class*="st-key-right-"] > [data-testid="stElementContainer"]:first-child { flex: 1 1 0 !important; min-width: 0; }
 [class*="st-key-right-"] > [data-testid="stElementContainer"]:last-child { flex: 0 0 auto !important; width: auto !important; }
@@ -236,3 +249,31 @@ html body .stApp .st-key-report-save [data-testid="stPopoverButton"]:is(*, :hove
 
 /* A notice stands on a tint, where the quiet ink is too faint to read. */
 .notice .n-body, .notice.info .n-title { color: var(--ink-secondary); }
+
+.st-key-report-tax { align-items: center !important; }
+@media (max-width: 760px) {
+    /* Two choices too long for one line are two whole lines, not one short and one long. */
+    .st-key-report-tax [data-testid="stButtonGroup"] { width: 100% !important; }
+    .st-key-report-tax [data-testid="stButtonGroup"] button { flex: 1 1 100% !important; justify-content: center; }
+    .st-key-report-tax [role="radiogroup"]::after { display: none !important; }
+}
+@media (pointer: coarse) { html body .stApp .st-key-ca-others [data-testid="stPopoverButton"] { min-height: 44px; } }
+
+/* A menu in a panel's foot stands two boxes deeper than a button does; on a phone those boxes, set side by side elsewhere, took their width for a height. */
+@media (max-width: 760px) {
+    [class*="st-key-footband-"] > [data-testid="stLayoutWrapper"] { flex: none !important; width: 100% !important; }
+    [class*="st-key-footband-"] [data-testid="stVerticalBlock"]:has(> [data-testid="stLayoutWrapper"], > [data-testid="stElementContainer"]) { align-items: stretch; }
+    [class*="st-key-footband-"] :is([data-testid="stPopover"], [data-testid="stPopover"] > div, [data-testid="stLayoutWrapper"]) { width: 100% !important; }
+}
+
+/* The wait for the exchange's lists: Streamlit drew its line in the dark theme's black on Paper, and its words in no face of ours. */
+.stProgress [data-testid="stMarkdownContainer"] p { font: var(--fs-sm)/1.5 Inter, system-ui, sans-serif !important; color: var(--ink-secondary) !important; margin: 0 0 6px !important; }
+.stProgress [data-baseweb="progress-bar"] > div > div { background: color-mix(in srgb, var(--ink) 14%, transparent) !important; border-radius: 2px; }
+.stProgress [data-baseweb="progress-bar"] > div > div > div { background: var(--accent-solid) !important; }
+
+/* Beside a rail on a small screen four choices in a row cut "This financial year" short: they wrap, each with room for its words. */
+@media (min-width: 641px) and (max-width: 1100px) {
+    .st-key-report-choices > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"], .st-key-report-choices > [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; }
+    .st-key-report-choices [data-testid="stColumn"] { flex: 1 1 210px !important; min-width: 210px !important; max-width: 300px; }
+    .st-key-report-choices [data-testid="stColumn"]:not(:has([data-testid="stElementContainer"])) { display: none !important; }
+}

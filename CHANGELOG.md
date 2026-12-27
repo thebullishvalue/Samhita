@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.8.0] - 2026-12-27
+### Changed
+- **Clear Sight, the family's look, in both appearances.** Every word reads at 7:1 or better on its ground, in seven sizes and never under 12px. Paper is a soft grey rather than white, Slate a dark blue-grey rather than black. Lines are fine, tints are pale, and colour is kept for what it means.
+- What needs you is amber: a share that differs from the broker, a price that is missing. It was red, the colour of a loss.
+- Names, notes and buttons are in Inter; figures keep the even-width face, so they line up.
+- On a phone a sentence about a row has the row's whole width. Under *To settle* and *What differs* it ran to seven narrow lines. Forms stand in one column, menus at the foot of a table take its width, and a row's name and ⋮ are easier to press.
+- *Under a year*, *Up to 5 years* and *Its own: Nifty 500* replace longer or unclear choices in Performance and Reports.
+- An empty cell shows a dash everywhere. When prices are not today's, *Today* says of which day they are.
+### Fixed
+- **A share held at cost showed a gain it never had.** With no symbol, it stood at cost today but at the market's price on past days, and the difference was shown as its return, in one case 36%. It now stands at cost on both.
+- More shares could be written off than were held.
+- The ⋮ menu of a short table closed as soon as it opened.
+- A file name with a date in it was shown with a stray backslash, and an email address in a form's title was a link that took the first press.
+- Someone who may only read was told to set a price, and someone with nothing open to them that they may read "these portfolios".
+- An error or warning still had a coloured edge, and stood high in its box.
+- The wait for the exchange's lists was a black bar on Paper.
+- Column names of an unknown broker's file are shown as in the file's own heading.
+- In the workbook's pages, a hover wrote ₹104,581 for ₹1,04,581.
+- Beside the menu on a phone held sideways, a report's choices were cut short.
+
 ## [v4.7.0] - 2026-12-27
 ### Changed
 - **Settings** has four parts: *Portfolios*, *People*, *Reports* and *The record*. Portfolios, families, groups, strategies and goals, advisers and benchmarks each have a table on one page, and every line opens what it names. No button is left that asks *which one?*

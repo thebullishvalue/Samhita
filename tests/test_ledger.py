@@ -272,6 +272,15 @@ def test_demerger_merger_and_transfer_by_hand(owner, two):
     assert owner.book(p1).holdings() and not owner.txns(p2)
 
 
+def test_no_more_is_written_off_than_is_held(owner, two):
+    _, p1, _, _ = two
+    buy(owner, p1, "Old", 100, 100, date(2020, 1, 1))
+    with pytest.raises(EntryError, match="Only 100 were held"):
+        owner.add(p1, "WRITE_OFF", "Old", date(2024, 1, 1), qty=1000)
+    owner.add(p1, "WRITE_OFF", "Old", date(2024, 1, 1), qty=100)
+    assert not owner.book(p1).holdings()
+
+
 def test_a_sale_beyond_what_is_held_is_named(owner, two):
     buy(owner, two[1], "Alpha", 10)
     assert owner.short_after(two[1], [("Alpha", D(6)), ("alpha", D(5)), ("None", D(1))], date(2024, 2, 1)) == ["Alpha", "None"]

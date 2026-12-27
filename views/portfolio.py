@@ -111,12 +111,12 @@ def table(desk: Desk, held: list[Holding], gone: list[Holding], at: Scope, by: s
     return ledger_table(_COLUMNS, groups, key=key, foot=foot if held else None, menu=_MENU, search="Search holdings", empty="Nothing is held here.")
 
 
-def notices(held: list[Holding]) -> list[dict]:
+def notices(held: list[Holding], may: bool = True) -> list[dict]:
     """What changes the figures of this page. The rest that wants settling is told on Overview."""
     blank = [h.name for h in held if h.source == "cost"]
     more = f" and {len(blank) - 4} more" if len(blank) > 4 else ""
     return [{"kind": "info", "title": "No market price", "body":
-             f"{', '.join(escape(n) for n in blank[:4])}{more} stand{'s' if len(blank) == 1 else ''} at cost. Give {'it' if len(blank) == 1 else 'each'} its symbol, or set its price, from its menu."}] if blank else []
+             f"{', '.join(escape(n) for n in blank[:4])}{more} stand{'s' if len(blank) == 1 else ''} at cost." + (f" Give {'it' if len(blank) == 1 else 'each'} its symbol, or set its price, from its menu." if may else "")}] if blank else []
 
 
 def render(desk: Desk, at: Scope, quotes: Quotes, retry, price) -> None:
@@ -130,7 +130,7 @@ def render(desk: Desk, at: Scope, quotes: Quotes, retry, price) -> None:
     if not desk.register(at):
         nothing_yet(desk, at)
         return
-    render_notice_rail(notices(held))
+    render_notice_rail(notices(held, any(p["id"] in desk.members(at) for p in writable(desk))))
     if held and not quotes and any(h.symbol for h in held):
         retry("retry-ledger")
     gone = _sold_out(desk, at, held)
@@ -388,8 +388,8 @@ def _history(desk: Desk, at: Scope, aid: int, every: list[dict]) -> None:
             r["date"] >= year_start(today()).isoformat() for r in every) else "All to date")
     rows = [r for r in every if since.isoformat() <= r["date"] <= until.isoformat()]
     opened, closed = (sum((desk.book(p, d).held(aid)[0] for p in desk.members(at)), ZERO) for d in (since - timedelta(days=1), until))
-    one = len({r["portfolio_id"] for r in rows}) == 1
-    with panel("ledger-txns", "Transactions", context=asset["symbol"] or "NO SYMBOL", meta=f"Opening {count(opened)} · {len(rows)} transactions · closing {count(closed)}"):
+    one = len({r["portfolio_id"] for r in every}) == 1      # not of these days alone: one portfolio's balance stood under the opening and closing of two
+    with panel("ledger-txns", "Transactions", context=asset["symbol"] or "NO SYMBOL", meta=f"Opening {count(opened)} · {len(rows)} transaction{'' if len(rows) == 1 else 's'} · closing {count(closed)}"):
         chosen = register_table(desk, rows, f"txns_{aid}", named=False, placed=not one, balance=one)
     if chosen and chosen[0] in ("edit", "delete", "strategy"):
         _ask(kind=chosen[0], txn=int(chosen[1]))
@@ -641,6 +641,10 @@ _BY_HAND = ["IPO", "RIGHTS", "OPENING", "BONUS", "SPLIT", "DIVIDEND", "DISTRIBUT
             "INSTALMENT", "CAPITAL_RETURN", "WRITE_OFF"]
 
 
+#: What was saved, where the kind's own name is no noun.
+_SAID = {"TRANSFER_OUT": "Transfer", "WRITE_OFF": "Write-off"}
+
+
 @st.dialog("Add a transaction")
 def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | None = None) -> None:
     pid = _place(desk, at, _k("oth_pid"))
@@ -659,8 +663,8 @@ def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | 
         new, old = a.text_input("New shares", "5", key=_k("oth_new")), b.text_input("for every old", "1", key=_k("oth_old"))
         given = {"new": new, "old": old}
     elif kind in ("DIVIDEND", "DISTRIBUTION"):
-        a, b = st.columns(2)
-        given = {"amount": a.text_input("Amount in all, before tax", key=_k("oth_amt")), "tds": b.text_input("Tax deducted", key=_k("oth_tds"), placeholder="None")}
+        a, b = st.columns(2, vertical_alignment="bottom")
+        given = {"amount": a.text_input("Amount before tax", key=_k("oth_amt")), "tds": b.text_input("Tax deducted", key=_k("oth_tds"), placeholder="None")}
     elif kind in ("INSTALMENT", "CAPITAL_RETURN"):
         given = {"amount": st.text_input("Amount in all", key=_k("oth_amt"))}
     elif kind == "WRITE_OFF":
@@ -675,8 +679,8 @@ def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | 
         given["other"] = _pick(desk, "New share", _k("oth_other"))
         given["other_qty"] = st.text_input("New shares received", key=_k("oth_oqty"))
         if kind == "DEMERGER":
-            given["kept"] = st.text_input("Percentage of the cost that stays with the old share", key=_k("oth_kept"),
-                                          help="The company publishes it, for instance 95.32.")
+            given["kept"] = st.text_input("Cost left with the old share, %", key=_k("oth_kept"),
+                                          help="How much of the cost stays with the old share. The company publishes it, for instance 95.32.")
     note = st.text_input("Note", key=_k("oth_note"), placeholder="Optional")
     if st.button("Save", type="primary", width="stretch"):
         if pid is None or not name:
@@ -689,7 +693,7 @@ def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | 
                 given["ratio"] = new / old if old else 0
             desk.add(pid, kind, name, day, note=note, **given)
             return True
-        if attempt(work, f"{KINDS[kind]} saved", rerun=False, undo=desk):
+        if attempt(work, f"{_SAID.get(kind, KINDS[kind])} saved", rerun=False, undo=desk):
             _clear("oth_")
             st.rerun()
 
@@ -742,7 +746,10 @@ def _price_form(desk: Desk, aid: int, for_tax: bool) -> None:
 
 
 def _md(name: str) -> str:
-    return "".join("\\" + c if c in r"\`*_{}[]<>#+-!|$~:" else c for c in name)
+    # A hyphen is a mark only where a line begins (elsewhere its backslash was printed: "trades\-2024"), and an address
+    # with an @ was made a link, which took the focus of the form it stood over.
+    name = "".join("\\" + c if c in r"\`*_{}[]<>#+!|$~:" else c for c in name).replace("@", "\u2060@")
+    return "\\" + name if name.startswith("-") else name
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
@@ -760,7 +767,7 @@ def symbol_box(label: str, now: str, key: str) -> str | None:
     names = dict(zip(df["SYMBOL"], df["NAME"])) if len(df) else {}
     options = list(names) if now in names or not now else [now, *names]
     return st.selectbox(label, options, index=options.index(now) if now else None, format_func=lambda s: f"{s} · {names[s]}" if s in names else s,
-                        accept_new_options=True, placeholder="Search the exchange's list, or type a symbol", key=key)
+                        accept_new_options=True, placeholder="Search, or type a symbol", key=key)
 
 
 def isin_of(symbol: str) -> str:
@@ -777,7 +784,8 @@ def _share_form(desk: Desk, aid: int) -> None:
     st.caption("A BSE share is written with .BO after its code.")
     by_name = tax.CLASSES[tax.class_of(asset["name"], asset["isin"])]
     kinds = ["", *tax.CLASSES]
-    cls = st.selectbox("Taxed as", kinds, index=kinds.index(asset["tax"]), format_func=lambda k: tax.CLASSES.get(k, f"By its name: {by_name.lower()}"))
+    cls = st.selectbox("Taxed as", kinds, index=kinds.index(asset["tax"]), format_func=lambda k: tax.CLASSES.get(k, "By its name"),
+                       help=f"By its name it is taken to be: {by_name}.")
     if st.button("Save", type="primary", width="stretch"):
         def work():
             if name.strip() != asset["name"]:
@@ -825,7 +833,7 @@ def _edit_form(desk: Desk, at: Scope, tid: int) -> None:
         st.info("This one moves shares between two places. Delete it and enter it again.")
         return
     day = st.date_input("Date", value=date.fromisoformat(r["date"]), max_value=today(), min_value=date(1950, 1, 1), format="DD/MM/YYYY")
-    a, b, c = st.columns(3)
+    a, b, c = st.columns(3, vertical_alignment="bottom")
     qty, price = a.text_input("Quantity", r["qty"]), b.text_input("Price", r["price"])
     amount = c.text_input("Amount, with charges", r["amount"])
     ratio = st.text_input("New shares for each old one", r["ratio"]) if r["kind"] == "SPLIT" else None

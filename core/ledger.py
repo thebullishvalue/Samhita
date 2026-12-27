@@ -765,6 +765,8 @@ class Desk(Marks):
                         self._insert(con, to, aid, day, "TRANSFER_IN", qty=p.qty, price=p.cost / p.qty, amount=p.cost,
                                      acquired=p.acquired, note=note, pair=first, ratio=(p.base if p.root == aid else ZERO))
             else:
+                if kind == "WRITE_OFF" and qty > have:      # a slip of the finger: no missing purchase stands behind it, as behind a sale
+                    raise EntryError(f"Only {text(have)} were held on that day.")
                 if kind == "TRANSFER_IN":
                     raise EntryError("Record the transfer in the portfolio the shares leave.")
                 self._insert(con, pid, aid, day, kind, qty=qty, price=each, amount=amount, ratio=ratio, note=note, tds=tds)

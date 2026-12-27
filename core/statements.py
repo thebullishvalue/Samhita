@@ -329,7 +329,7 @@ def cleartax(desk: Desk, at: Scope, since: date, until: date, how: Choice) -> Re
     return Report("ClearTax format", ["ISIN", "Description of shares sold", "Number of Shares", "Date of Purchase (DD/MM/YYYY)", "Purchase Value",
                                       "Date of Sale (DD/MM/YYYY)", "Sale Price per Share", "Sale Value", "FMV per Share as on 31 Jan. 2018",
                                       "FMV as on 31 Jan. 2018"], rows, [0, 0, 0, 0, 2, 0, 4, 2, 2, 2], total=False, dated="period",
-                  note="Copy each column into ClearTax's own template. Leave out the blank ones: the template works them out. Intraday trades are "
+                  note="Copy each column into ClearTax's own template. Leave out those with a dash: the template works them out. Intraday trades are "
                        "business income and are not here." + _unknown(every, names))
 
 
@@ -342,7 +342,7 @@ def winman(desk: Desk, at: Scope, since: date, until: date, how: Choice) -> Repo
     return Report("Winman format", ["Particulars", "Quantity", "Date of Purchase", "Date of Transfer", "Is it LTCG?", "Sale consideration", "Selling Expenses",
                                     "Net Sale consideration", "Actual cost of Acquisition", "FMV u/s 55(2)(ac) per share/unit"], rows,
                   [0, 0, 0, 0, 0, 2, 2, 2, 2, 2], total=False, dated="period",
-                  note="Copy each column into Winman's own Excel template. The blank ones are worked out there. Intraday trades are business income and "
+                  note="Copy each column into Winman's own Excel template. Those with a dash are worked out there. Intraday trades are business income and "
                        "are not here." + _unknown(every, names))
 
 

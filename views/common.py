@@ -297,8 +297,9 @@ def quiet(desk: Desk, said: list[str], cure: str = "") -> None:
     """What changes the figures shown, in one line under them; ``cure``: the button's words, where *To settle* mends it."""
     if not said:
         return
+    from ui.components import _glue
     with st.container(key="quiet", horizontal=True, vertical_alignment="center", gap="small"):
-        st.markdown(f'<div class="quiet">{" ".join(said)}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="quiet">{_glue(" ".join(said))}</div>', unsafe_allow_html=True)
         if cure and writable(desk) and st.button(cure, key="door", type="tertiary"):
             go("update", "To settle")
 
@@ -573,16 +574,22 @@ def teller(desk: Desk, at: Scope, quotes: dict, days: list[date], what: str = ""
     with st.spinner("Reading the prices of those days"):
         past = Past(desk, [*days, *(d for d in moved if first < d <= last)])
     made: dict[date, list] = {}
+    # What stands at cost today for want of a symbol stands at cost on the days before as well: a market price then
+    # and its cost now made a gain of the difference.
+    bare = {past.key(a) for h in desk.holdings(at, quotes) if h.source == "cost" and not (a := assets[h.asset])["symbol"]} if last >= today() else set()
+
+    def quoted(d: date) -> dict:
+        return {k: v for k, v in past.quotes(d).items() if k not in bare}
 
     def held(d: date) -> list:
         if d not in made:
             if d < today():
                 past.fill(desk, at, d)
-            made[d] = desk.holdings(at, quotes) if d >= today() else desk.holdings(at, past.quotes(d), d)
+            made[d] = desk.holdings(at, quotes) if d >= today() else desk.holdings(at, quoted(d), d)
         return made[d]
 
     def worth(asset: int, d: date) -> Decimal | None:
-        got = (quotes if d >= today() else past.quotes(d)).get(past.key(assets[asset]))
+        got = (quotes if d >= today() else quoted(d)).get(past.key(assets[asset]))
         return Decimal(str(got[0])) if got and got[0] == got[0] else None
     return Told(held, worth, kinds(desk).get, measure(desk, what) if what else None, unread=[d for d in days if d < today() and past.on(d) is None], **how)
 

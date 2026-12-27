@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -223,10 +224,15 @@ def _gives(d: Due) -> str:
     return f"{count(d.qty)} share{'' if d.qty == 1 else 's'}" + (f" of {d.other}" if d.other else "")
 
 
+def _terms(d: Due) -> str:
+    """As a price is written, ₹6.50 and not ₹6.5. Only here: what is left out is kept under the words as they come."""
+    return re.sub(r"(\.\d)(?!\d)", r"\g<1>0", d.terms) if d.terms.startswith("₹") else d.terms or d.note
+
+
 def _frame(desk: Desk, rows: list[Due], there: bool = False) -> pd.DataFrame:
     assets, places = desk.assets(), {p["id"]: p["name"] for p in desk.portfolios()}
-    return pd.DataFrame([{"Share": assets[d.asset]["name"], "Date": f"{d.day:%d %b %Y}", "Action": KINDS.get(d.kind, d.kind), "Terms": d.terms or d.note,
-                          "Held": count(d.held), "Gives": _gives(d), **({"In the record": money(d.there) if d.amount else count(d.there)} if there else {}),
+    return pd.DataFrame([{"Share": assets[d.asset]["name"], "Date": f"{d.day:%d %b %Y}", "Action": KINDS.get(d.kind, d.kind), "Terms": _terms(d),
+                          "Held": count(d.held), "Gives": _gives(d), **({"In the record": f"₹{money(d.there)}" if d.amount else count(d.there)} if there else {}),
                           "Portfolio": places[d.portfolio]} for d in rows])
 
 
@@ -242,7 +248,7 @@ def _rows(desk: Desk, rows: list[Due], press) -> list[dict]:
         name, what = assets[d.asset]["name"], BY_HAND.get(d.kind) or KINDS.get(d.kind, d.kind)
         out.append({"id": f"{d.portfolio}|{mark(d)}", "when": f"{d.day:%d %b %Y} · {what}", "find": f"{name} {places[d.portfolio]} {what}",
                     "sort": {"date": d.day.toordinal(), "held": float(d.held), "gives": float(d.amount or d.qty)}, "can": [press[1]],
-                    "cells": {"name": [name, places[d.portfolio]], "date": f"{d.day:%d %b %Y}", "what": [what, d.terms or d.note], "held": count(d.held),
+                    "cells": {"name": [name, places[d.portfolio]], "date": f"{d.day:%d %b %Y}", "what": [what, _terms(d)], "held": count(d.held),
                               "gives": [_gives(d), f"TDS ₹{money(d.tds)}"] if d.tds else _gives(d) if d.state == "new" else "", "do": press[0]}})
     return out
 
@@ -341,7 +347,9 @@ def hand(desk: Desk, kind: str = "DIVIDEND", asset: int | None = None, day: date
 
 
 def _by_hand(desk: Desk) -> None:
-    if st.button("Back to what waits", icon=":material/arrow_back:", type="tertiary"):
+    with st.container(key="ledger-back"):
+        back = st.button("Back to what waits", icon=":material/arrow_back:", type="tertiary")
+    if back:
         st.session_state.pop("ca_view")
         st.rerun()
     a, b, c = st.columns([1.2, 2.4, 1.2])

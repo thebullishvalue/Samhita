@@ -220,7 +220,7 @@ def beside(line: Line, m: Measure | None, yearly: bool) -> float | None:
 
 
 # ── periods ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-SPANS = ["To date: 1 and 3 months, 1, 2, 3 and 5 years", "Each month", "Each quarter", "Each financial year", "Each calendar year"]
+SPANS = ["Up to 5 years", "Each month", "Each quarter", "Each financial year", "Each calendar year"]
 _MOST = 12
 
 

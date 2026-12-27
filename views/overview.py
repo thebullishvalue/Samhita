@@ -89,7 +89,12 @@ def _today(h_today: Decimal, value: Decimal) -> list[str]:
     return [signed(h_today, 0), percent(rate(h_today, value - h_today))]
 
 
-def _accounts(desk: Desk, at: Scope, quotes: dict, value: Decimal, change: Decimal, r: dict) -> None:
+def _dated(columns: list[dict], when: str) -> list[dict]:
+    """The day the change is of, over its column: a Sunday's "Today" was Thursday's."""
+    return [{**c, "label": f"On {when}"} if c["k"] == "today" and when not in ("", "Today") else c for c in columns]
+
+
+def _accounts(desk: Desk, at: Scope, quotes: dict, value: Decimal, change: Decimal, r: dict, when: str) -> None:
     rows = []
     for pid in desk.members(at):
         p, held = desk.portfolio(pid), desk.holdings(("portfolio", pid), quotes)
@@ -103,20 +108,20 @@ def _accounts(desk: Desk, at: Scope, quotes: dict, value: Decimal, change: Decim
             "cells": {"name": "Together", "value": money(value, 0), "today": _today(change, value), "gain": signed(r["gain"], 0),
                       "xirr": NONE if r["xirr"] is None else a_year(r["xirr"] * 100)}}
     with panel("over-accounts", "Portfolios", meta="Choose one to see it alone"):
-        pressed = _table(_ACCOUNTS, rows, "over_accounts", foot)
+        pressed = _table(_dated(_ACCOUNTS, when), rows, "over_accounts", foot)
     if pressed and pressed[1].isdigit():
         st.session_state["scope"] = ("portfolio", int(pressed[1]))
         st.rerun()
 
 
-def _largest(held: list[Holding], value: Decimal) -> None:
+def _largest(held: list[Holding], value: Decimal, when: str) -> None:
     top = sorted(held, key=lambda h: -h.value)[:_SHOWN]
     rows = [{"id": str(h.asset), "tone": {"today": tone(h.today), "gain": tone(h.gain)},
              "sort": {"part": float(h.value), "value": float(h.value), "today": float(h.today), "gain": float(h.gain)},
              "cells": {"name": [h.name, h.symbol], "part": f"{float(rate(h.value, value) or 0):.1f}%", "value": money(h.value, 0),
                        "today": _today(h.today, h.value) if h.prev is not None else NONE, "gain": [signed(h.gain, 0), percent(rate(h.gain, h.cost))]}} for h in top]
     with panel("over-largest", "Largest holdings", meta=f"{len(top)} of {len(held)}"):
-        pressed = _table(_LARGEST, rows, "over_largest")
+        pressed = _table(_dated(_LARGEST, when), rows, "over_largest")
     _open(pressed)
 
 
@@ -154,7 +159,7 @@ def render(desk: Desk, at: Scope, quotes: dict, session: date | None, indices: d
         said = "" if not priced or abs(change) < Decimal("0.5") else (
             f" It is {'up' if change > 0 else 'down'} ₹{money(abs(change), 0)}, {percent(moves)}, {'today' if when == 'Today' else 'as of the last close'}.")
         title("Overview", f"{name} is worth ₹{money(value, 0)}.{said}")
-    beside = " · ".join(f"{k} {percent(v)}" for k, v in indices.items())
+    beside = " · ".join(f"{k} {percent(v)}".replace(" ", "\u00a0") for k, v in indices.items())
     render_kpi_strip([
         dict(label="Current value", value=f"₹{money(value, 0)}", subtext=f"Cost ₹{money(cost, 0)}" if held else "Nothing is held"),
         dict(label="Today" if when in ("", "Today") else f"Change on {when}", value=rupees(change) if priced else NONE, subtext=" · ".join(x for x in (percent(moves), beside) if x) if priced else "No prices",
@@ -164,7 +169,7 @@ def render(desk: Desk, at: Scope, quotes: dict, session: date | None, indices: d
     ], max_cols=4, key="kpi-overview")
     _need(needs(desk, at, held, waits))
     if len(desk.members(at)) > 1 and at[0] != "strategy":
-        _accounts(desk, at, quotes, value, change, r)
+        _accounts(desk, at, quotes, value, change, r, when)
     elif held:
-        _largest(held, value)
+        _largest(held, value, when)
     _moves(held, when)

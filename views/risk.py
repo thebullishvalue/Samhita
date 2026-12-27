@@ -230,7 +230,7 @@ def _by_month(table: dict[int, list[float | None]], value: pd.Series, days: str)
         if v is None:
             return "<td></td>"
         hue = "--emerald" if v > 0 else "--rose"
-        shade = "" if whole or not tone(v) else f' style="background:color-mix(in srgb, var({hue}) {min(42, 6 + abs(v) / most * 36):.0f}%, transparent)"'
+        shade = "" if whole or not tone(v) else f' style="background:color-mix(in srgb, var({hue}) {5 + abs(v) / most * 20:.0f}%, transparent)"'
         return f'<td{shade}>{f"{v:+.1f}".replace("-", "\u2212")}</td>'
     part = first.year if (first.month, first.day) > (1, 5) else None
     body = "".join(f'<tr><th scope="row">{y}{"*" if y == part else ""}</th>{"".join(cell(v, i == 12) for i, v in enumerate(row))}</tr>' for y, row in reversed(table.items()))

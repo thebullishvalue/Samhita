@@ -110,3 +110,11 @@ def test_a_day_that_was_moved_counts_once():
 
 def test_a_trust_s_sum_without_the_rupee_sign():
     assert actions.read_purpose("X", date(2024, 1, 1), "DISTRIBUTION - 3.35", True)[0].value == D("3.35")
+
+
+def test_a_dividend_is_written_as_a_price():
+    from types import SimpleNamespace as N
+
+    from views.actions import _terms
+    assert [_terms(N(terms=t, note="n")) for t in ("₹6.5 a share", "₹5 a share", "₹5.25 a share", "1 for 2", "")] == \
+        ["₹6.50 a share", "₹5 a share", "₹5.25 a share", "1 for 2", "n"]
