@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.2.12] - 2026-12-27
+### Fixed
+- A move whose other portfolio is locked was refused with *This portfolio is locked*, in one that was not. The locked one is now named.
+
 ## [v5.2.11] - 2026-12-27
 ### Fixed
 - Shares moved to another portfolio and back on one day could be given the wrong cost. What comes back now follows what went.

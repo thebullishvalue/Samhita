@@ -8,7 +8,7 @@ from test_share import desk                                                 # no
 from core import moves                                                      # noqa: E402
 from core.access import Guard                                               # noqa: E402
 from core.engine import Lot, Txn                                            # noqa: E402
-from core.ledger import Desk, join                                          # noqa: E402
+from core.ledger import Desk, EntryError, join                                        # noqa: E402
 
 
 def lots(d, pid, name="Tie Ltd"):
@@ -96,3 +96,12 @@ def test_one_purchase_in_pieces_is_told_as_one():
     of = lambda day, qty, cost: Lot(day, D(qty), D(cost), 1, False, 1, D(qty))                # noqa: E731
     got = moves._shared(moves.Move(out, 1, [(2, line)]), [of(JAN, 1, 12), of(JAN, 2, 24), of(JAN, 1, 15), of(FEB, 1, 15)])[9]
     assert [(t.acquired, t.qty, t.amount, t.ratio) for t in got] == [(JAN, 3, 36, 3), (JAN, 1, 15, 1), (FEB, 1, 15, 1)]
+
+
+def test_a_refusal_names_the_portfolio_that_is_locked(moved):
+    other = next(p["name"] for p in moved.portfolios() if p["id"] == 2)
+    moved.lock_portfolio(2, True)
+    with pytest.raises(EntryError, match=f"{other} is locked"):
+        moved.delete([line(moved, 1, "TRANSFER_OUT")["id"]])
+    moved.add(1, "BUY", "Tie Ltd", JAN, qty=6, amount=60)               # the first may still be mended, and the cost follows
+    assert lots(moved, 2) == [(JAN, 6, 60), (FEB, 4, 120)]

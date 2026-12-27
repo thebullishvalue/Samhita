@@ -205,8 +205,9 @@ class Desk(Marks):
     def _need(self, con: sqlite3.Connection, portfolio: int, right: str) -> None:
         if right not in self._rights(con).get(portfolio, ()):
             raise AccessError("You do not have the right to do that.")
-        if right != "read" and con.execute("SELECT locked FROM portfolio WHERE id=?", (portfolio,)).fetchone()["locked"]:
-            raise EntryError("This portfolio is locked. Unlock it to change it.")
+        there = con.execute("SELECT name, locked FROM portfolio WHERE id=?", (portfolio,)).fetchone()
+        if right != "read" and there["locked"]:         # named: a move may be refused for its other end
+            raise EntryError(f"{there['name']} is locked. Unlock it to change it.")
 
     def _need_admin(self, con: sqlite3.Connection, owner: bool = False) -> None:
         if self._user(con)["role"] not in (("owner",) if owner else ("owner", "admin")):
