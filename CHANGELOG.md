@@ -7,11 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
-## [v4.8.7] - 2026-12-27
+## [v4.8.8] - 2026-12-27
 ### Fixed
 - Under a heading that opens, every row stands further in than the heading. On a phone, *To settle* had its shares to the left of theirs; on a wide screen the holdings of one portfolio, Settings and *To settle* stood level with it.
 ### Changed
 - A share's chart: touching a bar tells the money too, which is what its height shows. In a week's window a trade is a bar and no longer a slab, bars are wider in the longer ones, days are written "19 Dec" as everywhere else, and the heading no longer repeats what the strip says of itself.
+
+## [v4.8.7] - 2026-12-27
+### Fixed
+- **Turning an iPad in Chrome.** The page could keep the width and height of the way it was held, with the rest of the
+  screen blank, also when its tab was in the background at the turn. It now takes the window's own size in one step.
+- An address ending in `?turncheck` shows a small box with the sizes the device reports, for checking this on a real one.
 
 ## [v4.8.6] - 2026-12-27
 ### Changed
