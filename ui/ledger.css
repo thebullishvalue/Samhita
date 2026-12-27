@@ -18,6 +18,11 @@
 [data-testid="stDialog"] [role="dialog"] { background: var(--surface-1) !important; color: var(--ink) !important; border: 1px solid var(--line) !important; }
 [data-testid="stDialog"] [role="dialog"] :is(h1, h2, h3), [data-testid="stDialog"] [role="dialog"] > div:first-child { color: var(--ink) !important; font-family: Inter, sans-serif !important; }
 [data-testid="stDialog"] [role="dialog"] h2, [data-testid="stDialog"] [role="dialog"] > div:first-child { font-size: 18px !important; }
+/* Streamlit's own messages too (an address that is no page, a lost connection): their words kept the dark theme's ink. */
+[role="dialog"] > div, [role="dialog"] > div > [data-testid="stMarkdownContainer"] { color: var(--ink) !important; }
+/* The lost connection told whoever read it to run a command. Our own forms are made of blocks, this box is not. */
+[role="dialog"]:has(pre):not(:has([data-testid="stVerticalBlock"])) > div:not(:first-child) > * { display: none !important; }
+[role="dialog"]:has(pre):not(:has([data-testid="stVerticalBlock"])) > div:not(:first-child)::after { content: "Samhita is not answering just now. What you have saved is safe. This page comes back by itself; if it does not within a few minutes, load it again."; font: 400 15px/1.55 var(--sans); }
 [data-testid="stDialog"] button[aria-label="Close"] svg { color: var(--ink-secondary) !important; }
 [data-testid="stDialog"] [data-testid="stButtonGroup"] { background: transparent !important; }
 

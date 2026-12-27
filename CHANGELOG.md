@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - The exchange's file for the day is asked for again until it is there; asked too early, it was not seen until the app restarted.
 - On a phone the menu no longer covers the sign-in form after signing out.
 - Before anything is entered every page says the same thing and offers the same two ways to begin, importing files or adding a portfolio.
+- When the connection is lost, or an address is no page of ours, the message can be read in the light theme, and the first says in plain words that what you saved is safe and that the page comes back by itself. It asked you to run a command.
 - On a tablet a table that is a little too wide moves its columns closer, so *Current value* is no longer cut off; on a narrow phone *How it came about* shows its figures whole. The whole height of a column's head sorts.
 - Back and Forward take one press for each step. Between two pages they needed two, and the choice of a portfolio was no step at all.
 - Saving any change to a portfolio that follows the general benchmark gave it that benchmark as its own.
