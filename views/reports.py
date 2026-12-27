@@ -396,7 +396,7 @@ def _again(m: dict) -> dict:
 
 def _library(desk: Desk, at: Scope) -> None:
     taxed = at[0] != "strategy"         # tax is worked out on whole accounts
-    title("Reports", f"For {escape(scope_name(desk, at))}: something to keep, send or file. Choose one, then its days.")
+    title("Reports", f"On {escape(scope_name(desk, at))}, for tax, review and the record.")
     made, saved = desk.made(), [s for s in desk.saved() if s["report"] in KINDS_OF]
     if not taxed:
         made, saved = [m for m in made if m["report"] not in TAXED], [s for s in saved if s["report"] not in TAXED]
@@ -487,7 +487,7 @@ def _notes(desk: Desk, at: Scope, kind: str, ask: Asked, done: Done) -> tuple[li
     if kind in TAXED and KINDS_OF[kind] == "period" and (missing := [m for m in desk.unmatched(at) if ask.since <= m["date"] <= ask.until]):
         names = list(dict.fromkeys(m["asset"] for m in missing))
         said.append(f"Sold with no purchase on record, so not counted: {', '.join(escape(n) for n in names[:3])}{f' and {len(names) - 3} more' if len(names) > 3 else ''}.")
-        cure = "Settle them"
+        cure = "Resolve"
     if kind in TAXED and (trading := [desk.portfolio(p)["name"] for p in desk.members(at) if desk.portfolio(p)["trading"]]):
         said.append(f"{escape(', '.join(trading))}: kept for trading, so its profit is business income and is not here.")
     if done.others:

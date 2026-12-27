@@ -8,25 +8,25 @@
 @font-face { font-family: 'JetBrains Mono'; font-weight: 400 700; font-display: swap; unicode-range: U+20B9; src: url(data:font/woff2;base64,d09GMgABAAAAAAKgAAwAAAAABQgAAAJRAAIAxAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAPC8kCoEEgQcweAE2AiQDCAsIAAQgBYNSByAbMgQojtROucz4iIfn9xf/a597Zx5ARTBBSW5EKFJ9SV/AGLFNrHKE+qGgkSNpwmdJDLe2lncbuI0DO8rXOfrD9DQLpFcqCiigeaAwCtjTbeLRfDp8VEJEJKQ65WluHFEg7dMhwgQ8KBbTolfZcqlCoVwhZVJ2jrUI5QHGDXcRjzRtejuP/78jj6ixFHkaUp7uoKkMCRlqygRqyrVFUS6kmrBUgv5S6eMPxiIBgaqSUBNlt67JJvIIcYR0DwLIQBEZWqMrIAdJkOeNK5SpUlxeqVCx0vzyUWH/G1ExKp15Xb58VFLe5fuNKij/8uXMeahYt+I7A86dOOf4e823jfr3Gdmrb9tRrcYPF7rdGvXzqIeFvn32bB+1McOmXC324zZAIAQaykBjlNNJp6G+oawiKQop3mwbbd/0+4eg0fNffv/96YN7jzYrDKXLl//jjz///nd1lUq12tbZs7PSixf/CPXTV6++/faLN8FdFd503vvcYuyb3//pq70CybMxs7Lwzg38rWyF7Et4b2BWgi9mL/ppSuqbVUQ5CQS/eyPNBU1TX0H0OCN9STKN5VGUHy+7CihnA1rk5TAf4eChvvl4UtkmPNPXbjzX3h28oLZP8aLW/sYq6xlNJw0qxkyGVmc3yKUyE+iuq276aGocnQvRr4OOoKlhKhXk9NFTYwXE2UXsQyjYaqpKbAOTtBqtSCw1qzwNFJ31MCAlaikto4WnvC1tYP18XTDKQwZ6y+hiR7JM7ai66OJ7j9c76EJxUBFeNJwSTWFzXMTwaUKvtImGAAAA) format('woff2'); }
 * { margin:0; padding:0; box-sizing:border-box; }
 html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
-body { font-family:'JetBrains Mono',Inter,ui-monospace,Menlo,monospace; background:transparent; color:var(--ink); font-size:14px;
+body { font-family:Inter,system-ui,sans-serif; background:transparent; color:var(--ink); font-size:14px;
        line-height:1.45; font-variant-numeric:tabular-nums; }
 [hidden] { display:none !important; }
 button { all:unset; box-sizing:border-box; cursor:pointer; }
 button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; border-radius:3px; }
-#bar { display:flex; gap:8px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); background:var(--ground); }
+#bar { display:flex; gap:8px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); background:var(--ground); }
 #q { flex:1; min-width:0; max-width:320px; height:34px; padding:0 10px; font:14px Inter,system-ui,sans-serif; color:var(--ink);
-     background:transparent; border:1px solid var(--line); border-radius:5px; }
+     background:transparent; border:1px solid var(--line); border-radius:6px; }
 #q::placeholder { color:var(--dim); opacity:1; }
 #fold { font:500 14px Inter,system-ui,sans-serif; color:var(--dim); padding:6px 8px; margin-left:auto; white-space:nowrap; }
 #wrap { overflow:auto; scrollbar-width:thin; scrollbar-color:var(--dim) transparent; }
 table { width:100%; border-collapse:separate; border-spacing:0; }
-th { position:sticky; top:0; z-index:2; background:var(--head); color:var(--dim); font-size:12px; font-weight:600; letter-spacing:.08em;
-     text-transform:uppercase; text-align:left; padding:7px 12px; border-bottom:1px solid var(--line); white-space:nowrap; vertical-align:top; }
+th { position:sticky; top:0; z-index:2; background:var(--ground); color:var(--dim); font-size:12px; font-weight:500;
+     text-align:left; padding:10px 16px 8px; border-bottom:1px solid var(--line); white-space:nowrap; vertical-align:bottom; }
 th.num, td.num { text-align:right; }
-th small { display:block; font:500 12px/1.45 Inter,system-ui,sans-serif; letter-spacing:0; text-transform:none; }
+th small { display:block; font:400 12px/1.45 Inter,system-ui,sans-serif; letter-spacing:0; text-transform:none; }
 th button { position:relative; } th button::before { content:""; position:absolute; inset:-8px -6px; }     /* the whole height of the head sorts */
 th[aria-sort=ascending] button::after { content:" ↑"; } th[aria-sort=descending] button::after { content:" ↓"; }
-td { padding:6px 12px; border-bottom:1px solid var(--faint); vertical-align:top; white-space:nowrap; background:var(--ground); }
+td { padding:8px 16px; border-bottom:1px solid var(--faint); vertical-align:top; white-space:nowrap; background:var(--ground); }
 td small { overflow-wrap:anywhere; display:block; font-size:12px; color:var(--dim); min-height:17px; }
 /* Words are in the page's face and figures in the figures' face, in every column. */
 td.name small, td.words, td small.words { font-family:Inter,system-ui,sans-serif; }
@@ -55,10 +55,11 @@ td.none { white-space:normal; line-height:1.5; padding:28px 12px; text-align:cen
 tr.in td.name { padding-left:40px; } body.small tr.in td.name { padding-left:20px; }
 /* Under a heading that opens, a name with no arrow of its own stands further in than the heading's. */
 tr.in.lone td.name { padding-left:56px; } body.tight tr.in.lone td.name { padding-left:50px; } body.small tr.in.lone td.name { padding-left:58px; }
-body.tight td, body.tight th { padding-left:5px; padding-right:5px; } body.tight th { letter-spacing:.03em; } body.tight th button::before { inset:-8px -5px; } body.tight td.name { min-width:min(120px, 40vw); } body.tight tr.in td.name { padding-left:34px; } body.tight tr.kid td.name { padding-left:33px; } tr.kid.in td.name { padding-left:68px; } body.tight tr.kid.in td.name { padding-left:62px; } body.tight .act { padding:6px; }
-body.small .side { display:none; }
-body.small td, body.small th { padding-left:8px; padding-right:8px; } body.small td { padding-top:10px; padding-bottom:10px; }
+body.tight td, body.tight th { padding-left:5px; padding-right:5px; } body.tight th button::before { inset:-8px -5px; } body.tight td.name { min-width:min(120px, 40vw); } body.tight tr.in td.name { padding-left:34px; } body.tight tr.kid td.name { padding-left:33px; } tr.kid.in td.name { padding-left:68px; } body.tight tr.kid.in td.name { padding-left:62px; } body.tight .act { padding:6px; }
+body.small .side { display:none; } body.tight :is(th, td):first-child { padding-left:16px; } body.tight :is(th, td):last-child { padding-right:16px; }
+body.small td, body.small th { padding-left:8px; padding-right:8px; } body.small :is(th, td):first-child { padding-left:14px; } body.small :is(th, td):last-child { padding-right:14px; } body.small td { padding-top:10px; padding-bottom:10px; }
 body.small th { white-space:normal; }      /* a long heading runs to a second line; it pushed the figures out of sight */
+@media (min-width:480px) { body.small th { white-space:nowrap; } }      /* half a wide page has the room */
 body.small #q { max-width:none; }
 /* Wider than its frame, and so moved sideways: the names stay where they are, and get their room. */
 body.wide td.name, body.wide th:first-child { position:sticky; left:0; z-index:1; border-right:1px solid var(--line); min-width:200px; } body.wide th:first-child, body.wide tr.foot td.name { z-index:3; }
@@ -230,7 +231,7 @@ function draw() {
   const kids = A.groups.flatMap(g => g.rows).filter(r => (r.kids || []).length), ids = single ? kids.map(r => r.at) : A.groups.map(g => g.id);
   $('#fold').hidden = !ids.length || (small && single);
   const all = single ? ids.every(i => open.has(i)) : ids.every(i => shut.has(i));
-  $('#fold').textContent = single ? (all ? 'Close all' : 'Open all') : (all ? 'Open all' : 'Close all');
+  $('#fold').textContent = single ? (all ? 'Collapse all' : 'Expand all') : (all ? 'Expand all' : 'Collapse all');
   $('#fold').onclick = () => { const s = single ? open : shut; ids.forEach(i => all ? s.delete(i) : s.add(i)); draw(); };
   size();
 }

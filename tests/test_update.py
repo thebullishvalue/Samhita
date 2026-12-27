@@ -213,4 +213,4 @@ def test_a_bonus_too_small_for_a_whole_share_asks_nothing_and_all_that_asks_can_
 def test_many_short_sales_are_counted_alike_everywhere(desk):
     from views import overview
     words = overview.needs(desk, ("family", 1), [])[0][0]
-    assert "1 share sold with too few held" in words and len([x for x in update.to_settle(desk, QUOTES) if x.group == update.SALES]) == 1
+    assert "1 share sold without a matching purchase" in words and len([x for x in update.to_settle(desk, QUOTES) if x.group == update.SALES]) == 1

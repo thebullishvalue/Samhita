@@ -221,7 +221,7 @@ def writable(desk: Desk, right: str = "write") -> list[dict]:
 
 
 #: The views within a place, and of an open share. The first is what it opens on.
-TABS = {"share": ("Overview", "Transactions"), "performance": ("Return", "What brought it", "Risk"), "update": ("Trades", "Corporate actions", "Check with broker", "To settle"),
+TABS = {"share": ("Overview", "Transactions"), "performance": ("Return", "Attribution", "Risk"), "update": ("Trades", "Corporate actions", "Check with broker", "Unresolved"),
         "settings": ("Portfolios", "People", "Reports", "The record")}
 
 
@@ -294,14 +294,14 @@ def door(desk: Desk, to: str, words: str) -> None:
 
 
 def quiet(desk: Desk, said: list[str], cure: str = "") -> None:
-    """What changes the figures shown, in one line under them; ``cure``: the button's words, where *To settle* mends it."""
+    """What changes the figures shown, in one line under them; ``cure``: the button's words, where *Unresolved* mends it."""
     if not said:
         return
     from ui.components import _glue
     with st.container(key="quiet", horizontal=True, vertical_alignment="center", gap="small"):
         st.markdown(f'<div class="quiet">{_glue(" ".join(said))}</div>', unsafe_allow_html=True)
         if cure and writable(desk) and st.button(cure, key="door", type="tertiary"):
-            go("update", "To settle")
+            go("update", "Unresolved")
 
 
 # ── days ─────────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -57,7 +57,7 @@ def address() -> dict[str, str]:
 def _since() -> tuple[date, str]:
     a, b, *_ = st.columns(4)
     preset("risk_back", "1Y")
-    back = a.selectbox("Carried back over", list(_BACK), format_func=lambda k: _BACK[k][0], key="risk_back")
+    back = a.selectbox("Period", list(_BACK), format_func=lambda k: _BACK[k][0], key="risk_back")
     if back != "OWN":
         words = _BACK[back][0].lower()
         return after(today(), -_BACK[back][1]), "the last year" if back == "1Y" else f"the {words}"
@@ -154,11 +154,11 @@ def render(desk: Desk, at: Scope, quotes: dict, bar, history: Callable, retry: C
     worst = min(known, default=None)
     their = rk.compute_metrics(level.pct_change(fill_method=None).dropna()) if len(level) > 2 else None
     render_kpi_strip([
-        dict(label="Deepest fall", value=percent(fell[0].depth) if fell else "None", subtext=f"₹{money(-fell[0].depth / 100 * now, 0)} on today's value" if fell else "Not once below its start",
+        dict(label="Maximum drawdown", value=percent(fell[0].depth) if fell else "None", subtext=f"₹{money(-fell[0].depth / 100 * now, 0)} on today's value" if fell else "Not once below its start",
              color_class="danger" if fell else "neutral"),
         dict(label="Worst month", value=percent(worst[0]) if worst else NONE, subtext=f"{_MONTHS[worst[2]]} {worst[1]}" if worst else "No month in these days", color_class=_colour(worst[0]) if worst else "neutral"),
-        dict(label="Swings in a year", value=_say(m["volatility"], "size"), subtext=f"{index_name}: {_say(their['volatility'], 'size')}" if their else "Volatility"),
-        dict(label=f"When {index_name} moves 1%", value=f"{_say(m['beta'], 'ratio')}%" if m["beta"] == m["beta"] else NONE, subtext="These move, on average (beta)"),
+        dict(label="Volatility", value=_say(m["volatility"], "size"), subtext=f"{index_name}: {_say(their['volatility'], 'size')}" if their else "A year"),
+        dict(label="Beta", value=_say(m["beta"], "ratio") if m["beta"] == m["beta"] else NONE, subtext=f"For each 1% move in {index_name}"),
     ], max_cols=4, key="kpi-risk")
     said, cure = _left_out(held, prices, now, untrue)
     quiet(desk, said, cure)
@@ -206,7 +206,7 @@ def _chart(value: pd.Series, level: pd.Series, index_name: str, days: str) -> No
     fig.update_layout(**chart_layout(height=330, show_legend=True, margin=dict(l=10, r=10, t=16, b=30)))
     style_axes(fig)
     fig.update_yaxes(ticksuffix="%", side="right")
-    render_chart_panel(fig, key="risk-falls", title="How far below the peak", context=days)
+    render_chart_panel(fig, key="risk-falls", title="Drawdown from peak", context=days)
 
 
 def _deepest(fell: list[rk.Fall], level: pd.Series, index_name: str, days: str) -> None:
@@ -218,7 +218,7 @@ def _deepest(fell: list[rk.Fall], level: pd.Series, index_name: str, days: str) 
                      "cells": {"from": _day(f.peak), "low": _day(f.low), "back": f"{_day(f.back)}, after {(f.back - f.peak).days} days" if f.back is not None else "Not yet",
                                "depth": percent(f.depth), "index": NONE if theirs is None else percent(theirs)}})
     columns = [{**c, "label": f"{index_name}, same days"} if c["k"] == "index" else c for c in _FALLS]
-    with panel("risk-deepest", "The deepest falls", context=days, meta=f"{len(some)} of {_LEAST:.0f}% or more"):
+    with panel("risk-deepest", "Largest drawdowns", context=days, meta=f"{len(some)} of {_LEAST:.0f}% or more"):
         ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="risk_falls", fixed=True, empty=f"No fall of {_LEAST:.0f}% or more in these days.")
 
 
@@ -234,7 +234,7 @@ def _by_month(table: dict[int, list[float | None]], value: pd.Series, days: str)
         return f'<td{shade}>{f"{v:+.1f}".replace("-", "\u2212")}</td>'
     part = first.year if (first.month, first.day) > (1, 5) else None
     body = "".join(f'<tr><th scope="row">{y}{"*" if y == part else ""}</th>{"".join(cell(v, i == 12) for i, v in enumerate(row))}</tr>' for y, row in reversed(table.items()))
-    with panel("risk-months", "Month by month", context=days, meta="Per cent"):
+    with panel("risk-months", "Monthly returns", context=days, meta="Per cent"):
         st.markdown(f'<div class="months" tabindex="0" role="region" aria-label="Return of each month"><table><thead><tr><th></th>{"".join(f"<th>{m}</th>" for m in _MONTHS)}<th>Year</th></tr></thead>'
                     f"<tbody>{body}</tbody></table></div>", unsafe_allow_html=True)
     if part:
@@ -252,18 +252,18 @@ def _more(m: dict, their: dict | None, daily: pd.Series, index_name: str, words:
     if m["annualised"]:
         rows.append(row("Return a year", "The same, as a yearly rate", m["cagr"], get("cagr"), coloured=True))
     rows += [row("Best day", _day(daily.idxmax()), m["best_day"], get("best_day")), row("Worst day", _day(daily.idxmin()), m["worst_day"], get("worst_day")),
-             row("A bad day", "One day in twenty was this bad or worse (VaR, 95%)", m["var_95"], get("var_95")),
-             row("Those bad days, on average", "Expected shortfall (CVaR, 95%)", m["cvar_95"], get("cvar_95")),
-             row("Return for its swings", f"Sharpe ratio, over {rate} a year without risk", m["sharpe"], get("sharpe"), "ratio"),
-             row("Return for its falls", "Sortino ratio: only the days below that rate count as risk", m["sortino"], get("sortino"), "ratio"),
-             row("Return for its deepest fall", "Calmar ratio: the yearly return over the deepest fall. Needs a year", m["calmar"], get("calmar"), "ratio")]
+             row("Value at risk (95%)", "One day in twenty was this bad or worse", m["var_95"], get("var_95")),
+             row("Expected shortfall (95%)", "The average of those worst days", m["cvar_95"], get("cvar_95")),
+             row("Sharpe ratio", f"Return for its volatility, over {rate} a year without risk", m["sharpe"], get("sharpe"), "ratio"),
+             row("Sortino ratio", "Return for its falls: only the days below that rate count as risk", m["sortino"], get("sortino"), "ratio"),
+             row("Calmar ratio", "The yearly return over the maximum drawdown. Needs a year", m["calmar"], get("calmar"), "ratio")]
     if their:
-        rows += [row("Beyond what the index explains", f"Alpha{', a year' if m['annualised'] else ''}: after its beta to {index_name}", m["alpha"], coloured=True),
-                 row(f"On days {index_name} rose", "Of every 100% it gained, these gained (up capture)", m["up_capture"], form="size"),
-                 row(f"On days {index_name} fell", "Of every 100% it lost, these lost (down capture)", m["down_capture"], form="size"),
-                 row("In step with the index", "Correlation: 1 moves with it always, 0 not at all", m["correlation"], form="ratio"),
-                 row("Apart from the index", "Tracking error: how far the two stray from each other in a year", m["tracking_error"], form="size"),
-                 row("Return for straying", "Information ratio: what each point of straying brought. Needs a year", m["info_ratio"], form="ratio")]
+        rows += [row("Alpha", f"Return beyond the index{', a year' if m['annualised'] else ''}, after its beta to {index_name}", m["alpha"], coloured=True),
+                 row("Up capture", f"Of every 100% {index_name} gained, these gained", m["up_capture"], form="size"),
+                 row("Down capture", f"Of every 100% {index_name} lost, these lost", m["down_capture"], form="size"),
+                 row("Correlation", "1 moves with it always, 0 not at all", m["correlation"], form="ratio"),
+                 row("Tracking error", "How far the two stray from each other in a year", m["tracking_error"], form="size"),
+                 row("Information ratio", "Excess return for each point of tracking error. Needs a year", m["info_ratio"], form="ratio")]
     columns = [{**c, "label": index_name} if c["k"] == "index" else c for c in _MORE] if their else _MORE[:2]
     with panel("risk-more", f"These holdings and {index_name}" if their else "These holdings"):
         ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="risk_more", fixed=True, tall=900)
@@ -279,8 +279,8 @@ def _attributed(desk: Desk, held: list, prices: pd.DataFrame, each: pd.DataFrame
             rows.append({"id": str(h.asset), "tone": {"own": tone(own), "part": tone(part)}, "sort": {"weight": share, "own": own, "part": part},
                          "cells": {"name": h.name, "weight": f"{share:.1f}%", "own": percent(own), "part": percent(part).rstrip("%")}})
     rows.sort(key=lambda r: -r["sort"]["part"])
-    foot = {"tone": {"part": tone(sum(r["sort"]["part"] for r in rows))}, "cells": {"name": "Together", "part": percent(sum(r["sort"]["part"] for r in rows)).rstrip("%")}}
-    with panel("risk-each", "What each holding gave", meta=f"{len(rows)} holding{'' if len(rows) == 1 else 's'}"):
+    foot = {"tone": {"part": tone(sum(r["sort"]["part"] for r in rows))}, "cells": {"name": "Total", "part": percent(sum(r["sort"]["part"] for r in rows)).rstrip("%")}}
+    with panel("risk-each", "Contribution by holding", meta=f"{len(rows)} holding{'' if len(rows) == 1 else 's'}"):
         chosen = ledger_table(_EACH, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="risk_each", foot=foot)
     if chosen and chosen[1].isdigit():
         go("holdings", holding=int(chosen[1]), tab_share="Overview")

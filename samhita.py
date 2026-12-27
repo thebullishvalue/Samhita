@@ -80,7 +80,7 @@ from ui.components import (
 # tabular numerals like every other figure in the app. Without the family
 # named, Plotly falls back to its own sans and the label sits beside a mono
 # axis tick as visibly a different kind of text.
-CHART_FONT = "JetBrains Mono, monospace"
+CHART_FONT = "Inter, system-ui, sans-serif"
 
 # ── Chart sizing scale ──────────────────────────────────────────────────────
 # Three tiers. Pick the tier that matches the chart's ROLE, not its data —
@@ -1186,7 +1186,7 @@ def _style_treemap(fig, *, height: int) -> None:
         # The panel's own ground on every tile: Slate's fills are light and take dark
         # type, Paper's are deep and take white. One colour clears 7:1 on all of them.
         # Inheriting the layout ink would put mid-grey type on a mid-grey tile.
-        textfont=dict(family="JetBrains Mono, monospace", size=12, color=panel_bg()),
+        textfont=dict(family="Inter, system-ui, sans-serif", size=12, color=panel_bg()),
         # Centred, not left-aligned. A tile is a block, and its label names the
         # whole block — hung on the left edge it reads as belonging to the
         # boundary it sits against rather than to the area it labels.
@@ -1367,9 +1367,7 @@ def _render_footer() -> None:
     ist_now = _now_ist()
     st.markdown(
         f'<div class="app-footer"><div class="content">'
-        f'\u00a9 {ist_now.year} <strong>{PRODUCT_NAME}</strong>&nbsp;&nbsp;\u00b7&nbsp; {COMPANY}'
-        f'&nbsp;&nbsp;\u00b7&nbsp; {VERSION}&nbsp;&nbsp;\u00b7&nbsp; '
-        f'{ist_now.strftime("%Y-%m-%d %H:%M:%S IST")}'
+        f'\u00a9 {ist_now.year} {PRODUCT_NAME}&nbsp;&nbsp;\u00b7&nbsp; Version {VERSION.lstrip("v")}'
         f'</div></div>',
         unsafe_allow_html=True,
     )
@@ -2372,7 +2370,7 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
         # Plotly draws subplot titles in ITS default 16px sans. These name
         # two columns of a chart, which is the app's caption tier.
         for _ann in fig_contrib.layout.annotations:
-            _ann.font = dict(size=12, family="JetBrains Mono, monospace",
+            _ann.font = dict(size=12, family="Inter, system-ui, sans-serif",
                              color=ink_subtle())
 
         colors_ret = [chart_color("emerald") if x >= 0 else chart_color("rose") for x in contrib_df['WEIGHTED RETURN %']]
@@ -3308,7 +3306,7 @@ def render_analysis_mode(
             zmid=0,
             text=[[f"{v:.1f}%" if pd.notna(v) else "" for v in row] for row in heatmap_data],
             texttemplate="%{text}",
-            textfont=dict(size=12, color=ink(), family="JetBrains Mono, monospace"),
+            textfont=dict(size=12, color=ink(), family="Inter, system-ui, sans-serif"),
             hovertemplate="Year: %{y}<br>%{x}: %{z:.2f}%<extra></extra>",
             showscale=False,
         ))
@@ -3319,7 +3317,7 @@ def render_analysis_mode(
         # own two axes, at the app's own tick size.
         _apply_theme(fig_heat, height=max(CHART_HEIGHT_SM, len(years) * 38 + 80),
                      margin=CHART_MARGIN_HEATMAP, axes=False)
-        _tick = dict(size=12, family="JetBrains Mono, monospace", color=ink_subtle())
+        _tick = dict(size=12, family="Inter, system-ui, sans-serif", color=ink_subtle())
         fig_heat.update_xaxes(side='top', autotickangles=[0, 90], type='category', dtick=1,     # upright on a phone: twelve months ran together
                              
                               showgrid=False, zeroline=False, tickfont=_tick)

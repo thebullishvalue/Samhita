@@ -34,6 +34,9 @@ _FOLDS = 768
 _KINDS = ("family", "group", "entity", "strategy", "portfolio")
 
 
+_ONCE = {"to-settle": "unresolved", "what-brought-it": "attribution"}          # what a tab was called in an address kept from before
+
+
 def pages() -> dict[str, st.Page]:
     """Every address, new and old. A page here is an address only: what stands on it is drawn by its place."""
     return {k: st.Page(lambda: None, title=PLACES[place_of(k)][0], url_path=k, default=not k) for k in (*OLD, *PLACES)}
@@ -91,7 +94,7 @@ def _read(place: str, asked: dict[str, str]) -> None:
         share = asked.get("share", "")
         s["holding"] = int(share[:9]) if share.isdigit() else None
     if (views := _views(place)) in TABS:
-        s[f"tab_{views}"] = next((t for t in TABS[views] if slug(t) == asked.get("tab")), TABS[views][0])
+        s[f"tab_{views}"] = next((t for t in TABS[views] if slug(t) == _ONCE.get(asked.get("tab"), asked.get("tab"))), TABS[views][0])
     if place == "reports":
         s["report"] = next((k for k in KINDS_OF if asked.get("report") in (slug(reports.shown(k)), slug(k))), None)
     if place in _DAYS and asked.get("tab") != "risk":
@@ -149,7 +152,7 @@ def leave(place: str, cookie: str) -> None:
         now["window"] = s["tf_selected"]
     if place == "performance":
         now |= risk.address() if tab == "Risk" else _days("perf", "All to date")
-        if tab == "What brought it" and (by := s.get("perf_by")) and by != BY[0]:
+        if tab == "Attribution" and (by := s.get("perf_by")) and by != BY[0]:
             now["by"] = slug(by)
     if place == "reports" and (kind := s.get("report")):
         now["report"] = slug(reports.shown(kind))
@@ -363,7 +366,7 @@ def header(desk: Desk, at: Scope | None, place: str, quotes: dict, as_of: str, r
             st.markdown(f"<style>.stApp {{ --mark: '{'' if whole else initial(scope_name(desk, at))}'; }}</style>", unsafe_allow_html=True)
             with st.container(key=f"head-whose{'-all' if whole else ''}"), _slot():
                 if whole:
-                    st.button(f"The whole record{said}", key="whose_all", disabled=True, help="This page is about every portfolio at once.")
+                    st.button(f"All portfolios{said}", key="whose_all", disabled=True, help="This page is about every portfolio at once.")
                 else:
                     with st.popover(plain(scope_name(desk, at)) + said):
                         _whose(desk, at, quotes)

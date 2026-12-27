@@ -197,3 +197,9 @@ def test_a_rule_for_fields_lies_in_the_familys_layer():
 @pytest.mark.parametrize("name, letter", [("Mehta family", "M"), (" asha", "A"), ("7 Hills", "7"), ("'} body{", ""), ("\\0", ""), ("", ""), ("आशा", "आ")])
 def test_the_mark_is_a_letter_and_never_a_sign_that_could_end_its_rule(name, letter):
     assert frame.initial(name) == letter
+
+
+def test_a_tab_s_old_name_in_an_address_leads_to_a_tab_that_is_there():
+    from views.common import TABS, slug
+    now = {slug(t) for some in TABS.values() for t in some}
+    assert set(frame._ONCE.values()) <= now and not set(frame._ONCE) & now

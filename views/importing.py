@@ -375,7 +375,7 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
     fills = sum(len(r.marks) for r, _ in plan.fresh)
     st.markdown(f"**{kind}** · {days} · **{len(plan.fresh):,} {'new' if placed else 'to bring in'}**" + (f" from {fills:,} trades" if fills else "")
                 + (f", {plan.already:,} already here" if placed else "")
-                + (f", {len(aside):,} left aside" if aside else "") + ("." if placed else ". Choose the portfolio to see what is new."))      # nothing has been compared yet
+                + (f", {len(aside):,} skipped" if aside else "") + ("." if placed else ". Choose the portfolio to see what is new."))      # nothing has been compared yet
     notes = []
     if fills > len(plan.fresh):
         notes.append({"kind": "info", "title": "Joined by day", "body": "A share's trades on one day become one purchase or one sale at their average price, "
@@ -383,7 +383,7 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
     if unsure := said.get("unsure"):
         notes.append({"kind": "info", "title": "Names to look at", "body": f"{len(unsure)} mean{'s' if len(unsure) == 1 else ''} no listed share for certain: {', '.join(unsure[:12])}"
                       + ("…" if len(unsure) > 12 else "") + ". If one is here already under another name, press Correct on its page in Holdings "
-                      "after importing, and join the two. Those held with no price also stand under To settle."})
+                      "after importing, and join the two. Those held with no price also stand under Unresolved."})
     if said.get("mended"):
         notes.append({"kind": "warning", "title": "Lines mended", "body": f"{said['mended']} whose cells had moved in the broker's file. Quantity, amount and side "
                       "were read from the other cells; the price is the one after brokerage. Look for “Mended” in their note."})
@@ -393,12 +393,12 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
     if plan.shorts:
         notes.append({"kind": "warning", "title": "Sales with no purchase", "body": f"{len(plan.shorts)} in this record ({_some([a for _, a, *_ in plan.shorts])}): "
                       + ("shares bought before this file begins, or allotted in an IPO. Import the earlier years too, or enter the purchases; until then "
-                         "they stand under To settle." if fills or "mended" in said else "most often shares allotted in an IPO. They come in, and stand "
-                         "under To settle until the purchase is entered.")})
+                         "they stand under Unresolved." if fills or "mended" in said else "most often shares allotted in an IPO. They come in, and stand "
+                         "under Unresolved until the purchase is entered.")})
     if plan.odd:
         notes.append({"kind": "warning", "title": "Amounts to check", "body": f"{len(plan.odd)} where the amount is more than 5% away from quantity × price: "
                       + "; ".join(f"{r.asset}, {r.date:%d %b %Y}, {count(r.qty)} at ₹{money(r.price)} would be ₹{money(r.qty * r.price)}, and the file has ₹{money(r.amount)}" for r in plan.odd[:4])
-                      + ("; and more, under See the lines" if len(plan.odd) > 4 else "") + ". They come in as they are, and stand under To settle."})
+                      + ("; and more, under See the lines" if len(plan.odd) > 4 else "") + ". They come in as they are, and stand under Unresolved."})
     others = [a for a in aside if "not held in Samhita yet" in a.why]
     if unknown := [a for a in aside if a.why == _UNKNOWN]:
         notes.append({"kind": "warning", "title": "Shares not known", "body": f"{len(unknown)} trades wait until their share is chosen above. Those "
@@ -407,7 +407,7 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
         notes.append({"kind": "warning", "title": "To be entered by hand", "body": f"{len(rest)} line{'' if len(rest) == 1 else 's'} of this file could not be read: "
                       + "; ".join(f"{a.what}. {a.why}" for a in rest[:4]) + (f"; and {len(rest) - 4} more, under See the lines." if len(rest) > 4 else ".")})
     if others:
-        notes.append({"kind": "info", "title": "Left aside for now", "body": f"{len(others)} NCD, deposit or other lines. Samhita holds shares and "
+        notes.append({"kind": "info", "title": "Skipped for now", "body": f"{len(others)} NCD, deposit or other lines. Samhita holds shares and "
                       "ETFs at present. The same file can be read again later."})
     render_notice_rail(notes)
     alike = differs = False
@@ -418,7 +418,7 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
     with st.expander("See the lines"):
         import pandas as pd
         tabs = {"New": [r for r, _ in plan.fresh][::-1], "To check": plan.odd, "Not matching": plan.differs,
-                "Already here": [r for r, _ in plan.alike], "Sales with no purchase": plan.shorts, "Left aside": aside}
+                "Already here": [r for r, _ in plan.alike], "Sales with no purchase": plan.shorts, "Skipped": aside}
         view = st.segmented_control("Show", [k for k, v in tabs.items() if v] or ["New"], key=f"imp_view_{n}", label_visibility="collapsed")
         chosen = tabs.get(view or next((k for k, v in tabs.items() if v), "New"), [])
         if chosen and isinstance(chosen[0], Row):
@@ -467,8 +467,8 @@ def match_symbols(desk: Desk, only: set[str] | None = None) -> int:
     return len(out)
 
 
-_LOG = [dict(k="name", label="File"), dict(k="place", label="Portfolio"), dict(k="on", label="Brought in"), dict(k="read", label="Lines", num=True), dict(k="aside", label="Left aside", num=True),
-        dict(k="added", label="Came in", num=True, keep=True), dict(k="do", label="", act=True, keep=True)]
+_LOG = [dict(k="name", label="File"), dict(k="place", label="Portfolio"), dict(k="on", label="Imported on"), dict(k="read", label="Lines", num=True), dict(k="aside", label="Skipped", num=True),
+        dict(k="added", label="Added", num=True, keep=True), dict(k="do", label="", act=True, keep=True)]
 
 
 def _log(desk: Desk) -> None:
@@ -483,7 +483,7 @@ def _log(desk: Desk) -> None:
              "cells": {"name": r["file"], "place": r["portfolio"], "on": when(r["at"]), "read": f"{r['rows']:,}", "aside": f"{r['aside']:,}", "added": "0"}} for r in rows if r["undone_at"]]
     groups = [{"id": "in", "label": "", "cells": {}, "rows": out}] if not gone else [
         {"id": "in", "label": "In the record", "cells": {"name": "In the record"}, "rows": out}, {"id": "gone", "label": "Undone", "closed": True, "cells": {"name": ["Undone", str(len(gone))]}, "rows": gone}]
-    with panel("import-log", "Brought in before", meta=str(len(rows))):
+    with panel("import-log", "Import history", meta=str(len(rows))):
         pressed = ledger_table(_LOG, groups, key="import_log", tall=360, search="Search files" if len(rows) > 12 else "")
     if pressed and pressed[0] == "do":
         st.session_state["_dialog"] = {"kind": "undo", "what": "import", "id": int(pressed[1])}

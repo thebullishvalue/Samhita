@@ -126,9 +126,12 @@ Something else*. From a share's page it is already filled with that share.
 8. **No dead ends.** An empty page says why, and holds the button that fills it.
 9. **Only what you may do.** Someone who may only read sees no Add, no *Update*, no ⋮ that would refuse them.
 10. **Say which kind of return.** *XIRR*, *over the period* or *today's holdings carried back* is written beside the figure, every time.
-11. **Plain words, sentence case.** Buttons are verbs: *Import 312 transactions*, not *Submit*. Small spaced capitals are for column heads only.
-    What is said is in Inter; JetBrains Mono is for figures and column heads. Labels, notes, choices and what is typed count as said.
+11. **The trade's own terms, sentence case, with plain words beneath.** *Maximum drawdown*, *Opening value*, *Top contributors*: what a statement calls them. The line
+    under a term says it plainly. Buttons are verbs: *Import 312 transactions*, not *Submit*. No spaced capitals.
+    One face, Inter, for words and figures alike; its figures are all of one width, so columns line up. Only the name over the rail keeps the family's lettering.
 12. **Colour means one thing.** Green and red are gain and loss; blue can be pressed; amber needs you.
+13. **A page's figures are one statement.** One frame, divided by hairlines, the first figure leading; not a row of coloured cards. A panel is white from head to foot,
+    and grey is kept for groups and totals. Amber is the only tinted box.
 
 ---
 
@@ -140,7 +143,7 @@ Something else*. From a share's page it is already filled with that share.
 |---|---|---|
 | 1 | Current value, large; today's change in rupees and per cent, beside the Nifty's | |
 | 2 | Total gain since the start, and XIRR | Performance |
-| 3 | **Needs you**: at most three lines, each with its button. Gone when there is nothing | *Update*, at that step |
+| 3 | **Needs attention**: at most three lines, each with its button. Gone when there is nothing | *Update*, at that step |
 | 4 | **Accounts**: each portfolio's value, today, gain, XIRR | Choosing one makes it the portfolio everywhere |
 | 5 | **What moved today**: the five largest effects in rupees, up and down | The share |
 
@@ -175,14 +178,14 @@ on one line above its name; *Correct* mends a wrong one; *Set price* is offered 
 | Tab | Answers | Method, as written on the page |
 |---|---|---|
 | **Return** | Money put in, taken out, income, gain, XIRR; the same money in the index | Your money, on its own days |
-| **What brought it** | The gain by share, portfolio, person, kind or adviser | The same, divided |
+| **Attribution** | The gain by share, portfolio, person, kind or adviser | The same, divided |
 | **Risk** | Falls from the peak, swings, months, beta | *Today's holdings, carried back. Not your record* |
 
 The period is chosen once for the first two. *Save as report* carries it to Reports. Of the old Analytics' eight sections, those that answer *how far
 could it fall, and how rough is it?* open the tab; the rest stand under *More measures*.
 
 *Learnt in building it:* eight figures in a row said nothing first. **Return** opens on four, then one sum from what stood at the start to what stands now, beside the
-same money in the index. **What brought it** names the best and the worst in its first sentence, and each share is a door. **Risk** says each measure in words, its trade name after it.
+same money in the index. **Attribution** names the best and the worst in its first sentence, and each share is a door. **Risk** says each measure in words, its trade name after it.
 *Tried and dropped:* the bars and the table of indices were one thing drawn twice, so the bars stand in the table; the moving Sharpe and beta, with a *target* line, judge a manager, which
 this record does not; nine windows from a week up, since a week has no risk to tell.
 A price source that has missed a split makes a fall that never was: every move of over 40% in a day is asked of the record, then of the exchange, before it is counted.
@@ -211,7 +214,7 @@ sorted, a share in it opens, and on a phone one figure stays beside each name an
 ### Update — *is the record complete and right?*
 
 ```
-  Trades                Corporate actions        Check with broker        To settle
+  Trades                Corporate actions        Check with broker        Unresolved
   In up to 22 Dec       3 to approve             Matched on 12 Dec        2 to settle
 ```
 
@@ -220,11 +223,11 @@ sorted, a share in it opens, and on a phone one figure stays beside each name an
 | **Trades** | Drop files; preview; import. Earlier imports below, each with *Undo* in its row | *312 came in* |
 | **Corporate actions** | Finds dividends, bonuses and splits for what was held; approve all or leave some out; by hand | *3 added* |
 | **Check with broker** | The broker's holdings beside ours; only what differs is shown, each with its likely cause | *All 14 agree*, or *2 to settle* |
-| **To settle** | Everything the record cannot decide alone, one line each, with its own button | *Nothing to settle. The record is up to date* |
+| **Unresolved** | Everything the record cannot decide alone, one line each, with its own button | *Nothing to resolve. The record is up to date* |
 
-**To settle** gathers what is now spread over five notices: a sale with no purchase; more sold than held; no symbol; no price; two names for one
+**Unresolved** gathers what is now spread over five notices: a sale with no purchase; more sold than held; no symbol; no price; two names for one
 share; an amount far from quantity × price. Each line says what it costs to leave (*₹12,400 of gain is not counted*) and opens the form already filled.
-The number on *Update* in the rail is what waits in *Corporate actions* and *To settle*, and nothing else.
+The number on *Update* in the rail is what waits in *Corporate actions* and *Unresolved*, and nothing else.
 
 *Changed by the owner:* these are sections, open in any order, not numbered steps. Each says where it stands; none says *Next*. Where this page says *step*, read *section*.
 
@@ -256,7 +259,7 @@ Clicks are counted from the first screen after sign-in, typing and choosing file
 | **Morning look**: value, today, what moved, against the Nifty | 2 pages: Portfolio, then Dashboard | 0 clicks |
 | **One share**: cost, price chart, transactions | 2 pages; found twice | 1 click |
 | **After trading**: trades, actions, check | 3 pages, one of them a tab in Tools | 1 place, four sections |
-| **Settle a sale with no purchase** | A button, then a box with every such sale in it | *Needs you* › *Settle* on its line |
+| **Settle a sale with no purchase** | A button, then a box with every such sale in it | *Needs attention* › *Resolve* on its line |
 | **Rename a portfolio** | Tools › Change one › choose › change | Settings › the row › change |
 | **Capital gains for the accountant** | Reports › kind › report › period › one of three buttons | Reports › the report › Download |
 
@@ -289,13 +292,13 @@ Nothing is lost. Every page, tab and button of 3.3.3, and its place.
 | · Delete many · Transfer charges | Transactions, under the table: what is done to all the lines shown |
 | **Import** · files, preview, columns, names, symbols | *Update* › Trades |
 | · Imports, Undo it | *Update* › Trades, in the row |
-| · Join two names | *Update* › To settle |
+| · Join two names | *Update* › Unresolved |
 | **Corporate actions** · From the exchange · By hand · Added before | *Update* › Corporate actions |
 | **Reports** · 24 reports, their choices | Reports |
 | · Saved settings · Report log | Reports, *Used lately*; the report's own menu |
 | · Excel, PDF, CSV, Batch | Download |
 | **Performance** · figures, indices | Performance › Return |
-| · By share, portfolio, person, kind, adviser | Performance › What brought it |
+| · By share, portfolio, person, kind, adviser | Performance › Attribution |
 | · Make it a report | *Save as report* |
 | **Dashboard** · Today, In short, the index's day | Overview |
 | · Best and worst, attribution | Performance, by share; its own tab in stage 4 |

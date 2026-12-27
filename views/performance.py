@@ -17,8 +17,8 @@ from ui.ledger_table import ledger_table
 from views.common import (NONE, a_year, go, measure, money, nothing_yet, percent, period, preset, quiet, rupees, scope_family, scope_name, signed, teller, today, title, tone, unpriced, unread)
 
 _MOST = 5
-_COLUMNS = [dict(k="name", label="Name"), dict(k="opening", label="Opening value", num=True), dict(k="inflow", label="Put in", num=True),
-            dict(k="outflow", label="Taken out", num=True), dict(k="income", label="Income", num=True), dict(k="gain", label="Gain", num=True, keep=True),
+_COLUMNS = [dict(k="name", label="Name"), dict(k="opening", label="Opening value", num=True), dict(k="inflow", label="Purchases", num=True),
+            dict(k="outflow", label="Sales", num=True), dict(k="income", label="Income", num=True), dict(k="gain", label="Gain", num=True, keep=True),
             dict(k="rate", label="Return", num=True), dict(k="closing", label="Closing value", num=True)]
 
 
@@ -85,7 +85,7 @@ def render(desk: Desk, at: Scope, quotes: dict, bar, view: str) -> None:
         with bar:
             said = "neither gained nor lost" if not tone(x.gain) else f"{'gained' if x.gain > 0 else 'lost'} ₹{money(abs(x.gain), 0)}"
             rated = "" if rate is None else f", {a_year(rate)} a year (XIRR)" if how == "XIRR" else f", {percent(rate)} over the period"
-            title("Performance", f"{escape(name)} {said} {between}{rated}. This is your money, on its own days.")
+            title("Performance", f"{escape(name)} {said} {between}{rated}.")
         _return(desk, at, x, since, until, begun, yearly, _notes(desk, at, told, days, since, until))
     else:
         _parts(desk, at, some, since, until, told, yearly, bar, between, _notes(desk, at, told, days, since, until))
@@ -97,7 +97,7 @@ def _notes(desk: Desk, at: Scope, told: pf.Told, days: list[date], since: date, 
     if lost := [s for s in desk.unmatched(at) if since <= s["date"] <= until]:
         said.append(f"₹{money(sum((s['proceeds'] for s in lost), ZERO), 0)} from sales with no purchase {'in this strategy' if at[0] == 'strategy' else 'on record'} is left out: "
                     "without its cost it would read as pure profit.")
-        cure = "Settle them" if at[0] != "strategy" else ""
+        cure = "Resolve" if at[0] != "strategy" else ""
     if blank := unpriced(told, days):
         said.append(f"{len(blank)} with no price on one of these days stand{'s' if len(blank) == 1 else ''} at cost.")
     return said, cure
@@ -110,23 +110,23 @@ def _return(desk: Desk, at: Scope, x: pf.Line, since: date, until: date, begun: 
     lines, silent = _beside(desk, x, since, until, chosen, yearly)
     first = lines[0] if lines else None
     render_kpi_strip([
-        dict(label="Total gain", value=rupees(x.gain), subtext=f"{percent(x.percent)} of the money put in", color_class=_colour(x.gain)),
-        dict(label="Return", value=a_year(rate), subtext="A year (XIRR)" if how == "XIRR" else "Over the period, not a year", color_class=_colour(rate)),
-        dict(label=f"Against {first[0]}", value=rupees(first[4]), subtext=f"It gave the same money {a_year(first[2]) if how == 'XIRR' else percent(first[2])}", color_class=_colour(first[4]))
+        dict(label="Total gain", value=rupees(x.gain), subtext=f"{percent(x.percent)} of purchases", color_class=_colour(x.gain)),
+        dict(label="Return", value=a_year(rate), subtext="XIRR, annualised" if how == "XIRR" else "Over the period, not annualised", color_class=_colour(rate)),
+        dict(label=f"Against {first[0]}", value=rupees(first[4]), subtext=f"Same cash flows returned {a_year(first[2]) if how == 'XIRR' else percent(first[2])}", color_class=_colour(first[4]))
         if first else dict(label="Against an index", value=NONE, subtext="None could be read" if silent else "None is chosen"),
         dict(label="Realised gain", value=rupees(x.realised), subtext="On what was sold", color_class=_colour(x.realised)),
     ], max_cols=4, key="kpi-performance")
     quiet(desk, *notes)
     left, right = st.columns([1, 1.45], gap="small")
     context = f"{since:%d %b %Y} to {until:%d %b %Y}"
-    with left, panel("perf-walk", "How it came about", context=context):
+    with left, panel("perf-walk", "Change in value", context=context):
         _walk(x, since, until, begun)
     with right:
         def choose() -> None:
             with st.popover("Choose indices"):
                 st.multiselect("Set beside", list(desk.measures()), format_func=desk.measures().get, max_selections=_MOST, key=f"perf_beside_{desk.benchmark(at, scope_family(desk, at))}",
                                placeholder="Up to five indices or blends", help="Which is this portfolio's own benchmark is chosen in Settings: open the portfolio there. Blends are made there too.")
-        with panel("perf-index", "The same money in an index", context=context, actions=choose):
+        with panel("perf-index", "Benchmark comparison", context=context, actions=choose):
             _indices(x, lines, rate, how)
         said = f" {', '.join(silent)}: no history for these days, or its source did not answer." if silent else ""
         if lines or said:
@@ -136,13 +136,13 @@ def _return(desk: Desk, at: Scope, x: pf.Line, since: date, until: date, begun: 
 
 def _walk(x: pf.Line, since: date, until: date, begun: date) -> None:
     """From what stood at the start to what stands at the end."""
-    rows = [("Stood at the start", f"Close of {since - timedelta(days=1):%d %b %Y}" if since > begun else f"The record begins on {begun:%d %b %Y}", x.opening, 0),
-            ("Put in", "Purchases, with charges", x.inflow, 1), ("Taken out", "Sales, after charges", -x.outflow, 1), ("Paid to you", "Dividends, before tax", -x.income, 1),
-            ("Gained" if x.gain >= 0 else "Lost", "Realised, still held, and dividends", x.gain, 1)]
+    rows = [("Opening value", f"Close of {since - timedelta(days=1):%d %b %Y}" if since > begun else f"The record begins on {begun:%d %b %Y}", x.opening, 0),
+            ("Purchases", "Including charges", x.inflow, 1), ("Sales", "Net of charges", -x.outflow, 1), ("Dividends", "Before tax", -x.income, 1),
+            ("Total gain" if x.gain >= 0 else "Total loss", "Realised, unrealised and dividends", x.gain, 1)]
     ledger_table([dict(k="name", label=""), dict(k="amount", label="", num=True, keep=True)],
-                 [{"id": "all", "label": "", "cells": {}, "rows": [{"id": n, "plain": True, "tone": {"amount": tone(v) if n in ("Gained", "Lost") else 0},
+                 [{"id": "all", "label": "", "cells": {}, "rows": [{"id": n, "plain": True, "tone": {"amount": tone(v) if n in ("Total gain", "Total loss") else 0},
                                                                     "cells": {"name": [n, why], "amount": signed(v, 0) if sign and v else money(v, 0)}} for n, why, v, sign in rows]}],
-                 key="perf_walk", fixed=True, fold=0, foot={"cells": {"name": "Stands now" if until >= today() else f"Stood on {until:%d %b %Y}", "amount": f"₹{money(x.closing, 0)}"}})
+                 key="perf_walk", fixed=True, fold=0, foot={"cells": {"name": "Current value" if until >= today() else f"Value on {until:%d %b %Y}", "amount": f"₹{money(x.closing, 0)}"}})
 
 
 def _beside(desk: Desk, x: pf.Line, since: date, until: date, chosen: list[str], yearly: bool) -> tuple[list[tuple], list[str]]:
@@ -168,11 +168,11 @@ def _indices(x: pf.Line, lines: list[tuple], rate: float | None, how: str) -> No
     most = max((v for v in (rate, *(n[2] for n in lines)) if v is not None and v > 0), default=0)
     bar = (lambda v: None if v is None or not most else max(0.0, v / most))
     rows = [{"id": "you", "plain": True, "strong": True, "tone": {"rate": tone(rate or 0)}, "bar": {"rate": bar(rate)},
-             "cells": {"name": "Your money", "rate": say(rate), "ahead": ["", money(x.closing, 0)]}}]
+             "cells": {"name": "Portfolio", "rate": say(rate), "ahead": ["", money(x.closing, 0)]}}]
     rows += [{"id": n, "plain": True, "tone": {"rate": tone(v or 0), "ahead": tone(ahead)}, "dim": True, "bar": {"rate": bar(v)},
-              "cells": {"name": [n, f"Itself {own}" if own != NONE else ""], "rate": say(v), "ahead": [signed(ahead, 0), money(stands, 0)]}} for n, own, v, stands, ahead in lines]
-    ledger_table([dict(k="name", label="In"), dict(k="rate", label="Return", sub="A year (XIRR)" if how == "XIRR" else "Over the period", num=True, keep=True),
-                  dict(k="ahead", label="You are ahead by", sub="It would stand at", num=True, keep=True)],
+              "cells": {"name": [n, f"Index return {own}" if own != NONE else ""], "rate": say(v), "ahead": [signed(ahead, 0), money(stands, 0)]}} for n, own, v, stands, ahead in lines]
+    ledger_table([dict(k="name", label="Benchmark"), dict(k="rate", label="Return", sub="A year (XIRR)" if how == "XIRR" else "Over the period", num=True, keep=True),
+                  dict(k="ahead", label="Excess gain", sub="Value if invested", num=True, keep=True)],
                  [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="perf_index", fixed=True)
 
 

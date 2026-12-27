@@ -122,7 +122,7 @@ html body .stApp .st-key-refresh button:hover { background: var(--surface-3, var
 .menu-head { font: 600 var(--fs-2xs)/1.4 Inter, system-ui, sans-serif; color: var(--ink-tertiary); padding: 10px 10px 2px; }
 [class*="st-key-whose_"] button > div, [class*="st-key-whose_"] button [data-testid="stMarkdownContainer"] { width: 100%; }
 [class*="st-key-whose_"] button p { display: flex; justify-content: space-between; align-items: baseline; gap: 18px; text-align: left; }
-[class*="st-key-whose_"] button p span { font: 500 var(--fs-2xs)/1.6 "JetBrains Mono", monospace; color: var(--ink-tertiary) !important; white-space: nowrap; }
+[class*="st-key-whose_"] button p span { font: 500 var(--fs-2xs)/1.6 Inter, system-ui, sans-serif; color: var(--ink-tertiary) !important; white-space: nowrap; }
 
 /* The page's name, and its answer. */
 [class*="st-key-page-"] > [data-testid="stElementContainer"] > [data-testid="stMarkdown"], [class*="st-key-page-"] > [data-testid="stElementContainer"] > [data-testid="stMarkdown"] > div,
@@ -243,9 +243,9 @@ html body .stApp .st-key-quiet button { border: 0 !important; background: transp
 
 /* Performance and Reports. */
 .months { overflow-x: auto; }
-.months table { width: 100%; border-collapse: collapse; font: 500 var(--fs-2xs)/1.4 "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; margin: 0 !important; }
+.months table { width: 100%; border-collapse: collapse; font: 500 var(--fs-2xs)/1.4 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; margin: 0 !important; }
 .months :is(th, td) { border: 0 !important; border-bottom: 1px solid var(--line-faint, var(--line)) !important; padding: 8px 10px !important; text-align: right; color: var(--ink) !important; white-space: nowrap; }
-.months thead th { font-size: var(--fs-2xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-tertiary) !important; }
+.months thead th { font-size: var(--fs-2xs); font-weight: 500; color: var(--ink-tertiary) !important; }
 .months tbody th { text-align: left; font-weight: 600; position: sticky; left: 0; background: var(--surface-1); }
 .months td:last-child { font-weight: 700; border-left: 1px solid var(--line) !important; }
 .st-key-report-lately { flex-wrap: wrap !important; }
@@ -363,3 +363,55 @@ html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role=
     [data-testid="stSidebar"] .nav-brand { padding-right: 58px; }
     [data-testid="stSidebar"] .nav-brand .tagline { letter-spacing: -.02em; }
 }
+
+/* ── The finish ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+   One face, one summary, one height for what is pressed, one corner. It lies over the family's sheet, which is left as it is.
+   Figures are Inter's own, all of one width, so columns still line up. The name over the rail keeps the family's lettering. */
+.stApp { --mono: Inter, 'Noto Sans Devanagari', system-ui, sans-serif; --ctl: 40px; }
+.stApp .nav-brand { --mono: 'JetBrains Mono', 'IBM Plex Mono', 'Noto Sans Devanagari', ui-monospace, monospace; }
+.stApp, .stApp * { font-feature-settings: "tnum" 1; }
+.stApp [data-testid="stIconMaterial"] { font-feature-settings: "liga" 1; }
+.js-plotly-plot text { font-family: Inter, system-ui, sans-serif !important; }
+
+.page-title h1 { font-size: 1.375rem !important; letter-spacing: -.018em; margin-bottom: 2px !important; }
+.page-title p { font-size: var(--fs-xs) !important; color: var(--ink-tertiary) !important; }
+
+/* The figures of a page are one statement, divided by hairlines; the first leads. Each cell draws its top and left line, and the frame hides the outer ones. */
+[class*="st-key-kpi-"] { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+html body .stApp [class*="st-key-kpi-"] [data-testid="stHorizontalBlock"]:has(.metric-card) { gap: 0 !important; --t2: 50%; --t3: 33.333%; --t4: 25%; margin: -1px 0 0 -1px; width: calc(100% + 1px) !important; }
+html body [class*="st-key-kpi-"] [data-testid="stColumn"] { border-top: 1px solid var(--line-faint, var(--line)); border-left: 1px solid var(--line-faint, var(--line)); }
+html body [class*="st-key-kpi-"] .metric-card { background: none !important; border: 0 !important; border-radius: 0 !important; padding: 16px 20px !important; gap: 0 !important; min-height: 0 !important; }
+html body [class*="st-key-kpi-"] .metric-card::before { display: none; }
+html body [class*="st-key-kpi-"] .metric-card .label { font-size: var(--fs-2xs) !important; color: var(--ink-tertiary) !important; margin: 0 0 4px !important; }
+html body [class*="st-key-kpi-"] .metric-card h2 { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.02em; line-height: 1.3; padding: 0 !important; min-height: 32px; display: flex; align-items: flex-end; }
+html body [class*="st-key-kpi-"] .metric-card .sub-metric { margin: 4px 0 0 !important; }
+html body .stApp [class*="st-key-kpi-"] [data-testid="stColumn"]:first-child .metric-card h2 { font-size: var(--fs-2xl); }
+@media (max-width: 768px) { html body [class*="st-key-kpi-"] .metric-card { padding: 12px 14px !important; } html body [class*="st-key-kpi-"] .metric-card h2 { font-size: var(--fs-lg); min-height: 26px; } }
+
+/* A panel is white from its head to its foot; hairlines divide it, not bands of grey. */
+html body .panel-hdr { background: var(--surface-1) !important; padding: 14px 16px !important; }
+html body .panel-hdr .ph-title { font-size: .9375rem; font-weight: 600; letter-spacing: -.01em; }
+[class*="st-key-panel-"]:hover { border-color: var(--line); }
+html body [class*="st-key-footband-"] { background: var(--surface-1) !important; }
+
+html body [class*="st-key-panelrow-"] { background: var(--surface-1) !important; }
+[class*="st-key-panelrow-"] .panel-hdr { padding: 0 !important; }
+
+/* What needs the reader is amber, and is the one box that is. */
+.st-key-needs { border-radius: var(--r-lg); padding: 14px 16px !important; border-color: color-mix(in srgb, var(--caution) 32%, var(--line)); background: linear-gradient(color-mix(in srgb, var(--caution) 6%, transparent) 0 0) var(--surface-1); }
+.needs-head { color: var(--caution); font-weight: 600; }
+
+/* With a mouse, whatever is pressed or chosen in a row is as high as the family's fields, and has one corner. */
+html body .stApp :is([data-testid^="stBaseButton-secondary"], [data-testid^="stBaseButton-primary"], [data-testid="stPopoverButton"]) { border-radius: 6px !important; }
+@media (min-width: 769px) and (pointer: fine) {
+    html body .stApp [data-testid="stMain"] :is([data-testid="stButton"], [data-testid="stDownloadButton"]) > button:is([data-testid$="secondary"], [data-testid$="primary"]),
+    html body .stApp [data-testid="stMain"] [data-testid="stPopoverButton"]:not([class*="head"]) { min-height: var(--ctl); height: var(--ctl); padding-top: 0 !important; padding-bottom: 0 !important; }
+    html body .stApp [data-testid="stMain"] [class*="st-key-head-whose"] button { height: auto !important; min-height: 48px; }
+    html body .stApp [data-testid="stMain"] .st-key-sections button { height: auto !important; min-height: 58px; }
+    html body .stApp [data-testid="stMain"] [class*="st-key-"]:not([class*="tabs-"], [class*="panelrow-"]) > [data-testid="stElementContainer"] > [data-testid="stButtonGroup"] button { min-height: 34px !important; height: 34px !important; }
+}
+
+/* The foot of the page says whose product it is and which, once and quietly. */
+.app-footer { border-top: 0; margin-top: var(--s6); }
+.app-footer .content { letter-spacing: 0; }
+@media print { html body [class*="st-key-kpi-"] { break-inside: avoid; } }

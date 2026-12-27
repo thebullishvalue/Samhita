@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.0.0] - 2026-12-27
+### Changed
+- **One typeface.** Figures stood in a programmer's typeface beside words in another, on every row. All of it is Inter now, with figures of one width, so columns still line up. The
+  heads of columns are in sentence case, not in small spaced capitals.
+- **The figures at the head of a page are one statement**, divided by hairlines, with the first leading. They were four cards of equal weight, each with a coloured edge.
+- **Panels are white from head to foot.** Grey is kept for groups and totals, and the one tinted box is what needs attention. Text in a table lines up with its panel's title.
+- **Buttons and fields in a row have one height and one corner.** They had seven heights and four corners.
+- **The trade's own terms, with plain words beneath:** *Top contributors* and *Top detractors*, *Attribution*, *Change in value* from *Opening value* to *Current value*, *Benchmark
+  comparison*, *Maximum drawdown*, *Volatility*, *Beta*, *Value at risk*, *Sharpe ratio*, *Import history*. *To settle* is *Unresolved*, as settling means something else in shares.
+- *Overview*'s first sentence no longer repeats the figures under it. The foot of a page has the version, and not the second it was drawn.
+### Fixed
+- Addresses kept from before, with `tab=to-settle` or `tab=what-brought-it`, open the same tab under its new name.
+
 ## [v4.9.1] - 2026-12-27
 ### Changed
 - **Whose portfolio it is has a mark: its first letter.** A change of portfolio is seen before it is read. *Update* and *Settings*, which are about every portfolio, have four squares.

@@ -1,6 +1,6 @@
 """Update: is the record complete and right? Four sections, each saying where it stands, open in any order.
 
-The last, *To settle*, gathers what the record cannot decide alone: one line each, what it costs to leave it, and a button that opens the form filled in.
+The last, *Unresolved*, gathers what the record cannot decide alone: one line each, what it costs to leave it, and a button that opens the form filled in.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ class Line:
     skip: tuple[str, int, str] | None = None        # (what, portfolio, mark) when it can be said to be right as it is
 
 
-SALES, BLANK, TWICE, ODD, BROKER = "Sold, with too few held", "No symbol or price", "One share, two names", "Amounts that do not add up", "Not as the broker has it"
+SALES, BLANK, TWICE, ODD, BROKER = "Sold, without a matching purchase", "No symbol or price", "One share, two names", "Amounts that do not add up", "Not as the broker has it"
 
 
 # ── what there is to settle ──────────────────────────────────────────────────────────────────────────────────────────
@@ -54,7 +54,7 @@ def _sales(desk: Desk, places: dict[int, str]) -> list[Line]:
         had = any(t.asset == some[0]["asset_id"] and t.date <= first and t.kind not in ("SELL", "DIVIDEND", "DISTRIBUTION") for t in desk.txns(pid))
         when = f"on {first:%d %b %Y}" if n == 1 else f"on {n} days from {first:%d %b %Y}"
         out.append(Line(f"sale|{pid}|{name}", SALES, name, places[pid],
-                        f"{count(qty)} {'more were sold than held' if had else 'sold'} {when}. The ₹{money(got, 0)} they brought is in no gain.", "Enter purchase",
+                        f"{count(qty)} {'more were sold than held' if had else 'sold'} {when}. Proceeds of ₹{money(got, 0)} are left out of the gains.", "Enter purchase",
                         {"kind": "missing", "pid": pid, "asset": name, "qty": qty, "by": first}, first))
     return out
 
@@ -143,7 +143,7 @@ def state(desk: Desk, quotes: dict) -> State:
         s.said[CHECK] = f"Matched on {min(c['day'] for c in got.values()):%d %b %Y}" if len(got) == len(mine) else f"{len(got)} of {len(mine)} matched"
     else:
         s.said[CHECK] = "Not checked yet"
-    s.said[SETTLE] = f"{len(s.lines):,} to settle" if s.lines else "Nothing to settle"
+    s.said[SETTLE] = f"{len(s.lines):,} to resolve" if s.lines else "Nothing to resolve"
     return s
 
 
@@ -151,7 +151,7 @@ def _sentence(s: State) -> str:
     if not s.said.get(SETTLE):
         return f"Trades are in up to {s.said[TRADES][9:]}." if s.said[TRADES].startswith("In up to ") else "Some trades are in." if s.said[TRADES] != "None yet" else "Begin with the trades. What is held, what it cost and what it earned all follow from them."
     begin = f"Trades are {s.said[TRADES][0].lower()}{s.said[TRADES][1:]}. " if s.said[TRADES].startswith("In") else ""
-    parts = [f"{s.approve:,} corporate action{'' if s.approve == 1 else 's'} to approve"] * bool(s.approve) + [f"{len(s.lines):,} thing{'' if len(s.lines) == 1 else 's'} to settle"] * bool(s.lines)
+    parts = [f"{s.approve:,} corporate action{'' if s.approve == 1 else 's'} to approve"] * bool(s.approve) + [f"{len(s.lines):,} thing{'' if len(s.lines) == 1 else 's'} to resolve"] * bool(s.lines)
     if parts:
         return begin + f"There {'is' if s.waits == 1 else 'are'} {' and '.join(parts)}."
     return begin + ("Corporate actions are to be looked up." if s.found is None else "Nothing waits: the record is up to date.")
@@ -208,7 +208,7 @@ def _head(desk: Desk, quotes: dict, now: str, may: list[str]) -> None:
 
 
 # ── to settle ────────────────────────────────────────────────────────────────────────────────────────────────────────
-_COLUMNS = [dict(k="name", label="What"), dict(k="say", label="What it means", lead=True, wrap=True), dict(k="do", label="", act=True, keep=True)]
+_COLUMNS = [dict(k="name", label="Item"), dict(k="say", label="Details", lead=True, wrap=True), dict(k="do", label="", act=True, keep=True)]
 #: As many shares sold short on one day have one cause, not one each.
 _MANY = 5
 _MENU = [dict(id="do", label="Look"), dict(id="skip", label="It is right as it is", when="skip")]
@@ -224,14 +224,14 @@ def _settle(desk: Desk, quotes: dict) -> None:
     if not lines:
         found = actions.waiting(desk)
         waits = found and (found.new or found.hand)
-        render_empty_state("Nothing to settle", f"{len(found.new) + len(found.hand)} corporate actions still wait to be approved." if waits else
-                           "The record is up to date." if found else "Look up the corporate actions, and the record is up to date.", eyebrow="To settle")
+        render_empty_state("Nothing to resolve", f"{len(found.new) + len(found.hand)} corporate actions still wait to be approved." if waits else
+                           "The record is up to date." if found else "Look up the corporate actions, and the record is up to date.", eyebrow="Unresolved")
         if st.button("Corporate actions" if waits or not found else "See the overview", type="primary", key="settled"):
             go("update", ACTIONS) if waits or not found else go("overview")
         return
     alike = Counter((x.do["pid"], x.place, x.day) for x in lines if x.group == SALES)
     if some := [(place, day, n) for (_, place, day), n in alike.most_common() if n >= _MANY]:
-        render_notice_rail([{"kind": "info", "title": "Perhaps one cause", "body": f"In {escape(place)}, {n} different shares were sold on {day:%d %b %Y} with too few held. "
+        render_notice_rail([{"kind": "info", "title": "Possible common cause", "body": f"In {escape(place)}, {n} different shares were sold on {day:%d %b %Y} without a matching purchase. "
                              "So many on one day most often means that a day or more of purchases was not brought in, or that some were entered under another portfolio. Look for those before entering each by hand."} for place, day, n in some[:3]])
     groups = []
     for g in dict.fromkeys(x.group for x in lines):
@@ -239,7 +239,7 @@ def _settle(desk: Desk, quotes: dict) -> None:
         groups.append({"id": g, "label": g, "cells": {"name": [g, str(len(some))]}, "rows": [
             {"id": x.id, "plain": True, "when": x.say, "find": f"{x.name} {x.place}", "nomenu": not x.skip, "can": ["skip"] if x.skip else [],
              "cells": {"name": [x.name, x.place], "say": x.say, "do": x.press}} for x in some]})
-    with panel("settle", "What only you can say", meta=str(len(lines))):
+    with panel("settle", "Items to resolve", meta=str(len(lines))):
         pressed = ledger_table(_COLUMNS, groups, key="settle", menu=_MENU, search="Search these" if len(lines) > 12 else "", tall=700)
     if any(x.group == SALES for x in lines) and (found := actions.waiting(desk)) and any(d.kind in ("BONUS", "SPLIT") for d in found.new):
         st.caption("Bonuses or splits wait to be approved. They may be what was sold: approve them first.")
