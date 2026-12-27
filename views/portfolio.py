@@ -670,7 +670,8 @@ def _note_form(desk: Desk, at: Scope, asset: int | None) -> None:
     with a:
         pid = _place(desk, at, _k("note_pid"))
     day = b.date_input("Date", value=today(), max_value=today(), min_value=date(1950, 1, 1), key=_k("note_day"), format="DD/MM/YYYY")
-    broker = c.selectbox("Broker", desk.brokers(), index=None, accept_new_options=True, placeholder="Optional", key=_k("note_broker"))
+    own = list(dict.fromkeys(x["broker"] for x in desk.clients(pid) if x["broker"])) if pid else []
+    broker = c.selectbox("Broker", [*own, *(b for b in desk.brokers() if b not in own)], index=0 if len(own) == 1 else None, accept_new_options=True, placeholder="Optional", key=_k(f"note_broker_{pid}"))
     lines = []
     for i in range(st.session_state.get("note_rows", 1)):
         with st.container(key=f"note-line-{i}", border=True):

@@ -162,7 +162,7 @@ def _files(desk: Desk, places: list[dict]) -> None:
     with card("rec-files", "Holding statements") as it, st.container(key="import-body-rec"):
         files = st.file_uploader("Holding statements", type=["csv", "xlsx"], accept_multiple_files=True, key=f"rec_file_{st.session_state.get('_rec', 0)}", label_visibility="collapsed")
         if not files:
-            it.note = ("The list of holdings from your broker or the depository, one file for each portfolio, with each share's ISIN, symbol or name, and its quantity. "
+            it.note = ("The list of holdings from your broker or the depository, a file for each account, with each share's ISIN, symbol or name, and its quantity. "
                        "Each is set beside what the transactions give, and only what differs is shown.")
     if not files:
         return
@@ -171,26 +171,40 @@ def _files(desk: Desk, places: list[dict]) -> None:
     for n, f in enumerate(files):
         with card(f"import-{n}", f.name if len(f.name) < 60 else f.name[:57] + "…"), st.container(key=f"import-body-{n}"):
             try:
-                rows = broker.read_holdings(broker.open_sheet(f.name, f.getvalue()))
+                sheets = broker.open_sheet(f.name, f.getvalue())
+                rows = broker.read_holdings(sheets)
                 if not rows:
                     raise EntryError("No list of holdings was found in this file. It needs a quantity, and an ISIN, symbol or name.")
             except EntryError as e:
                 st.error(str(e))
                 ready.append(None)
                 continue
-            fits = whose(desk, places, rows, today())
+            code = next(filter(None, map(broker.client, sheets)), "") or broker.code_in_name(f.name, "", [c["code"] for c in desk.clients() if c["code"]])
+            told = desk.account("", code)
+            told = told if told in names else None
+            fits = told or whose(desk, places, rows, today())
             a, b = st.columns([2, 1.2])
             pid = a.selectbox("Portfolio", list(names), index=list(names).index(fits) if fits else None, format_func=label, placeholder="Choose", key=f"rec_pid_{n}_{f.file_id}")
             on = b.date_input("Held on the evening of", value=today(), max_value=today(), min_value=date(1950, 1, 1), key=f"rec_on_{n}_{f.file_id}", format="DD/MM/YYYY")
-            st.caption(f"{len(rows)} shares." + (" The portfolio is the one whose holdings fit it best." if fits and fits == pid and len(places) > 1 else ""))
-            ready.append((pid, on, f.name, rows) if pid else None)
-    chosen = [r[0] for r in ready if r]
-    if len(set(chosen)) < len(chosen):
-        st.warning("Two files are set against one portfolio. The last would replace the first.")
-    if st.button(f"Check {len(files)} statements" if len(files) > 1 else "Check", type="primary", disabled=None in ready or len(set(chosen)) < len(chosen), key="rec_check"):
+            st.caption(f"{n_of(len(rows), "share")}." + (f" {code} is {names[told]}'s account." if told and told == pid else " The portfolio is the one whose holdings fit it best." if fits and fits == pid and len(places) > 1 else ""))
+            if told and pid and pid != told:
+                st.warning(f"{code} is {names[told]}'s account.")
+            ready.append((pid, on, f.name, rows, code or f.name) if pid else None)
+    chosen, bad = {r[0] for r in ready if r}, None in ready
+    for pid in chosen:                  # an account with each of two brokers: what both hold is set beside the portfolio
+        some = [r for r in ready if r and r[0] == pid]
+        if len({r[1] for r in some}) > 1 or len({r[4].casefold() for r in some}) < len(some):
+            bad = True
+            st.warning(f"Files of {names[pid]} are added together only when they are of one day and of different accounts.")
+        elif len(some) > 1:
+            st.caption(f"{names[pid]}: what its {len(some)} statements hold is added together.")
+        elif len(by := {c["broker"] for c in desk.clients(pid)}) > 1:
+            st.info(f"{names[pid]} has accounts with {' and '.join(sorted(filter(None, by)))}. Add the statements of all at once, or what the others hold will show as missing.")
+    if st.button(f"Check {len(files)} statements" if len(files) > 1 else "Check", type="primary", disabled=bad, key="rec_check"):
         def work() -> bool:
-            for r in ready:
-                desk.set_checked(*r)
+            for pid in chosen:
+                some = [r for r in ready if r[0] == pid]
+                desk.set_checked(pid, some[0][1], " + ".join(r[2] for r in some), [x for r in some for x in r[3]])
             return True
         if attempt(work, rerun=False):
             st.session_state["_rec"] = st.session_state.get("_rec", 0) + 1

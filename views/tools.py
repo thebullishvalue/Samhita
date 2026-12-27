@@ -8,13 +8,14 @@ from html import escape
 import streamlit as st
 
 from core.access import AccessError
+from core.importers import broker as files
 from core.ledger import Desk, EntryError
 from core.marks import GONE
 from core.store import StoreError
 from ui.components import panel_foot
 from ui.ledger_table import ledger_table
-from views import gate, marks
-from views.common import attempt, card, delete_box, family_box, go, n_of, nothing_yet, settled, tabs, title, today, when
+from views import gate, importing, marks
+from views.common import apart, attempt, card, delete_box, family_box, go, n_of, nothing_yet, settled, tabs, title, today, when
 from views.portfolio import _k, _md
 
 
@@ -24,7 +25,7 @@ def render(desk: Desk) -> None:
     if not desk.is_admin:
         st.session_state["tab_settings"] = "Portfolios"         # the others are not theirs to open, whatever the address asks
     view = tabs("settings") if desk.is_admin else "Portfolios"
-    {"Portfolios": _portfolios, "People": _users, "Reports": _firm, "The record": _record}[view](desk)
+    {"Portfolios": _portfolios, "Brokers": _brokers, "People": _users, "Reports": _firm, "The record": _record}[view](desk)
 
 
 def _ask(**what) -> None:
@@ -43,12 +44,14 @@ def form(desk: Desk, what: dict) -> None:
              "lines": lambda: f"What belongs to {named([s for f in desk.families() for s in desk.strategies(f['id'])], '')}",
              "adviser": lambda: named(desk.advisers(), "adviser"), "advised": lambda: f"What {named(desk.advisers(), '')} advised",
              "blend": lambda: named(desk.blends(), "blend"), "first": lambda: "Benchmark for everything",
-             "user": lambda: next((u["email"] for u in desk.users() if u["id"] == key), "") if key else "New person", "version": lambda: "Bring back an earlier version"}
+             "user": lambda: next((u["email"] for u in desk.users() if u["id"] == key), "") if key else "New person", "version": lambda: "Bring back an earlier version",
+             "client": lambda: next((f"{c['broker']} {c['code']}".strip() for c in desk.clients() if c["id"] == key), "") if key else "New broker account",
+             "template": lambda: desk.templates().get(key, ("",))[0]}
     if not (name := names[kind]()):
         st.session_state["_said"] = GONE
         return st.rerun()
     draw = {"portfolio": _portfolio_form, "family": _family_form, "group": _group_form, "user": _user_form, "strategy": marks.strategy_form, "lines": marks.lines_form,
-            "adviser": marks.adviser_form, "advised": marks.advised_form, "blend": marks.blend_form}.get(kind)
+            "adviser": marks.adviser_form, "advised": marks.advised_form, "blend": marks.blend_form, "client": _client_form, "template": _template_form}.get(kind)
     wide = "medium" if kind in ("user", "lines") else "small"
 
     @st.dialog(_md(name), width=wide)
@@ -86,6 +89,30 @@ def _portfolios(desk: Desk) -> None:
     marks.benchmarks(desk)
 
 
+def _held(desk: Desk, pid: int) -> list[str]:
+    """A portfolio's broker accounts: the first, and the rest beneath it."""
+    said = [f"{c['broker']} {c['code']}".strip() for c in desk.clients(pid)]
+    return [said[0], " · ".join(said[1:])] if said else ["—", ""]
+
+
+def _account_boxes(desk: Desk, pid: int | None, k: str) -> list[tuple[str | None, str]]:
+    """A line for each broker account, and one more when it is asked for."""
+    had = [(c["broker"], c["code"]) for c in desk.clients(pid)] if pid else []
+    n = st.session_state.setdefault(k + "held", max(1, len(had)))
+    names = importing.brokers(desk)
+    out = []
+    for i in range(n):
+        by, code = had[i] if i < len(had) else ("", "")
+        a, b = st.columns(2)
+        out.append((a.selectbox("Broker" if n == 1 else f"Broker {i + 1}", names, index=names.index(by) if by in names else None, accept_new_options=True, placeholder="Optional", key=f"{k}by{i}"),
+                    b.text_input("Client code", code, key=f"{k}code{i}", placeholder="As on its files", help="The number the broker knows this account by. It stands on every file and contract note. "
+                                 "A file that has it comes to this portfolio by itself. Empty both to take the account out." if not i else None)))
+    if st.button("Add another broker account", key=k + "more", type="tertiary"):
+        st.session_state[k + "held"] = n + 1
+        st.rerun(scope="fragment")
+    return out
+
+
 def _portfolio_table(desk: Desk, families: list[dict], over: set[int]) -> None:
     advised, who = desk.advised(), {a["id"]: a["name"] for a in desk.advisers()}
     rows = []
@@ -96,12 +123,12 @@ def _portfolio_table(desk: Desk, families: list[dict], over: set[int]) -> None:
             shares = len({a for (q, a) in advised if q == p["id"] and a})
             state = [s for s, on in (("Locked", p["locked"]), ("Left out of the total", p["aside"]), ("For trading", p["trading"])) if on]
             some.append({"id": str(p["id"]), "plain": not desk.can(p["id"], "write"), "cells": {
-                "name": [p["name"], " · ".join(x for x in (p["entity"], p["broker"], *state) if x)], "mark": [mark, source],
+                "name": [p["name"], " · ".join(x for x in (p["entity"], *state) if x)], "held": _held(desk, p["id"]), "mark": [mark, source],
                 "who": [who.get(advised.get((p["id"], None)), "—"), f"{shares} share{'' if shares == 1 else 's'} by {'itself' if shares == 1 else 'themselves'}" if shares else ""],
                 "n": f"{len(desk.txns(p['id'])):,}"}, "sort": {"n": len(desk.txns(p["id"]))}})
         rows.append({"id": f"f{f['id']}", "label": f["name"] if len(families) > 1 else "", "cells": {"name": f["name"]}, "rows": some})
     rows = [g for g in rows if g["rows"]] or rows[:1]
-    columns = [dict(k="name", label="Portfolio"), dict(k="mark", label="Benchmark"), *([dict(k="who", label="Adviser")] if who else []), dict(k="n", label="Transactions", num=True, keep=True)]
+    columns = [dict(k="name", label="Portfolio"), dict(k="held", label="Broker accounts"), dict(k="mark", label="Benchmark"), *([dict(k="who", label="Adviser")] if who else []), dict(k="n", label="Transactions", num=True, keep=True)]
 
     def add() -> None:
         st.button("Add a portfolio", key="add_portfolio", on_click=_ask, kwargs={"kind": "set:portfolio"})
@@ -136,8 +163,7 @@ def _portfolio_form(desk: Desk, pid: int | None) -> None:
         people = [e["name"] for e in desk.entities(old)] if old else []
         entity = st.selectbox("Person or company", people, index=people.index(p["entity"]) if p.get("entity") in people else None, accept_new_options=True,
                               placeholder="Optional", key=k + "entity")
-        brokers = desk.brokers()
-        broker = st.selectbox("Broker", brokers, index=brokers.index(p["broker"]) if p.get("broker") in brokers else None, accept_new_options=True, placeholder="Optional", key=k + "broker")
+    accounts = _account_boxes(desk, pid, k)
     if p:
         groups = {g["id"]: g for g in desk.groups(p["family_id"])} if whole and family == p["family_id"] else {}
         inside = [g for g in groups if pid in groups[g]["members"]]
@@ -159,7 +185,9 @@ def _portfolio_form(desk: Desk, pid: int | None) -> None:
             key = pid
             if whole:
                 to = family if isinstance(family, int) else desk.add_family(family or "")
-                key = desk.save_portfolio(to, name, pid=pid, full_name=full, entity=entity, broker=broker, trading=trading, aside=aside)
+                key = desk.save_portfolio(to, name, pid=pid, full_name=full, entity=entity, trading=trading, aside=aside)
+            if [(b or "", c.strip()) for b, c in accounts if b or c.strip()] != [(c["broker"], c["code"]) for c in desk.clients(key)]:
+                desk.set_clients(key, accounts)
             if (tds, rate, floor) != (bool(p.get("tds")), p.get("tds_rate", ""), p.get("tds_floor", "")):
                 desk.set_tds(key, tds, rate if tds else "", floor if tds else "")
             if p:
@@ -361,10 +389,84 @@ def _firm(desk: Desk) -> None:
             attempt(lambda: desk.set_settings({"firm": firm.strip(), "address": address.strip(), "contact": contact.strip()}) or True, "Saved")
 
 
+# ── brokers: whose account is which, and how their files are read ────────────────────────────────────────────────────
+def _brokers(desk: Desk) -> None:
+    places, last = {p["id"]: p for p in desk.portfolios()}, {}
+    for r in desk.imports():            # the newest first
+        if not r["undone_at"]:
+            last.setdefault(r["kind"], r["at"])
+    held = desk.clients()
+    rows = [{"id": str(c["id"]), "find": f"{c['broker']} {c['code']} {places[c['portfolio_id']]['name']}", "cells": {
+        "code": [c["code"] or "Not known yet", c["broker"] or "Broker not named"], "place": [places[c["portfolio_id"]]["name"], places[c["portfolio_id"]]["family"]]}} for c in held]
+
+    def add() -> None:
+        st.button("Add a broker account", key="add_client", on_click=_ask, kwargs={"kind": "set:client"})
+    without = [p["name"] for p in places.values() if not any(c["portfolio_id"] == p["id"] for c in held)]
+    with card("set-clients", "Broker accounts", actions=add if places else None, note="A trade book or a holding statement goes to the portfolio its client code stands beside here. A portfolio may have accounts with several brokers."
+              + (f" None yet for {', '.join(without[:6])}{' and others' if len(without) > 6 else ''}." if held and without else "")):
+        chosen = ledger_table([dict(k="code", label="Client code"), dict(k="place", label="Portfolio", keep=True)], [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="set_clients",
+                              search="Search accounts" if len(rows) > 12 else "", empty="None yet. The first trade book you bring in adds its own.")
+    if chosen:
+        _ask(kind="set:client", id=int(chosen[1]))
+    ours = [{"id": k, "plain": True, "cells": {"name": [t.file, t.broker], "where": t.where, "by": "Samhita", "last": when(last[k]) if k in last else "—"}} for k, t in files.TEMPLATES.items()]
+    ours.append({"id": "mprofit", "plain": True, "cells": {"name": ["View all transactions, CSV", "MProfit"], "where": "None: the file's name says whose it is", "by": "Samhita",
+                                                           "last": when(last["MProfit transactions"]) if "MProfit transactions" in last else "—"}})
+    yours = [{"id": sign, "cells": {"name": [name, by or "Broker not named"], "where": "In its lines" if "client" in cols else "Above the heading, when it is there", "by": "You", "last": when(last[name]) if name in last else "—"}}
+             for sign, (name, cols, by) in desk.templates().items()]
+    with card("set-templates", "File templates", note="A file is known by its heading, and read with its template. For a broker not listed, bring its trade book to Update, Trades: say once which column is which, and its template is kept here."):
+        chosen = ledger_table([dict(k="name", label="File"), dict(k="where", label="Client code"), dict(k="by", label="Made by"), dict(k="last", label="Last brought in", keep=True)],
+                              [{"id": "all", "label": "", "cells": {}, "rows": [*ours, *yours]}], key="set_templates")
+    if chosen and chosen[1] in desk.templates():
+        _ask(kind="set:template", id=chosen[1])
+
+
+def _client_form(desk: Desk, cid: int | None) -> None:
+    c = next((x for x in desk.clients() if x["id"] == cid), {})
+    k = _k(f"cl_{cid or 'new'}") + "_"
+    places = {p["id"]: p["name"] for p in desk.portfolios() if desk.can(p["id"], "write") and not p["locked"]}
+    if c and c["portfolio_id"] not in places:
+        st.markdown("Its portfolio is locked, so the account cannot be changed.")
+        return
+    names, family = importing.brokers(desk), {p["id"]: p["family"] for p in desk.portfolios()}
+    by = st.selectbox("Broker", names, index=names.index(c["broker"]) if c.get("broker") in names else None, accept_new_options=True, placeholder="Choose, or type a new name", key=k + "by")
+    code = st.text_input("Client code", c.get("code", ""), key=k + "code", placeholder="As on its files", help="The number the broker knows this account by.")
+    pid = st.selectbox("Portfolio", list(places), index=list(places).index(c["portfolio_id"]) if c else None, format_func=apart(places, places.get, family.get), placeholder="Choose", key=k + "pid")
+
+    def rest(p: int) -> list[tuple[str, str]]:
+        return [(x["broker"], x["code"]) for x in desk.clients(p) if x["id"] != cid]
+    if st.button("Save", type="primary", width="stretch"):
+        def work() -> bool:
+            if not by or not code.strip() or not pid:
+                raise EntryError("It needs the broker, the client code and the portfolio.")
+            if c and c["portfolio_id"] != pid:
+                desk.set_clients(c["portfolio_id"], rest(c["portfolio_id"]))
+            desk.set_clients(pid, [*rest(pid), (by, code)])
+            return True
+        attempt(lambda: desk.together("broker account saved", work), "Broker account saved")
+    if c:
+        st.caption("Taking it out changes no transaction. Its next file will ask whose it is.")
+        if st.button("Take it out", key=k + "out"):
+            attempt(lambda: desk.set_clients(c["portfolio_id"], rest(c["portfolio_id"])) or True, "Broker account taken out")
+
+
+def _template_form(desk: Desk, sign: str) -> None:
+    name, columns, by = desk.templates()[sign]
+    k, head = _k("tp") + "_", sign.split("|")
+    names = importing.brokers(desk)
+    broker = st.selectbox("Broker", names, index=names.index(by) if by in names else None, accept_new_options=True, placeholder="Choose, or type a new name", key=k + "by")
+    called = st.text_input("Name", name, key=k + "name")
+    st.caption("It reads " + " · ".join(f"{files.LABELS[f]}: {head[i].upper()}" for f, i in columns.items() if i < len(head) and f in files.LABELS) + ".")
+    if st.button("Save", type="primary", width="stretch"):
+        attempt(lambda: desk.save_template(sign, called, columns, broker or "") or True, "Template saved")
+    st.caption("Forgetting it changes no transaction. The next file like it asks again which column is which.")
+    if st.button("Forget it", key=k + "out"):
+        attempt(lambda: desk.forget_template(sign) or True, "Template forgotten")
+
+
 # ── the record ───────────────────────────────────────────────────────────────────────────────────────────────────────
 #: The fields of an entry, in words. One without a word here is the app's own, and is not told.
 _WORDS = {"date": "date", "qty": "quantity", "price": "price", "amount": "amount", "brokerage": "brokerage", "charges": "charges", "tds": "tax deducted", "note": "note", "ratio": "ratio",
-          **{w: w for w in ("name", "full name", "person", "broker", "family", "for trading", "left out of the total", "groups", "address", "email or phone")}}
+          **{w: w for w in ("name", "full name", "person", "broker", "family", "broker accounts", "for trading", "left out of the total", "groups", "address", "email or phone")}}
 
 
 def _change(desk: Desk, r: dict) -> str:

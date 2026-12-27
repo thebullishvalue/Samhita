@@ -95,6 +95,21 @@ CREATE TABLE let_be (portfolio_id INTEGER NOT NULL REFERENCES portfolio(id) ON D
     at TEXT NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY (portfolio_id, what, mark)) WITHOUT ROWID;
 CREATE TABLE checked (portfolio_id INTEGER PRIMARY KEY REFERENCES portfolio(id) ON DELETE CASCADE, day TEXT NOT NULL, file TEXT NOT NULL,
     lines TEXT NOT NULL, at TEXT NOT NULL, user_id INTEGER NOT NULL);
+""", """
+CREATE TABLE client (id INTEGER PRIMARY KEY, portfolio_id INTEGER NOT NULL REFERENCES portfolio(id) ON DELETE CASCADE,
+    broker_id INTEGER REFERENCES broker(id), code TEXT NOT NULL DEFAULT '' COLLATE NOCASE, import_id INTEGER);
+CREATE UNIQUE INDEX client_once ON client (ifnull(broker_id, 0), code) WHERE code<>'';
+UPDATE OR IGNORE alias SET source='Religare trade book' WHERE source='Trade History Cash';
+INSERT OR IGNORE INTO broker (name) SELECT 'Zerodha' FROM account WHERE source='Zerodha tradebook';
+INSERT OR IGNORE INTO broker (name) SELECT 'Religare' FROM account WHERE source IN ('Religare trade book','Trade History Cash');
+INSERT OR IGNORE INTO client (portfolio_id, broker_id, code) SELECT a.portfolio_id, b.id, a.code FROM account a LEFT JOIN broker b
+    ON b.name = CASE a.source WHEN 'Zerodha tradebook' THEN 'Zerodha' WHEN 'Religare trade book' THEN 'Religare' WHEN 'Trade History Cash' THEN 'Religare' END
+    ORDER BY a.source;
+INSERT INTO client (portfolio_id, broker_id) SELECT id, broker_id FROM portfolio p WHERE broker_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM client c WHERE c.portfolio_id=p.id AND c.broker_id=p.broker_id);
+UPDATE portfolio SET broker_id=NULL;
+DROP TABLE account;
+ALTER TABLE template ADD COLUMN broker TEXT NOT NULL DEFAULT '';
 """]
 
 

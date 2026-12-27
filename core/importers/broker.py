@@ -36,16 +36,31 @@ FIELDS = {
     "trade": ("trade id", "trade no", "trade no.", "trade number", "tradeno", "tradeid"),
     "exchange": ("exchange", "exch", "market"),
     "segment": ("segment",),
+    "client": ("client code", "client id", "clientcode", "client", "ucc", "unique client code", "trading code", "party code"),
 }
 LABELS = {"date": "Date", "name": "Share's name", "symbol": "Symbol", "isin": "ISIN", "side": "Buy or sell", "qty": "Quantity",
           "price": "Price before brokerage", "net": "Price after brokerage", "brokerage": "Brokerage", "amount": "Amount", "trade": "Trade number",
-          "exchange": "Exchange"}
+          "exchange": "Exchange", "client": "Client code"}
 _BUY, _SELL = {"b", "buy", "bought", "purchase", "p"}, {"s", "sell", "sold", "sale"}
-RELIGARE = "Religare trade book"          # its own heading for it is “Trade History Cash”
-_KNOWN = {
-    "Zerodha tradebook": ({"symbol", "isin", "trade date", "exchange", "segment", "trade type", "quantity", "price", "trade id", "order id"}, "Zerodha"),
-    RELIGARE: ({"transaction date", "scrip name", "exchange", "book type", "settlement no", "trade no", "transaction type", "qty",
-                            "market price", "transaction price", "amount"}, "Religare"),
+RELIGARE = "Religare trade book"
+
+
+@dataclass(frozen=True)
+class Template:
+    """What is known of one broker's file. Only what was read from a real one stands here."""
+    broker: str
+    file: str                           # as the broker calls it, and in what form
+    where: str                          # where the client's code is written
+    heads: frozenset[str]               # the words its heading always has
+    named: str                          # the file's own name, with the client's code in it
+
+
+TEMPLATES = {
+    "Zerodha tradebook": Template("Zerodha", "Tradebook for Equity, Excel or CSV", "Above the heading, or in the file's name", frozenset(
+        {"symbol", "isin", "trade date", "exchange", "segment", "trade type", "quantity", "price", "trade id", "order id"}), r"tradebook-([A-Z0-9]{5,8})-"),
+    RELIGARE: Template("Religare", "Trade History Cash, Excel", "Above the heading, and in the file's name", frozenset(
+        {"transaction date", "scrip name", "exchange", "book type", "settlement no", "trade no", "transaction type", "qty", "market price", "transaction price",
+         "amount"}), r"(?:^|-)([A-Z]{1,4}\d{3,6})_\d{8,}"),
 }
 
 
@@ -73,6 +88,7 @@ class Trades:
     broker: str = ""
     account: str = ""
     mended: int = 0
+    clients: tuple[str, ...] = ()       # every client named in the lines, when they are
 
 
 def _word(cell) -> str:
@@ -157,7 +173,7 @@ def _heads(df: pd.DataFrame, top: int, loose: bool) -> bool:
     named = [h for h in head if h]
     if not loose:
         found = guess(head)
-        return "qty" in found and bool({"name", "symbol", "isin"} & set(found)) and len(named) >= 3
+        return "qty" in found and bool({"name", "symbol", "isin"} & set(found)) and (len(named) >= 3 or len(found) == len(named))
     if len(named) < 4 or len(set(named)) < len(named) or any(_is_number(c) for c in df.iloc[top]) or top + 1 >= len(df):
         return False
     below = list(df.iloc[top + 1])
@@ -174,7 +190,7 @@ def open_sheet(name: str, data: bytes, loose: bool = False) -> list[Sheet]:
         head = [_word(c) for c in df.iloc[top]]
         lines = [(n + 1, list(df.iloc[n])) for n in range(top + 1, len(df))]
         above = [[str(c).strip() for c in df.iloc[n] if _word(c)] for n in range(top)]
-        kind, by = next(((k, b) for k, (need, b) in _KNOWN.items() if need <= set(head)), ("", ""))
+        kind, by = next(((k, t.broker) for k, t in TEMPLATES.items() if t.heads <= set(head)), ("", ""))
         out.append(Sheet(head, lines, above, kind, by, str(title)))
     return out
 
@@ -182,7 +198,16 @@ def open_sheet(name: str, data: bytes, loose: bool = False) -> list[Sheet]:
 _CLIENT = re.compile(r"^(?:client|ucc|trading|account)[ _]*(?:id|code|no\.?)?\s*[:\-]?\s*(.*)$", re.I)
 
 
-def _client(s: Sheet) -> str:
+def code_in_name(file: str, kind: str, known: list[str]) -> str:
+    """The client's code from the file's own name: one that is known already, or one that stands where this broker writes it."""
+    words = {w.upper() for w in re.split(r"[^A-Za-z0-9/]+", file.rsplit(".", 1)[0])}
+    if found := {k.upper() for k in known} & words:
+        return found.pop() if len(found) == 1 else ""
+    m = re.search(TEMPLATES[kind].named, file) if kind in TEMPLATES else None
+    return m.group(1) if m and any(c.isdigit() for c in m.group(1)) else ""
+
+
+def client(s: Sheet) -> str:
     """The client's code, from what stands above the heading: beside its label, or after it in one cell."""
     for line in s.above:
         for i, c in enumerate(line):
@@ -219,7 +244,8 @@ def _day(v) -> date:
 def read(sheets: list[Sheet], columns: dict[str, int] | None = None, kind: str = "", broker: str = "") -> Trades:
     """The trades in a file. ``columns`` for a file that is not known: field → column."""
     first = sheets[0]
-    out = Trades(first.kind or kind or "Broker's trades", broker=first.broker or broker, account=_client(first))
+    out = Trades(first.kind or kind or "Broker's trades", broker=first.broker or broker, account=client(first))
+    seen: dict[str, None] = {}
     for s in sheets:
         if s.sign != first.sign:
             out.aside.append(Aside(0, f"The sheet “{s.name}”, {len(s.lines):,} lines", "Its columns differ from the first sheet's. Save it as a file of its own"))
@@ -231,6 +257,8 @@ def read(sheets: list[Sheet], columns: dict[str, int] | None = None, kind: str =
                 continue
             get = lambda f: cells[cols[f]] if f in cols and _word(cells[cols[f]]) else None        # noqa: E731
             label = " ".join(str(get("name") or get("symbol") or get("isin") or "").split())
+            if get("client"):
+                seen[re.sub(r"\.0$", "", str(get("client")).strip()).upper()] = None
             what = f"{get('date') or ''} · {label}"
             segment = _word(get("segment"))
             if segment and segment not in ("eq", "equity", "cash", "cm", "nse eq", "bse eq", "nse", "bse"):
@@ -262,6 +290,9 @@ def read(sheets: list[Sheet], columns: dict[str, int] | None = None, kind: str =
                 continue
             out.rows.append(_row(n, when, kindof, label, qty, price, amount, brokerage, get))
         _mend(shifted, cols, out)
+    out.clients = tuple(seen)
+    if len(seen) == 1:
+        out.account = out.account or next(iter(seen))
     out.rows.sort(key=lambda r: (r.date, r.line))
     out.aside.sort(key=lambda a: a.line)
     if not out.rows and not out.aside:

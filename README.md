@@ -6,7 +6,7 @@
 
 Investment Ledger · Live Prices · Performance · Risk
 
-[![Version](https://img.shields.io/badge/version-5.3.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-5.4.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.11_to_3.13-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.51.0-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -24,7 +24,7 @@ store set up, it keeps every transaction of every family member and works the re
 - **Update**: *Trades*, from MProfit's export, brokers' files or a list of holdings, shown before they are saved and undone at will; *Corporate actions*, found by itself for what was held, to approve; *Check with broker*, only what differs, with its likely cause; *To settle*, what only you can say, one line each.
 - **Performance**: *Return*, what a period gained, how it came about, and the same money in an index; *Attribution*, by share, portfolio, person or adviser; *Risk*, how far today's holdings could have fallen, and how rough they are.
 - **Reports**: 24, on three shelves, for tax, for review and for the record; as Excel, PDF or CSV, under your own heading, one by one or for every portfolio at once.
-- **Settings**: families, portfolios, groups, strategies and goals, advisers, benchmarks, people and what each may see, every change and earlier versions.
+- **Settings**: families, portfolios, their accounts with brokers, file templates, groups, strategies and goals, advisers, benchmarks, people and what each may see, every change and earlier versions.
 
 [Setting it up](docs/GUIDE.md#the-ledger) takes a few minutes. Without a store, Samhita reads
 `Summary Report.xlsx` as it always has, on three pages of its own. With a store, their contents stand where they belong: in Overview, Holdings, Performance › *Risk* and a share's *Price*:

@@ -64,10 +64,10 @@ def test_what_an_adviser_advised_is_put_in_place_of_what_stood(owner, two):  # n
 
 def test_the_list_of_changes_reads_in_words(owner, two):  # noqa: F811
     family, p, *_ = two
-    owner.save_portfolio(family, "New name", pid=p, broker="A broker", trading=True)
-    assert tools._change(owner, owner.audit()[0]) == "name: P1 → New name, person: E1 → none, broker: B1 → A broker, for trading: no → yes"
+    owner.save_portfolio(family, "New name", pid=p, trading=True)
+    assert tools._change(owner, owner.audit()[0]) == "name: P1 → New name, person: E1 → none, for trading: no → yes"
     n = len(owner.audit())
-    owner.save_portfolio(family, "New name", pid=p, broker="A broker", trading=True)
+    owner.save_portfolio(family, "New name", pid=p, trading=True)
     owner.set_settings({"firm": ""})
     assert len(owner.audit()) == n                                  # nothing was changed, so nothing is told
     a = owner.save_adviser("Someone")

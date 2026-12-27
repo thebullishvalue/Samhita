@@ -46,7 +46,7 @@ def owner(rec):
 def two(owner):
     """Two families with a portfolio each."""
     one, other = owner.add_family("One"), owner.add_family("Other")
-    return one, owner.save_portfolio(one, "P1", entity="E1", broker="B1"), other, owner.save_portfolio(other, "P2")
+    return one, owner.save_portfolio(one, "P1", entity="E1"), other, owner.save_portfolio(other, "P2")
 
 
 def member(rec, owner, grid, email="user@example.com"):

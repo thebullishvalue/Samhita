@@ -32,7 +32,7 @@ def _files(desk: Desk, places: list[dict]) -> None:
     with card("import-files", "Import trades") as it, st.container(key="import-body-files"):
         files = st.file_uploader("Files", type=["csv", "xlsx"], accept_multiple_files=True, key=f"up_{st.session_state.get('_up', 0)}", label_visibility="collapsed")
         if not files:
-            it.note = ("From MProfit: open a portfolio, View all transactions, All to date, Export. Or a broker's trade file: Zerodha's and Religare's are known, and any other's columns you match once. "
+            it.note = ("From MProfit: open a portfolio, View all transactions, All to date, Export. Or a broker's trade book: the client code in it finds the portfolio, and a broker not met before is asked about once. "
                        "Or a list of holdings, with ASSET NAME, QUANTITY and AVERAGE PRICE. Several at once if you like. What is here already is not added again.")
     if not files:
         return
@@ -43,9 +43,9 @@ def _files(desk: Desk, places: list[dict]) -> None:
         t = None
         if _is_trades(f.name, f.getvalue()):
             kind, sign, *_ = _shape(f.name, f.getvalue())
-            kind, columns = (kind, {}) if kind else desk.templates().get(sign, ("", {}))
-            t = _trades(f.name, f.getvalue(), tuple(columns.items()), kind) if kind else None
-        if t and t.account and (pid := desk.account(t.kind, t.account)):
+            kind, columns, by = (kind, {}, "") if kind else desk.templates().get(sign, ("", {}, ""))
+            t = _trades(f.name, f.getvalue(), tuple(columns.items()), kind, by) if kind else None
+        if t and (pid := desk.account(t.broker, _code(desk, f.name, t))):
             now = families.get(desk.portfolio(pid)["family_id"], now)
             break
     options = list(families.values())
@@ -57,7 +57,7 @@ def _files(desk: Desk, places: list[dict]) -> None:
         got = _one_file(desk, places, fid, f, n)
         blocked |= got is None
         ready += [got] if got else []
-    named = [r["portfolio"].casefold() for r in ready]
+    named = [(r["portfolio"].casefold(), r.get("held", "")) for r in ready]           # two accounts of one portfolio are as they should be
     if len(set(named)) < len(named):
         st.info("Two files go into one portfolio. That is right only if they are parts of one account's record.")
     todo = [r for r in ready if r["new"]]
@@ -156,11 +156,16 @@ def _shape(name: str, data: bytes) -> tuple[str, str, list[str], list[list[str]]
 
 
 @st.cache_data(**_KEPT)
-def _trades(name: str, data: bytes, columns: tuple = (), kind: str = "") -> broker.Trades | None:
+def _trades(name: str, data: bytes, columns: tuple = (), kind: str = "", by: str = "") -> broker.Trades | None:
     try:
-        return broker.read(importers.trades(name, data), dict(columns) or None, kind)
+        return broker.read(importers.trades(name, data), dict(columns) or None, kind, by)
     except REFUSALS:
         return None
+
+
+def _code(desk: Desk, name: str, t: broker.Trades) -> str:
+    """The client's code in a broker's file: beside its label, in its lines, or in the file's own name."""
+    return t.account or ("" if t.clients else broker.code_in_name(name, t.kind, [c["code"] for c in desk.clients() if c["code"] and c["broker"] in ("", t.broker)]))
 
 
 def _broker_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
@@ -170,23 +175,26 @@ def _broker_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
         raise EntryError("This is a ledger of money: what was paid and received, with no shares or quantities in it. Ask your broker's site for the trade book "
                          "instead, also called trade history or contract-wise trades.")
     columns: dict[str, int] = {}
+    by = ""
     if not kind:
         kept = desk.templates().get(sign)
         if kept is None:
             _match_columns(desk, sign, head, few, guess, minus, n)
             return None
-        kind, columns = kept
+        kind, columns, by = kept
         with st.container(key=f"import-kept-{n}", horizontal=True, vertical_alignment="center"):
-            st.caption(f"Read as “{kind}”. " + " · ".join(f"{broker.LABELS[f]}: {head[i].upper()}" for f, i in columns.items() if i < len(head)))
+            st.caption(f"Read with your template “{kind}”. " + " · ".join(f"{broker.LABELS[f]}: {head[i].upper()}" for f, i in columns.items() if i < len(head)))
             if st.button("Match its columns again", key=f"col_again_{n}"):
                 attempt(lambda: desk.forget_template(sign) or True)
-    t = _trades(name, data, tuple(columns.items()), kind)
+    t = _trades(name, data, tuple(columns.items()), kind, by)
     if t is None:
         st.error("No trades could be read from this file.")
         return None
     if listed().empty and set(r.asset for r in t.rows) - set(desk.know(t.kind, t.rows, listed())):
         st.error("The exchange's list of shares could not be read just now, and this file has shares it is needed for. Try again in a minute.")
         return None
+    if len(t.clients) > 1:
+        raise EntryError(f"This file has the trades of {len(t.clients)} clients: {_some(list(t.clients))}. Bring in one file for each.")
     known, prices = _shares(desk, t, n)
     rows, waiting = [], []
     for r in t.rows:
@@ -195,12 +203,20 @@ def _broker_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
             rows.append(replace(r, asset=share, symbol=symbol, isin=isin))
         else:
             waiting.append(Aside(r.line, f"{r.date:%d %b %Y} · {r.asset}", _UNKNOWN))
-    more = {"broker": t.broker, "account": t.account, "names": {k: v[0] for k, v in known.items()}}
+    more = {"broker": t.broker, "account": _code(desk, name, t), "names": {k: v[0] for k, v in known.items()}}
     return t.kind, rows, t.aside + waiting, more, {"mended": t.mended}
 
 
+def brokers(desk: Desk) -> list[str]:
+    """Those named here, and those whose files are known."""
+    return sorted({*desk.brokers(), *(t.broker for t in broker.TEMPLATES.values())}, key=str.casefold)
+
+
 def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]], guess: dict[str, int], minus: list[int], n: int) -> None:
-    st.markdown("**A file Samhita has not met.** Say which column is which. It is asked once; the next file like this comes in by itself.")
+    st.markdown("**A file Samhita has not met.** Say which broker it is from, and which column is which. It is asked once, and kept as that broker's template; the next file like it comes in by itself.")
+    a, b = st.columns(2)
+    by = a.selectbox("Broker", brokers(desk), index=None, accept_new_options=True, placeholder="Choose, or type a new name", key=f"col_broker_{n}")
+    called = b.text_input("Which file it is", placeholder="Such as Trade book", key=f"col_name_{n}")
     named = [h.upper() if h else f"Column {i + 1}" for i, h in enumerate(head)]          # as they are offered below
     plain_table([dict(zip(named, r)) for r in few], f"few_{n}", tall=240, fold=0)
     options = [i for i, h in enumerate(head) if h]
@@ -212,7 +228,6 @@ def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]],
                                     format_func=lambda k: head[k].upper(), placeholder="Not in this file", key=f"col_{n}_{f}")
         if got is not None:
             chosen[f] = got
-    called = st.text_input("Name for this kind of file", placeholder="The broker, and which statement", key=f"col_name_{n}")
     lacks = [w for w, ok in (("the date", "date" in chosen), ("the share", {"name", "symbol", "isin"} & set(chosen)), ("the quantity", "qty" in chosen),
                              ("a price or the amount", {"price", "net", "amount"} & set(chosen))) if not ok]
     if "side" not in chosen and chosen.get("qty") in minus:
@@ -221,10 +236,11 @@ def _match_columns(desk: Desk, sign: str, head: list[str], few: list[list[str]],
         lacks.append("which column says buy or sell")
     st.caption("A list of holdings, not of trades? It needs the columns NAME or SYMBOL, QUANTITY and AVERAGE PRICE. A statement to check against goes "
                "to Update, Check with broker.")
+    lacks = ["the broker"] * (not by) + lacks
     if lacks:
         st.markdown(f"Still to choose: {', '.join(lacks)}.")
     if st.button("Save and read the file", type="primary", key=f"col_save_{n}", disabled=bool(lacks)):
-        attempt(lambda: desk.save_template(sign, called, chosen) or True, "Columns matched")
+        attempt(lambda: desk.save_template(sign, f"{by} {called.strip() or 'trades'}", chosen, by) or True, "Template kept")
 
 
 # ── which share a broker's name means ────────────────────────────────────────────────────────────────────────────────
@@ -336,14 +352,15 @@ def _one_file(desk: Desk, places: list[dict], fid: int | None, f, n: int) -> dic
                 family = str(st.session_state.get("imp_family") or "").strip()
                 if family and full.casefold().startswith(family.casefold() + " "):      # MProfit puts the family's name before the portfolio's
                     guess = full[len(family):].strip()
-                before = desk.account(kind, more["account"]) if more.get("account") else None
+                code = more.get("account", "")
+                before, held = desk.account(more.get("broker", ""), code) if code else None, f"{more.get('broker', '')} {code}".strip()
                 same = next((p["name"] for p in places if p["id"] == before and p["family_id"] == fid), None) or next(
                     (m for m in mine if m.casefold() in (full.casefold(), guess.casefold())), None)
                 options = mine + ([guess] if guess and not same else [])
                 trades, places_of = desk.where(rows)
                 names_of = {p["id"]: p["name"] for p in places if p["family_id"] == fid}
                 fits = next((names_of[p] for p, k in places_of.most_common(1) if p in names_of and 2 * k >= trades), None)
-                start = same or fits or guess or (mine[0] if len(mine) == 1 and not more.get("account") else None)
+                start = same or fits or guess or (mine[0] if len(mine) == 1 and not code else None)
                 name = st.selectbox("Portfolio", options, index=options.index(start) if start else None, accept_new_options=True,
                                     placeholder="Choose, or type a new name", key=f"imp_pid_{n}_{fid}",
                                     help="One for each demat account: tax law matches sales to purchases account by account. For a name of your own, "
@@ -356,19 +373,25 @@ def _one_file(desk: Desk, places: list[dict], fid: int | None, f, n: int) -> dic
             if fits and not same and name == fits:
                 st.caption(f"{fits} was chosen because most of these trades are there already.")
             other, k = next(((p, k) for p, k in places_of.most_common() if p != pid), (None, 0))
-            if name and k >= 3 and 2 * k >= trades and k > places_of[pid]:
+            strays = bool(before) and pid != before
+            if name and not strays and k >= 3 and 2 * k >= trades and k > places_of[pid]:
                 st.warning(f"{k:,} of these {trades:,} are already in {desk.portfolio(other)['name']}, on the same days and for the same amounts. Bringing them in here would count them twice.")
-            if more.get("account"):
-                st.caption(f"Client {more['account']} in this file." + (" Remembered for the next one." if before and before == pid else ""))
-                if before and pid != before:
-                    st.warning("This client's trades went to another portfolio before. Importing them here too would count them twice.")
+            if strays:
+                st.warning(f"{held} is {desk.portfolio(before)['name']}'s account. Bringing its trades in here would count them twice. If the account has moved, change it in Settings, Brokers.")
+            elif before:
+                st.caption(f"{held} is {name}'s account, as Settings, Brokers has it.")
+            elif code:
+                st.caption(f"{held} is new here." + (f" It will be kept as {name}'s account, and its next file will come here by itself." if name else " Say whose it is, once."))
             aside = sorted([*aside, *plan.aside], key=lambda a: a.line)
             alike, differs = _preview(kind, rows, aside, plan, n, said, bool(name))
             if not name:
                 return None
             new = len(plan.fresh) + (len(plan.alike) if alike else 0) + (len(plan.differs) if differs else 0)
+            if code and not before and pid and not new and desk.can(pid, "write") and more.get("broker"):       # nothing to import, and still something learnt
+                if st.button(f"Keep {held} as {name}'s account", key=f"imp_keep_{n}"):
+                    attempt(lambda: desk.add_client(pid, more["broker"], code) or True, "Broker account kept")
             return {"portfolio": name.strip(), "rows": rows, "file": f.name, "kind": kind, "aside": len(aside) - len(plan.aside), "alike": alike, "differs": differs,
-                    "new": new, **more} if new else {}
+                    "new": new, "held": held if code else "", **more} if new else {}
 
 
 def _some(names: list[str], most: int = 6) -> str:
@@ -476,7 +499,7 @@ def match_symbols(desk: Desk, only: set[str] | None = None) -> int:
     return len(out)
 
 
-_LOG = [dict(k="name", label="File"), dict(k="place", label="Portfolio"), dict(k="on", label="Imported on"), dict(k="read", label="Lines", num=True), dict(k="aside", label="Skipped", num=True),
+_LOG = [dict(k="name", label="File"), dict(k="place", label="Portfolio"), dict(k="kind", label="Template"), dict(k="on", label="Imported on"), dict(k="read", label="Lines", num=True), dict(k="aside", label="Skipped", num=True),
         dict(k="added", label="Added", num=True, keep=True), dict(k="do", label="", act=True, keep=True)]
 
 
@@ -485,11 +508,11 @@ def _log(desk: Desk) -> None:
     if not rows:
         return
     out = [{"id": str(r["id"]), "plain": True, "when": f"{r['portfolio']} · {when(r['at'])}", "sort": {"on": r["id"], "read": r["rows"], "aside": r["aside"], "added": r["added"]},
-            "cells": {"name": r["file"], "place": r["portfolio"], "on": when(r["at"]), "read": f"{r['rows']:,}", "aside": f"{r['aside']:,}", "added": f"{r['added']:,}",
+            "cells": {"name": r["file"], "place": r["portfolio"], "kind": r["kind"], "on": when(r["at"]), "read": f"{r['rows']:,}", "aside": f"{r['aside']:,}", "added": f"{r['added']:,}",
                       "do": "Undo" if not r["undone_at"] and desk.can(r["portfolio_id"], "import") and not desk.portfolio(r["portfolio_id"])["locked"] else ""}}
            for r in rows if not r["undone_at"]]
     gone = [{"id": str(r["id"]), "plain": True, "when": f"{r['portfolio']} · undone {when(r['undone_at'])}", "sort": {"on": r["id"], "read": r["rows"], "aside": r["aside"], "added": 0},
-             "cells": {"name": r["file"], "place": r["portfolio"], "on": when(r["at"]), "read": f"{r['rows']:,}", "aside": f"{r['aside']:,}", "added": "0"}} for r in rows if r["undone_at"]]
+             "cells": {"name": r["file"], "place": r["portfolio"], "kind": r["kind"], "on": when(r["at"]), "read": f"{r['rows']:,}", "aside": f"{r['aside']:,}", "added": "0"}} for r in rows if r["undone_at"]]
     groups = [{"id": "in", "label": "", "cells": {}, "rows": out}] if not gone else [
         {"id": "in", "label": "In the record", "cells": {"name": "In the record"}, "rows": out}, {"id": "gone", "label": "Undone", "closed": True, "cells": {"name": ["Undone", str(len(gone))]}, "rows": gone}]
     with card("import-log", "Import history", meta=n_of(len(rows), "file"), note=_upto(desk)):

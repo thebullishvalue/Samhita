@@ -71,9 +71,9 @@ def kept(desk, pid):
 
 def test_a_days_trades_join_and_a_longer_file_adds_only_the_rest(desk, pid):
     rows, names = named(desk, trades(tradebook(*MORNING)))
-    desk.import_rows(pid, rows, "a.xlsx", "Zerodha tradebook", names=names, account="AB1234")
+    desk.import_rows(pid, rows, "a.xlsx", "Zerodha tradebook", names=names, broker="Zerodha", account="AB1234")
     assert kept(desk, pid) == [("2025-05-05", "BUY", "Alpha Industries", D(40), D(103))]
-    assert desk.account("Zerodha tradebook", "AB1234") == pid
+    assert desk.account("Zerodha", "ab1234") == pid and desk.account("", "AB1234") == pid and desk.account("Other", "AB1234") is None
     whole, _ = named(desk, trades(tradebook(*MORNING, *EVENING)))
     plan = desk.plan(pid, whole)
     assert plan.already == 2 and [(r.asset, r.qty) for r, _ in plan.fresh] == [("Alpha Industries", 5), ("Beta Power", 4)] and not plan.differs
@@ -152,7 +152,7 @@ def test_an_unknown_file_is_read_once_its_columns_are_matched(desk):
     cols = broker.sense(sheet)
     assert not sheet.kind and cols["side"] == 2         # by what stands in the column, not by its heading
     desk.save_template(sheet.sign, "Mine", cols)
-    kind, columns = desk.templates()[sheet.sign]
+    kind, columns, _ = desk.templates()[sheet.sign]
     t = broker.read([sheet], columns, kind)
     assert t.kind == "Mine" and [(r.kind, r.qty, r.amount) for r in t.rows] == [("BUY", 10, 1000), ("SELL", 4, 440)]
 
@@ -374,9 +374,9 @@ def test_joining_needs_the_right_over_every_portfolio_that_holds_it(desk, pid):
 
 def test_an_import_undone_forgets_where_the_client_went(desk, pid):
     rows, names = named(desk, trades(tradebook(*MORNING)))
-    n = desk.import_rows(pid, rows, "a.xlsx", "Zerodha tradebook", account="AB1234")
+    n = desk.import_rows(pid, rows, "a.xlsx", "Zerodha tradebook", broker="Zerodha", account="AB1234")
     desk.undo_import(n)
-    assert desk.account("Zerodha tradebook", "AB1234") is None
+    assert desk.account("Zerodha", "AB1234") is None and not desk.clients()
 
 
 def test_the_day_is_indias(monkeypatch):

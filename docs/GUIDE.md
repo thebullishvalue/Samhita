@@ -190,7 +190,7 @@ family and portfolio, or type new names, read the preview, and import. Do the sa
 ### Bringing in a broker's trades
 
 *Update › Trades* takes a broker's trade file, Excel or CSV. Zerodha's tradebook and Religare's trade book (*Trade History Cash*) are known. Any other
-file asks once which column is which.
+file asks once which broker it is from and which column is which, and is kept as that broker's template.
 
 - A share's trades on one day become one purchase and one sale at their average price. A file that repeats some of
   them adds only the rest.
@@ -200,7 +200,9 @@ file asks once which column is which.
 - MProfit's export and the broker's files may come in either order. If a share still stands under two names, **Join**
   makes them one: *To settle* lists those it finds, and *Correct* on a share's page offers it.
 - Bonds, and sheets whose columns differ from the first, are set aside and named.
-- The client's code is remembered with its portfolio, so the next file goes to the same place.
+- **The client code finds the portfolio.** It is read above the heading, in the lines or in the file's name, and looked up in *Settings › Brokers*.
+  A code not seen before is kept with the portfolio you choose. One that belongs to another portfolio is warned of.
+- Several files may be added at once, each going to its own portfolio. A file with more than one client's trades is refused.
 - Trades already here from MProfit's export or typed by hand are left out, unless you tick them.
 - The portfolio that holds most of the file's trades already is suggested, and choosing another is warned of.
 - A broker's *ledger* lists money, not shares, and cannot be read as trades. Ask for the *trade book*.
@@ -226,7 +228,8 @@ The ClearTax and Winman files have the columns of those programs' own sheets. Co
 
 ### Checking against the broker
 
-*Update › Check with broker* takes holding statements, one for each portfolio: any sheet with an ISIN, symbol or name and a quantity. Each finds the portfolio it fits;
+*Update › Check with broker* takes holding statements: any sheet with an ISIN, symbol or name and a quantity. Each finds its portfolio by its client code, or by what it holds.
+If a portfolio has accounts with two brokers, add both statements at once and they are counted together;
 look that it is right, give the day it was drawn up, and press **Check**. Pledged shares are counted as held. Only what differs is shown, with its likely cause. The statement is kept, so once a
 difference is settled it is gone from the list.
 
@@ -277,6 +280,9 @@ Every line opens what it names: press a portfolio, a family, a group, a goal, an
 - **Lock** a portfolio to keep it as it is; it then opens to *Unlock* alone.
 - **Leave out of the family's total** is for a list that repeats what other portfolios hold.
 - **Reports** holds the name and address printed at the head of every report.
+
+- **Brokers** lists every broker account: the broker, the client code and the portfolio it belongs to. A portfolio may have several, also on its own form.
+  Below it stand the file templates. Open one of yours to rename it, change its broker, or forget it.
 
 ### If something goes wrong
 

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.4.0] - 2026-12-27
+### Added
+- **Settings, Brokers: broker accounts.** Each has its broker, its client code and its portfolio. A portfolio may have accounts with several brokers, entered there or on its own form. It had one broker before, and no code.
+- **A trade book finds its portfolio by its client code**, read above the heading, in the lines or in the file's name. A code not met before is kept with the portfolio chosen; one that is another portfolio's is warned of.
+- **File templates**, listed by broker, with where each has the client code and when it was last brought in. Matching the columns of a new broker's file now asks for the broker, and keeps the template. Yours can be renamed or forgotten.
+- **Check with broker** finds the portfolio by the client code too, and counts the statements of two brokers together for a portfolio that has both.
+- A contract note opens on the portfolio's own broker, when it has one.
+
+### Changed
+- What was remembered of clients and brokers is carried over. Undoing an import no longer forgets an account that was entered by hand.
+
+### Fixed
+- A file with several clients' trades was read as one client's. It is now refused, and the clients are named.
+- A holding statement with only a symbol and a quantity was refused, though the page said that is enough.
+
 ## [v5.3.0] - 2026-12-27
 ### Added
 - **Religare's trade book** is known by its name, and its trades carry the broker. It was read before as *Trade History Cash*.

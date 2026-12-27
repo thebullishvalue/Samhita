@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import secrets
 import sqlite3
 from collections import Counter, defaultdict
@@ -262,8 +263,8 @@ class Desk(Marks):
 
     def portfolios(self, family: int | None = None) -> list[dict]:
         rows = self._memo(("portfolios",), lambda: [dict(r) for r in self.record.con.execute(
-            """SELECT p.*, e.name entity, b.name broker, f.name family FROM portfolio p JOIN family f ON f.id=p.family_id
-               LEFT JOIN entity e ON e.id=p.entity_id LEFT JOIN broker b ON b.id=p.broker_id ORDER BY p.name""")
+            """SELECT p.*, e.name entity, f.name family FROM portfolio p JOIN family f ON f.id=p.family_id
+               LEFT JOIN entity e ON e.id=p.entity_id ORDER BY p.name""")
             if "read" in self.rights().get(r["id"], ())])
         return [p for p in rows if family is None or p["family_id"] == family]
 
@@ -295,7 +296,7 @@ class Desk(Marks):
     def brokers(self) -> list[str]:
         if self.is_admin:
             return [r["name"] for r in self.record.con.execute("SELECT name FROM broker ORDER BY name")]
-        return sorted({p["broker"] for p in self.portfolios() if p["broker"]})
+        return sorted({c["broker"] for c in self.clients() if c["broker"]})
 
     def members(self, scope: Scope) -> list[int]:
         """The portfolios a choice in the header stands for, less any this user may not see."""
@@ -362,24 +363,23 @@ class Desk(Marks):
                            (name, *more.values())).lastrowid
 
     def save_portfolio(self, family: int, name: str, *, pid: int | None = None, full_name: str = "", entity: str | None = None,
-                       broker: str | None = None, trading: bool = False, aside: bool = False) -> int:
+                       trading: bool = False, aside: bool = False) -> int:
         """Add a portfolio, or change one; with another family's id, move it there."""
         name = _clean(name, "portfolio")
 
         def change(con):
             if not self._family_right(con, family, "write"):
                 raise AccessError("You do not have the right to add a portfolio to this family.")
-            values = (family, self._named(con, "entity", entity, family_id=family), name, full_name.strip(),
-                      self._named(con, "broker", broker), int(trading), int(aside))
+            values = (family, self._named(con, "entity", entity, family_id=family), name, full_name.strip(), int(trading), int(aside))
             if pid is None:
                 # Never the number of one that was deleted: the history would tell of that one under this one's name.
-                new = con.execute("INSERT INTO portfolio (id,family_id,entity_id,name,full_name,broker_id,trading,aside) VALUES ("
-                                  "(SELECT 1 + max(ifnull((SELECT max(id) FROM portfolio), 0), ifnull((SELECT max(portfolio_id) FROM audit), 0))),?,?,?,?,?,?,?)", values).lastrowid
+                new = con.execute("INSERT INTO portfolio (id,family_id,entity_id,name,full_name,trading,aside) VALUES ("
+                                  "(SELECT 1 + max(ifnull((SELECT max(id) FROM portfolio), 0), ifnull((SELECT max(portfolio_id) FROM audit), 0))),?,?,?,?,?,?)", values).lastrowid
                 self._log(con, "Portfolio added", name, new)
                 return new
             self._need(con, pid, "write")
             old, was = con.execute("SELECT * FROM portfolio WHERE id=?", (pid,)).fetchone(), self._as_told(con, pid)
-            con.execute("UPDATE portfolio SET family_id=?,entity_id=?,name=?,full_name=?,broker_id=?,trading=?,aside=? WHERE id=?",
+            con.execute("UPDATE portfolio SET family_id=?,entity_id=?,name=?,full_name=?,trading=?,aside=? WHERE id=?",
                         (*values, pid))
             if old["family_id"] != family:
                 con.execute("DELETE FROM grp_member WHERE portfolio_id=?", (pid,))
@@ -392,9 +392,70 @@ class Desk(Marks):
     @staticmethod
     def _as_told(con, pid: int) -> dict:
         """A portfolio in the words its form has, for the history."""
-        return dict(con.execute("""SELECT p.name "name", p.full_name "full name", ifnull(e.name, '') "person", ifnull(b.name, '') "broker", f.name "family",
+        return dict(con.execute("""SELECT p.name "name", p.full_name "full name", ifnull(e.name, '') "person", f.name "family",
             iif(p.trading, 'yes', 'no') "for trading", iif(p.aside, 'yes', 'no') "left out of the total" FROM portfolio p JOIN family f ON f.id=p.family_id
-            LEFT JOIN entity e ON e.id=p.entity_id LEFT JOIN broker b ON b.id=p.broker_id WHERE p.id=?""", (pid,)).fetchone())
+            LEFT JOIN entity e ON e.id=p.entity_id WHERE p.id=?""", (pid,)).fetchone())
+
+    # ── the accounts a portfolio has with brokers ────────────────────────────────────────────────────────────────
+    def clients(self, pid: int | None = None) -> list[dict]:
+        """Broker accounts: ``id``, ``portfolio_id``, ``broker``, ``code``. A broker's name alone is left unsaid once its code is known."""
+        rows = self._memo(("clients",), lambda: self._clients(self.record.con))
+        mine = self.rights()
+        return [c for c in rows if "read" in mine.get(c["portfolio_id"], ()) and (pid is None or c["portfolio_id"] == pid)]
+
+    @staticmethod
+    def _clients(con) -> list[dict]:
+        rows = [dict(r) for r in con.execute("""SELECT c.id, c.portfolio_id, ifnull(b.name, '') broker, c.code FROM client c LEFT JOIN broker b ON b.id=c.broker_id
+                                                ORDER BY b.name IS NULL, b.name, c.code""")]
+        coded = {(c["portfolio_id"], c["broker"]) for c in rows if c["code"]}
+        return [c for c in rows if c["code"] or (c["portfolio_id"], c["broker"]) not in coded]
+
+    def account(self, broker: str, code: str) -> int | None:
+        """The portfolio that a client's code belongs to. Without the broker's name, only when no two brokers use that code."""
+        some = [c for c in self.clients() if code and c["code"].casefold() == code.casefold()]
+        same = [c for c in some if c["broker"].casefold() == broker.casefold()]
+        got = {c["portfolio_id"] for c in same or [c for c in some if not broker or not c["broker"]]}
+        return got.pop() if len(got) == 1 else None
+
+    def set_clients(self, pid: int, accounts: list[tuple[str | None, str]]) -> None:
+        """All of a portfolio's broker accounts, each a broker and the client's code there, which may not be known yet."""
+        told: dict[tuple[str, str], tuple[str, str]] = {}
+        for broker, code in accounts:
+            broker, code = " ".join(str(broker or "").split()), "".join(str(code or "").split()).upper()
+            if not broker and not code:
+                continue
+            if not broker and not any(c["code"].upper() == code and not c["broker"] for c in self.clients(pid)):
+                raise EntryError(f"Say which broker {code} is with.")
+            if code and not re.fullmatch(r"[A-Z0-9/\-]{2,20}", code):
+                raise EntryError(f"{code[:30]} cannot be a client code: it has letters and digits only, 20 at most.")
+            told[broker.casefold(), code] = (_clean(broker, "broker") if broker else "", code)
+
+        def words(con) -> str:
+            return ", ".join(f"{c['broker']} {c['code']}".strip() for c in self._clients(con) if c["portfolio_id"] == pid)
+
+        def change(con):
+            self._need(con, pid, "write")
+            was = words(con)
+            con.execute("DELETE FROM client WHERE portfolio_id=?", (pid,))
+            for broker, code in told.values():
+                self._add_client(con, pid, broker, code)
+            if (now := words(con)) != was:
+                self._log(con, "Broker accounts changed", now or "none", pid, before={"broker accounts": was}, after={"broker accounts": now})
+        self._save("broker accounts changed", change)
+
+    def add_client(self, pid: int, broker: str, code: str) -> None:
+        """One more broker account of a portfolio."""
+        self.set_clients(pid, [*((c["broker"], c["code"]) for c in self.clients(pid)), (broker, code)])
+
+    def _add_client(self, con, pid: int, broker: str, code: str, import_id: int | None = None) -> None:
+        bid = self._named(con, "broker", broker)
+        had = con.execute("SELECT portfolio_id FROM client WHERE ifnull(broker_id, 0)=ifnull(?, 0) AND code=?", (bid, code)).fetchone() if code else None
+        if had and had["portfolio_id"] != pid:
+            whose = con.execute("SELECT name FROM portfolio WHERE id=?", (had["portfolio_id"],)).fetchone()["name"]
+            whose = f"{whose}'s" if "read" in self._rights(con).get(had["portfolio_id"], ()) else "another portfolio's"
+            raise EntryError(f"{f'{broker} {code}'.strip()} is {whose} already. Take it out there first.")
+        if not had:
+            con.execute("INSERT INTO client (portfolio_id,broker_id,code,import_id) VALUES (?,?,?,?)", (pid, bid, code, import_id))
 
     def set_groups(self, pid: int, groups: Iterable[int]) -> None:
         """The groups a portfolio stands in, of its own family's."""
@@ -1388,23 +1449,23 @@ class Desk(Marks):
         plan.fresh = sorted(out, key=lambda x: order[id(x)])
 
     # ── what brokers' files call things ──────────────────────────────────────────────────────────────────────────
-    def account(self, source: str, code: str) -> int | None:
-        """The portfolio a client's file went to before."""
-        row = self.record.con.execute("SELECT portfolio_id FROM account WHERE source=? AND code=?", (source, code)).fetchone()
-        return row["portfolio_id"] if row and self.can(row["portfolio_id"], "import") else None
+    def templates(self) -> dict[str, tuple[str, dict[str, int], str]]:
+        """A file's heading → its name, which column is which, and the broker."""
+        return {r["sign"]: (r["name"], json.loads(r["columns"]), r["broker"]) for r in self.record.con.execute("SELECT * FROM template ORDER BY broker, name")}
 
-    def templates(self) -> dict[str, tuple[str, dict[str, int]]]:
-        """A file's heading → its name, and which column is which."""
-        return {r["sign"]: (r["name"], json.loads(r["columns"])) for r in self.record.con.execute("SELECT * FROM template")}
-
-    def save_template(self, sign: str, name: str, columns: dict[str, int]) -> None:
+    def save_template(self, sign: str, name: str, columns: dict[str, int], broker: str = "") -> None:
+        broker = _clean(broker, "broker") if (broker or "").strip() else ""
         name = _clean(name, "file")
 
         def change(con):
             if not any("import" in r for r in self._rights(con).values()) and not self.is_admin:
                 raise AccessError("You do not have the right to do that.")
-            con.execute("INSERT INTO template VALUES (?,?,?) ON CONFLICT DO UPDATE SET name=excluded.name, columns=excluded.columns",
-                        (sign, name, json.dumps(columns)))
+            was = con.execute("SELECT name FROM template WHERE sign=?", (sign,)).fetchone()
+            if was and was["name"] != name:                 # the shares' names learnt from its files, and what came in by it, go with it
+                con.execute("INSERT OR IGNORE INTO alias SELECT ?, name, asset_id FROM alias WHERE source=?", (name, was["name"]))
+                con.execute("UPDATE import SET kind=? WHERE kind=?", (name, was["name"]))
+            con.execute("INSERT INTO template (sign,name,columns,broker) VALUES (?,?,?,?) ON CONFLICT DO UPDATE SET name=excluded.name, columns=excluded.columns, broker=excluded.broker",
+                        (sign, name, json.dumps(columns), broker))
             self._log(con, "File's columns matched", name)
         self._save("columns matched", change)
 
@@ -1518,7 +1579,8 @@ class Desk(Marks):
                     key = (r.date, *sorted((aid, link)))
                     con.execute("UPDATE txn SET pair=? WHERE id=?", (firsts.setdefault(key, tid), tid))
             if account:
-                con.execute("INSERT INTO account VALUES (?,?,?) ON CONFLICT DO UPDATE SET portfolio_id=excluded.portfolio_id", (kind, account, pid))
+                if not con.execute("SELECT 1 FROM client WHERE code=? AND ifnull(broker_id, 0) IN (0, ifnull(?, 0))", (account, bid)).fetchone():
+                    self._add_client(con, pid, broker, account.upper(), iid)            # one that is registered stays where it is
             for said, meant in (names or {}).items():
                 got = con.execute("SELECT id FROM asset WHERE name=?", (meant,)).fetchone()
                 if got:
@@ -1558,8 +1620,8 @@ class Desk(Marks):
             con.execute("""DELETE FROM asset WHERE import_id=? AND NOT EXISTS (SELECT 1 FROM txn WHERE asset_id=asset.id OR link=asset.id)
                            """, (iid,))
             con.execute("UPDATE import SET undone_at=? WHERE id=?", (_stamp(), iid))
-            con.execute("""DELETE FROM account WHERE portfolio_id=? AND NOT EXISTS (SELECT 1 FROM trade WHERE portfolio_id=account.portfolio_id)
-                           """, (row["portfolio_id"],))     # a file undone because it went to the wrong place is not led there again
+            con.execute("""DELETE FROM client WHERE import_id=? AND NOT EXISTS (SELECT 1 FROM trade WHERE portfolio_id=client.portfolio_id)
+                           """, (iid,))     # a file undone because it went to the wrong place is not led there again
             self._log(con, "Import undone", f"{row['file']}: {n:,} removed", row["portfolio_id"])
             return n
         return self._save("import undone", change)
