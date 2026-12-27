@@ -30,7 +30,7 @@ td { padding:6px 12px; border-bottom:1px solid var(--faint); vertical-align:top;
 td small { overflow-wrap:anywhere; display:block; font-size:12px; color:var(--dim); min-height:17px; }
 /* Words are in the page's face and figures in the figures' face, in every column. */
 td.name small, td.words, td small.words { font-family:Inter,system-ui,sans-serif; }
-td.name { min-width:min(200px, 40vw); max-width:360px; white-space:normal; }
+td.name { min-width:min(200px, 40vw); max-width:360px; white-space:normal; overflow-wrap:break-word; }
 .pick { font:500 14px/1.4 Inter,system-ui,sans-serif; color:var(--ink); } 
 .act { font:500 14px/1 Inter,system-ui,sans-serif; color:var(--accent); padding:6px 10px; border:1px solid var(--line); border-radius:5px; white-space:nowrap; }
 .act { margin:-4px 0; display:inline-block; }     /* its words stand on the row's own line */
@@ -53,7 +53,7 @@ tr.foot td { position:sticky; bottom:0; z-index:2; background:var(--head); borde
 td.none { white-space:normal; line-height:1.5; padding:28px 12px; text-align:center; color:var(--dim); font:14px Inter,system-ui,sans-serif; }
 .detail { display:none; }
 tr.in td.name { padding-left:40px; } body.small tr.in td.name { padding-left:20px; }
-body.tight td, body.tight th { padding-left:6px; padding-right:6px; } body.tight th { letter-spacing:.03em; } body.tight td.name { min-width:min(120px, 40vw); } body.tight tr.in td.name { padding-left:34px; } body.tight .act { padding:6px; }
+body.tight td, body.tight th { padding-left:5px; padding-right:5px; } body.tight th { letter-spacing:.03em; } body.tight th button::before { inset:-8px -5px; } body.tight td.name { min-width:min(120px, 40vw); } body.tight tr.in td.name { padding-left:34px; } body.tight .act { padding:6px; }
 body.small .side { display:none; }
 body.small td, body.small th { padding-left:8px; padding-right:8px; } body.small td { padding-top:10px; padding-bottom:10px; }
 body.small th { white-space:normal; }      /* a long heading runs to a second line; it pushed the figures out of sight */
@@ -84,6 +84,7 @@ tr.group td { cursor:pointer; }
 /* Two quick taps are two taps, never the browser's double-tap. */
 html, button, input, td, th { touch-action:manipulation; } button, td { -webkit-tap-highlight-color:transparent; }
 .open:active, .more:active, #rest:active, .act:active { background:var(--hover); }
+@media (hover: none) { #q { font-size: 16px } }
 </style></head>
 <body><div id="bar"><input id="q" type="search" autocomplete="off"><button id="fold" type="button"></button></div>
 <div id="wrap"><table><thead></thead><tbody></tbody></table></div>
@@ -145,6 +146,8 @@ function lead(td, r, group) {
     const p = el('button', 'pick', a); p.type = 'button'; p.onclick = () => press('open', r.id); box.append(p);
   }
   const about = small && r.when && !tells(r) ? [r.when, b].filter(Boolean).join(' · ') : b;
+  const said = box.querySelector('.pick'), parts = said.textContent.split(/(?<=_)/);      // a file's long name turns at its underscores: it ran over the next column
+  if (parts.length > 1) said.replaceChildren(...parts.flatMap(x => [x, el('wbr')]));
   if (about) box.append(el('small', '', about));
   f.append(box);
   if (!group && A.menu.length && !r.nomenu) {

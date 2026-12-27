@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.8.5] - 2026-12-27
+### Fixed
+- **On a phone or tablet a chart no longer holds the page.** A finger moved up or down over it zoomed the chart, and the page stood still. Now the page moves, and a tap still shows the figures. With a mouse a chart zooms as before.
+- **An iPhone no longer enlarges the page when a box is touched.** The letters in the boxes were smaller than it allows. They are larger on touch screens only.
+- On a window about 1,000 wide, Update printed long file names over the next column and pushed *Undo* out of sight, and the last column of Holdings was cut.
+### Changed
+- A box for a quantity, price or amount brings up the number keys on a phone, and the email box starts without a capital.
+- A long report's PDF says "Making the PDF", then "Save the PDF". It fell silent for some seconds and then changed one word.
+
 ## [v4.8.4] - 2026-12-27
 ### Fixed
 - **On a phone, opening one share froze the whole table.** Its details did not open, and from then on no heading opened or closed, nothing sorted and the search found nothing, until the page was loaded again. It came with 4.8.2, wherever a table's rows open: holdings, transactions, reports, Update and Settings.

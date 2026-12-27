@@ -7,6 +7,7 @@ import io
 import json
 import re
 import zipfile
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -516,7 +517,10 @@ def _download(desk: Desk, at: Scope, kind: str, ask: Asked, quotes: Quotes, as_o
                 st.session_state[mark] = True
                 st.rerun()
         else:
-            st.download_button(word, made(what, *args), f"{file}.{what}", mime, on_click=noted, type="tertiary", width="stretch")
+            long = len(r.rows) > soon                                   # it was asked for: said while it is made, and that it is there
+            with st.spinner(f"Making the {word}") if long else nullcontext():
+                data = made(what, *args)
+            st.download_button(f"Save the {word}" if long else word, data, f"{file}.{what}", mime, on_click=noted, type="tertiary", width="stretch")
     st.download_button("CSV", as_csv(r), f"{file}.csv", "text/csv", on_click=noted, type="tertiary", width="stretch")
     if len(desk.members(at)) < 2:
         return

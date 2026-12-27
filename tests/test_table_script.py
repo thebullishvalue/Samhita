@@ -28,3 +28,11 @@ def test_no_name_of_the_whole_script_is_used_again_inside_it():
             flat.append(name)
             again += [n for part in flat for n in re.findall(r"\w+", part.split("=")[0]) if n in outer]
     assert not again, again
+
+
+def test_no_box_on_a_touch_screen_has_letters_an_iphone_enlarges_the_page_for():
+    """Under 16px it does. The family's sheet sets its sizes in a layer, whose !important only the same layer can answer."""
+    css = (Path(__file__).parents[1] / "ui" / "ledger.css").read_text("utf-8")
+    assert re.search(r"@media \(hover: none\) \{ @layer family-inputs \{[^}]*input, textarea[^}]*font-size: 16px !important", css)
+    page = (Path(__file__).parents[1] / "ui" / "ledger_table" / "index.html").read_text("utf-8")
+    assert "@media (hover: none) { #q { font-size: 16px } }" in page

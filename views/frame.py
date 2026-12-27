@@ -237,9 +237,15 @@ def _mine(desk: Desk) -> None:
 #: so a date takes the cursor only from the reader's own hand: a press on it, or the Tab key.
 #: On a touch screen a button shows no hint for the mouse, which an iPhone may spend the first tap on; and the hint of a ? stays until the next tap,
 #: where the browser took it away as it came.
+#: A finger on a chart moves the page, as everywhere else: the chart took it for a zoom and held the page still. A tap still shows the figures.
+#: And a box for a figure brings up the figures' keys, not the letters'.
 _CALM = """(function(){var at=null,tab=0,finger=false;
 document.addEventListener('pointerdown',function(e){at=e.target;finger=e.pointerType==='touch'},true);
 window.addEventListener('mouseover',function(e){if(finger&&e.target.closest&&e.target.closest('button'))e.stopImmediatePropagation()},true);
+window.addEventListener('touchstart',function(e){if(e.target.closest&&e.target.closest('.js-plotly-plot .draglayer'))e.stopImmediatePropagation()},{capture:true,passive:true});
+var FIGURE=/^(Quantity|Price|Rupees|Amount|Brokerage|STT|GST|Stamp duty|Transaction charges|Tax deducted|Percentage|Shares received|New shares|How many|Cost (left|that stays)|When a company pays|for every|to$)/;
+window.addEventListener('touchstart',function(e){var i=e.target;if(i.tagName!=='INPUT'||i.type!=='text')return;var n=i.getAttribute('aria-label')||'';
+if(FIGURE.test(n)){if(i.inputMode!=='decimal')i.inputMode='decimal'}else if(/^(Your )?[Ee]mail/.test(n))i.autocapitalize='none'},{capture:true,passive:true});
 var held=null,HINT='[data-testid="stTooltipHoverTarget"]';
 document.addEventListener('pointerdown',function(e){var h=held;held=null;if(h&&!h.contains(e.target))h.dispatchEvent(new MouseEvent('mouseout',{bubbles:true,relatedTarget:document.body}))},true);
 window.addEventListener('mouseout',function(e){var h=finger&&e.isTrusted&&e.target.closest&&e.target.closest(HINT);if(h&&at&&h.contains(at)){held=h;e.stopImmediatePropagation()}},true);

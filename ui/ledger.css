@@ -318,3 +318,5 @@ html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role=
 [role="dialog"] button[aria-label="Close"]::after { content: ""; position: absolute; inset: -10px; }
 /* "Press Enter to submit form" lay over the eye that shows a password. Every form has its button in sight. */
 [data-testid="stForm"] [data-testid="InputInstructions"], [role="dialog"] [data-testid="InputInstructions"] { display: none !important; }
+/* An iPhone enlarges the whole page, and leaves it so, when a box with smaller letters than this is touched. */
+@media (hover: none) { @layer family-inputs { :is(html, #none) :is(input, textarea):not([type="checkbox"], [type="radio"], #none) { font-size: 16px !important; } } }
