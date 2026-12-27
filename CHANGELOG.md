@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.8.7] - 2026-12-27
+### Fixed
+- **Turning an iPad in Chrome.** The page could keep the width and height of the way it was held, with the rest of the
+  screen blank, also when its tab was in the background at the turn. It now takes the window's own size in one step.
+- An address ending in `?turncheck` shows a small box with the sizes the device reports, for checking this on a real one.
+
 ## [v4.8.6] - 2026-12-27
 ### Changed
 - **What you bought and sold stands in a strip under a share's price**, on the same days: bars up for bought, down for sold, as tall as the amount. The triangles on the line hid it and one another, were all of one size, and wore the colours of gain and loss. Point at a bar, or touch it, for the quantity and the price.
