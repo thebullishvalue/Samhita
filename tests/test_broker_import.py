@@ -141,7 +141,7 @@ def test_lines_whose_cells_moved_are_mended_only_when_they_agree():
     lone = [[3, "06/05/2025", "BETA POW", "NSE", "N", "S1", "O2", 3, 7, 700, "", "", ""]]
     plain = [[4, "07/05/2025", "ALPHA IND", "NSE", "N", "S1", "O3", 4, "Buy", 2, 100, 100.5, 201]]
     t = broker.read(importers.trades("h.csv", history(*good, *lone, *plain)))
-    assert t.kind == "Trade History Cash" and t.mended == 2 and len(t.aside) == 1
+    assert t.kind == "Religare trade book" and t.broker == "Religare" and t.mended == 2 and len(t.aside) == 1
     assert [(r.kind, r.qty) for r in t.rows] == [("SELL", 10), ("SELL", 5), ("BUY", 2)]
     assert t.rows[2].brokerage == 1 and t.rows[2].amount == 201
 
@@ -414,3 +414,26 @@ def test_names_that_mean_nothing_are_told_by_the_prices_paid(monkeypatch):
     importing._by_price.clear()
     rows = [Row(n, day, "BUY", name, D(1), D(price), D(price)) for n, (name, price) in enumerate([("Alpha Indl", 100), ("Alpha Inds Rs", 500), ("Zzz", 100)])]
     assert importing._told_by_price(rows) == {"Alpha Indl": ("ALPHA", "INE000A01001")}
+
+
+def test_a_file_is_known_by_the_trades_a_portfolio_has_already(desk):
+    fam = desk.add_family("Kin")
+    one, two = desk.save_portfolio(fam, "One"), desk.save_portfolio(fam, "Two")
+    lines = [[n, f"0{n}/05/2025", "ALPHA IND", "NSE", "N", "S1", "O1", n, "Buy", 4, 100, 100.25, 401] for n in (5, 6, 7)]
+    split = [[8, "07/05/2025", "ALPHA IND", "NSE", "N", "S1", "O2", 8, "Buy", 1, 100, 100.25, 100.25]]
+    rows = broker.read(importers.trades("h.csv", history(*lines, *split))).rows
+    for day, qty in ((5, 4), (6, 4), (7, 5)):              # as another file or a hand had put them: one line a day
+        desk.add(one, "BUY", "Alpha Ind", date(2025, 5, day), qty=qty, amount=qty * D("100.25"))
+    desk.add(two, "BUY", "Alpha Ind", date(2025, 5, 5), qty=4, amount=900)              # the same day and number, not the same trade
+    assert desk.where(rows) == (3, {one: 3})
+    plan = desk.plan(one, rows)
+    assert not plan.fresh and not plan.differs and len(plan.alike) == 3
+    desk.import_rows(two, rows, "h.csv", "Religare trade book", broker="Religare", also_alike=True)
+    again = desk.plan(two, rows)
+    assert again.already == 4 and not again.fresh and not again.alike
+
+
+def test_a_ledger_of_money_is_not_a_list_of_trades():
+    assert broker.is_money(["date", "voucher number", "dr amount", "cr amount", "balance", "description"])
+    assert broker.is_money(["date", "narration", "debit", "credit", "balance"])
+    assert not broker.is_money([h.lower() for h in HISTORY]) and not broker.is_money(["date", "scrip", "debit qty", "credit qty", "balance"])

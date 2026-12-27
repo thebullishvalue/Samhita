@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.3.0] - 2026-12-27
+### Added
+- **Religare's trade book** is known by its name, and its trades carry the broker. It was read before as *Trade History Cash*.
+- **The portfolio is suggested by the trades.** When most of a file's trades are in one portfolio already, that one is chosen, and the page says why.
+- **A warning when a file goes to the wrong portfolio**: how many of its trades another portfolio has already, on the same days and for the same amounts.
+- **Perhaps entered twice**, under *Unresolved*: a purchase, sale or dividend that stands in one portfolio more than once, alike to the paisa. Delete one, or say that it is right.
+
+### Fixed
+- The import said *0 already here* above a line that said hundreds were. It now counts those that came from another file or by hand.
+- A broker's ledger of money asked for its columns to be matched, and could never be read. The page now says what it is, and to bring the trade book.
+
 ## [v5.2.12] - 2026-12-27
 ### Fixed
 - A move whose other portfolio is locked was refused with *This portfolio is locked*, in one that was not. The locked one is now named.

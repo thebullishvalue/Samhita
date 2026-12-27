@@ -41,10 +41,11 @@ LABELS = {"date": "Date", "name": "Share's name", "symbol": "Symbol", "isin": "I
           "price": "Price before brokerage", "net": "Price after brokerage", "brokerage": "Brokerage", "amount": "Amount", "trade": "Trade number",
           "exchange": "Exchange"}
 _BUY, _SELL = {"b", "buy", "bought", "purchase", "p"}, {"s", "sell", "sold", "sale"}
+RELIGARE = "Religare trade book"          # its own heading for it is “Trade History Cash”
 _KNOWN = {
     "Zerodha tradebook": ({"symbol", "isin", "trade date", "exchange", "segment", "trade type", "quantity", "price", "trade id", "order id"}, "Zerodha"),
-    "Trade History Cash": ({"transaction date", "scrip name", "exchange", "book type", "settlement no", "trade no", "transaction type", "qty",
-                            "market price", "transaction price", "amount"}, ""),
+    RELIGARE: ({"transaction date", "scrip name", "exchange", "book type", "settlement no", "trade no", "transaction type", "qty",
+                            "market price", "transaction price", "amount"}, "Religare"),
 }
 
 
@@ -101,6 +102,12 @@ def sense(s: Sheet) -> dict[str, int]:
         elif "date" not in cols and all(map(_is_day, cells)):
             cols["date"] = i
     return cols
+
+
+def is_money(head: list[str]) -> bool:
+    """Whether the heading is of a ledger of money: what was paid and received, with no share in it."""
+    side = lambda *w: any(re.search(rf"\b({'|'.join(w)})\b", h) for h in head)                                             # noqa: E731
+    return side("dr", "debit") and side("cr", "credit") and not {"name", "symbol", "isin", "price"} & set(guess(head))
 
 
 def has_minus(s: Sheet, column: int) -> bool:
@@ -233,7 +240,7 @@ def read(sheets: list[Sheet], columns: dict[str, int] | None = None, kind: str =
                 out.aside.append(Aside(n, what, "A bond: not held in Samhita yet"))
                 continue
             side = _word(get("side"))
-            if s.kind == "Trade History Cash" and re.fullmatch(r"-?\d+", side):
+            if s.kind == RELIGARE and re.fullmatch(r"-?\d+", side):
                 shifted.append((n, cells))
                 continue
             try:

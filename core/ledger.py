@@ -1005,6 +1005,21 @@ class Desk(Marks):
                                 "date": date.fromisoformat(r["date"]), "qty": dec(r["qty"]), "price": dec(r["price"]), "amount": dec(r["amount"]), "due": due})
         return out
 
+    def repeated(self, pids: Iterable[int]) -> list[dict]:
+        """Purchases, sales and dividends that stand in a portfolio more than once, alike to the paisa, less those said to be right."""
+        fine, out, assets = self.let_be("again"), [], self.assets()
+        for pid in pids:
+            same: dict[tuple, list] = defaultdict(list)
+            for r in self._rows(self.record.con, pid):
+                if r["kind"] in ("BUY", "SELL", "DIVIDEND"):
+                    same[r["date"], r["kind"], r["asset_id"], dec(r["qty"]), dec(r["price"]), dec(r["amount"])].append(r["id"])
+            for (day, kind, aid, qty, price, amount), ids in same.items():
+                mark = "|".join(map(str, sorted(ids)))
+                if len(ids) > 1 and (pid, mark) not in fine:
+                    out.append({"id": max(ids), "times": len(ids), "portfolio_id": pid, "asset": assets[aid]["name"], "kind": kind, "mark": mark,
+                                "date": date.fromisoformat(day), "qty": qty, "price": price, "amount": amount})
+        return out
+
     def set_tds(self, pid: int, on: bool, rate: Any = "", floor: Any = "") -> None:
         """Whether tax is worked out on this portfolio's dividends; the law's own rate and limit unless others are given."""
         rate, floor = (text(dec(x)) if str(x).strip() else "" for x in (rate, floor))
@@ -1451,6 +1466,25 @@ class Desk(Marks):
                 out[r.asset] = (name, symbol if symbol in set(listed["SYMBOL"]) or not r.exchange.startswith("BSE")
                                 else f"{symbol}.BO", isin)
         return out
+
+    def where(self, rows: list[Row]) -> tuple[int, Counter]:
+        """How many share-days of trades a file has, and how many of them each portfolio holds already: the same quantity for the same amount.
+
+        So that one account's file is not brought into another's portfolio."""
+        def total(lines) -> dict:
+            out: dict = defaultdict(lambda: [ZERO, ZERO])
+            for key, qty, amount in lines:
+                out[key][0] += qty
+                out[key][1] += amount
+            return out
+        rows = [r for r in self._renamed(self.record.con, rows) if r.kind in ("BUY", "SELL")]
+        file = total(((r.date, r.kind, r.asset.casefold()), r.qty, r.amount) for r in rows)
+        names, found = {i: a["name"].casefold() for i, a in self.assets().items()}, Counter()
+        for p in self.portfolios():
+            here = total(((t.date, t.kind, names[t.asset]), t.qty, t.amount) for t in self.txns(p["id"]) if t.kind in ("BUY", "SELL"))
+            if n := sum(key in here and here[key][0] == qty and abs(here[key][1] - amount) <= amount / 200 for key, (qty, amount) in file.items()):
+                found[p["id"]] = n
+        return len(file), found
 
     def plan(self, pid: int | None, rows: list[Row]) -> Plan:
         if pid is not None and not self.can(pid, "import"):

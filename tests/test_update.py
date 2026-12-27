@@ -214,3 +214,18 @@ def test_many_short_sales_are_counted_alike_everywhere(desk):
     from views import overview
     words = overview.needs(desk, ("family", 1), [])[0][0]
     assert "was sold without a matching purchase" in words and len([x for x in update.to_settle(desk, QUOTES) if x.group == update.SALES]) == 1
+
+
+def test_a_line_that_stands_twice_is_asked_about_until_it_is_said_to_be_right(desk):
+    pid = next(p["id"] for p in desk.portfolios())
+    for amount in (500, 500, 501):
+        desk.add(pid, "BUY", "Twin Ltd", date(2025, 5, 5), qty=5, amount=amount)
+    line, = [x for x in update.to_settle(desk, QUOTES) if x.group == update.AGAIN]
+    assert "is here twice" in line.say and line.do["kind"] == "delete"
+    desk.set_let_be(line.skip[0], [line.skip[1:]])
+    assert not [x for x in update.to_settle(desk, QUOTES) if x.group == update.AGAIN]
+    desk.add(pid, "BUY", "Twin Ltd", date(2025, 5, 5), qty=5, amount=500)              # a third is a new question
+    line, = [x for x in update.to_settle(desk, QUOTES) if x.group == update.AGAIN]
+    assert "3 times" in line.say
+    desk.delete([line.do["txn"]])
+    assert not [x for x in update.to_settle(desk, QUOTES) if x.group == update.AGAIN]

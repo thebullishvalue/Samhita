@@ -189,7 +189,7 @@ family and portfolio, or type new names, read the preview, and import. Do the sa
 
 ### Bringing in a broker's trades
 
-*Update › Trades* takes a broker's trade file, Excel or CSV. Zerodha's tradebook and Trade History Cash are known. Any other
+*Update › Trades* takes a broker's trade file, Excel or CSV. Zerodha's tradebook and Religare's trade book (*Trade History Cash*) are known. Any other
 file asks once which column is which.
 
 - A share's trades on one day become one purchase and one sale at their average price. A file that repeats some of
@@ -202,6 +202,8 @@ file asks once which column is which.
 - Bonds, and sheets whose columns differ from the first, are set aside and named.
 - The client's code is remembered with its portfolio, so the next file goes to the same place.
 - Trades already here from MProfit's export or typed by hand are left out, unless you tick them.
+- The portfolio that holds most of the file's trades already is suggested, and choosing another is warned of.
+- A broker's *ledger* lists money, not shares, and cannot be read as trades. Ask for the *trade book*.
 - **Bring in the earliest year first.** A sale of shares bought before the file begins has no purchase behind it.
 
 ### Corporate actions
@@ -230,7 +232,7 @@ difference is settled it is gone from the list.
 
 ### To settle
 
-*Update › To settle* holds what the record cannot decide alone, the costliest first: sales with too few held, shares with no symbol or price, one share under two names, amounts that do not add up,
+*Update › To settle* holds what the record cannot decide alone, the costliest first: sales with too few held, shares with no symbol or price, one share under two names, lines that stand twice, amounts that do not add up,
 and what differs from the broker. Each line's button opens the form filled in. An amount that is right though it looks odd: ⋮ › *It is right as it is*. When nothing is left, the record is up to date.
 
 ### Reports

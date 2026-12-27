@@ -39,7 +39,8 @@ class Line:
     skip: tuple[str, int, str] | None = None        # (what, portfolio, mark) when it can be said to be right as it is
 
 
-SALES, BLANK, TWICE, ODD, BROKER = "Sold, without a matching purchase", "No symbol or price", "One share, two names", "Amounts that do not add up", "Not as the broker has it"
+SALES, BLANK, TWICE, AGAIN, ODD, BROKER = ("Sold, without a matching purchase", "No symbol or price", "One share, two names", "Perhaps entered twice", "Amounts that do not add up",
+                                           "Not as the broker has it")
 
 
 # ── what there is to settle ──────────────────────────────────────────────────────────────────────────────────────────
@@ -86,6 +87,17 @@ def _twice(desk: Desk) -> list[Line]:
                  {"kind": "join", "drop": drop["id"], "keep": keep["id"]}) for keep, drop in desk.twins(listed())]
 
 
+def _again(desk: Desk, places: dict[int, str]) -> list[Line]:
+    out = []
+    for r in desk.repeated(places):
+        what = (f"dividend of ₹{money(r['amount'])}" if r["kind"] == "DIVIDEND" else
+                f"{'purchase' if r['kind'] == 'BUY' else 'sale'} of {count(r['qty'])} at ₹{money(r['price'])}")
+        times = "twice" if r["times"] == 2 else f"{r['times']} times"
+        out.append(Line(f"again|{r['id']}", AGAIN, r["asset"], places[r["portfolio_id"]], f"The {what} on {r['date']:%d %b %Y} is here {times}. Look at the contract note before you delete one.",
+                        "Delete one", {"kind": "delete", "txn": r["id"], "at": ("portfolio", r["portfolio_id"])}, r["date"], skip=("again", r["portfolio_id"], r["mark"])))
+    return out
+
+
 def _odd(desk: Desk, places: dict[int, str]) -> list[Line]:
     return [Line(f"odd|{r['id']}", ODD, r["asset"], places[r["portfolio_id"]],
                  f"{'Bought' if r['kind'] == 'BUY' else 'Sold'} {r['date']:%d %b %Y}: {count(r['qty'])} at ₹{money(r['price'])} would be ₹{money(r['due'], 0)}, and ₹{money(r['amount'], 0)} is entered.",
@@ -101,8 +113,8 @@ def to_settle(desk: Desk, quotes: dict) -> list[Line]:
     places = {p["id"]: p["name"] for p in writable(desk)}
     if not places:
         return []
-    still = desk._memo(("settle", tuple(places), len(listed())), lambda: (_sales(desk, places), _twice(desk), _odd(desk, places), _broker(desk, places)))
-    return [*still[0], *_blank(desk, places, quotes), *still[1], *still[2], *still[3]]
+    still = desk._memo(("settle", tuple(places), len(listed())), lambda: (_sales(desk, places), _twice(desk), _again(desk, places), _odd(desk, places), _broker(desk, places)))
+    return [*still[0], *_blank(desk, places, quotes), *still[1], *still[2], *still[3], *still[4]]
 
 
 # ── where each section stands ────────────────────────────────────────────────────────────────────────────────────────

@@ -11,7 +11,7 @@ import streamlit as st
 from core import importers, listing
 from core.importers import broker, mprofit
 from core.marks import clean
-from core.ledger import KINDS, Aside, Desk, NothingNew, Plan, Row
+from core.ledger import KINDS, Aside, Desk, EntryError, NothingNew, Plan, Row
 from ui.components import render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
 from views.common import REFUSALS, attempt, card, count, door, money, n_of, plain_table, scope, scope_family, settled, slug, today, when, writable
@@ -32,7 +32,7 @@ def _files(desk: Desk, places: list[dict]) -> None:
     with card("import-files", "Import trades") as it, st.container(key="import-body-files"):
         files = st.file_uploader("Files", type=["csv", "xlsx"], accept_multiple_files=True, key=f"up_{st.session_state.get('_up', 0)}", label_visibility="collapsed")
         if not files:
-            it.note = ("From MProfit: open a portfolio, View all transactions, All to date, Export. Or a broker's trade file: Zerodha's are known, and any other's columns you match once. "
+            it.note = ("From MProfit: open a portfolio, View all transactions, All to date, Export. Or a broker's trade file: Zerodha's and Religare's are known, and any other's columns you match once. "
                        "Or a list of holdings, with ASSET NAME, QUANTITY and AVERAGE PRICE. Several at once if you like. What is here already is not added again.")
     if not files:
         return
@@ -166,6 +166,9 @@ def _trades(name: str, data: bytes, columns: tuple = (), kind: str = "") -> brok
 def _broker_file(desk: Desk, name: str, data: bytes, n: int) -> tuple | None:
     """(kind, rows, lines left aside, what to remember, what to say) of a broker's trades; None while something must be chosen."""
     kind, sign, head, few, guess, minus = _shape(name, data)
+    if not kind and broker.is_money(head):
+        raise EntryError("This is a ledger of money: what was paid and received, with no shares or quantities in it. Ask your broker's site for the trade book "
+                         "instead, also called trade history or contract-wise trades.")
     columns: dict[str, int] = {}
     if not kind:
         kept = desk.templates().get(sign)
@@ -337,7 +340,10 @@ def _one_file(desk: Desk, places: list[dict], fid: int | None, f, n: int) -> dic
                 same = next((p["name"] for p in places if p["id"] == before and p["family_id"] == fid), None) or next(
                     (m for m in mine if m.casefold() in (full.casefold(), guess.casefold())), None)
                 options = mine + ([guess] if guess and not same else [])
-                start = same or guess or (mine[0] if len(mine) == 1 and not more.get("account") else None)
+                trades, places_of = desk.where(rows)
+                names_of = {p["id"]: p["name"] for p in places if p["family_id"] == fid}
+                fits = next((names_of[p] for p, k in places_of.most_common(1) if p in names_of and 2 * k >= trades), None)
+                start = same or fits or guess or (mine[0] if len(mine) == 1 and not more.get("account") else None)
                 name = st.selectbox("Portfolio", options, index=options.index(start) if start else None, accept_new_options=True,
                                     placeholder="Choose, or type a new name", key=f"imp_pid_{n}_{fid}",
                                     help="One for each demat account: tax law matches sales to purchases account by account. For a name of your own, "
@@ -347,6 +353,11 @@ def _one_file(desk: Desk, places: list[dict], fid: int | None, f, n: int) -> dic
             except REFUSALS as e:
                 st.error(str(e))
                 return None
+            if fits and not same and name == fits:
+                st.caption(f"{fits} was chosen because most of these trades are there already.")
+            other, k = next(((p, k) for p, k in places_of.most_common() if p != pid), (None, 0))
+            if name and k >= 3 and 2 * k >= trades and k > places_of[pid]:
+                st.warning(f"{k:,} of these {trades:,} are already in {desk.portfolio(other)['name']}, on the same days and for the same amounts. Bringing them in here would count them twice.")
             if more.get("account"):
                 st.caption(f"Client {more['account']} in this file." + (" Remembered for the next one." if before and before == pid else ""))
                 if before and pid != before:
@@ -369,7 +380,8 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: int,
     days = f"{min(r.date for r in rows):%d %b %Y} to {max(r.date for r in rows):%d %b %Y}" if rows else "no rows"
     fills = sum(len(r.marks) for r, _ in plan.fresh)
     st.markdown(f"**{kind}** · {days} · **{len(plan.fresh):,} {'new' if placed else 'to bring in'}**" + (f" from {fills:,} trades" if fills else "")
-                + (f", {plan.already:,} already here" if placed else "")
+                + (f", {plan.already:,} trade{'' if plan.already == 1 else 's'} already here" if plan.already else "") * placed
+                + (f", {len(plan.alike):,} already here from another file or by hand" if plan.alike else "") * placed
                 + (f", {len(aside):,} skipped" if aside else "") + ("." if placed else ". Choose the portfolio to see what is new."))      # nothing has been compared yet
     notes = []
     if fills > len(plan.fresh):
