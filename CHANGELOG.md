@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.4.8] - 2026-12-28
+### Fixed
+- **The first pages after an update were slow**: every price, past close and list of shares was thrown away and read again, since 5.4.4. They are kept now; only what the old version had worked out itself is let go.
+
 ## [v5.4.7] - 2026-12-28
 ### Fixed
 - **A tab signed in without "Stay signed in" could cut short a sign-in made with it.** Left open and used again after half an hour, it put its half day in the place of the browser's 30 days, and one was signed out again. A renewal now never shortens a sign-in.

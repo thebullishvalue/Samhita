@@ -15,7 +15,7 @@ from core import reports                                                     # n
 from core import access
 from core.ledger import create_owner                                    # noqa: E402
 from core.schema import migrate                                               # noqa: E402
-from core.store import FileStore, Record                                      # noqa: E402
+from core.store import FileStore, Record, StoreError                                      # noqa: E402
 
 
 def test_rupees_are_grouped_the_indian_way():
@@ -121,3 +121,23 @@ def test_an_update_while_a_page_loads_is_ridden_out(app):
         for n in [n for n in sys.modules if n.partition(".")[0] in ("core", "views", "ui")]:
             del sys.modules[n]
         sys.modules.update(kept)
+
+
+def test_an_update_lets_go_of_what_the_old_code_made_and_keeps_the_prices(app):
+    from types import SimpleNamespace
+
+    from views import common
+    app.run()
+    old = common._opened
+    closes = common._closes()
+    closes["a day"] = 1
+    before = SimpleNamespace(_opened=old, _record=common._record, _guard=common._guard)
+    try:
+        common.take_over(before)
+        assert before._shut and common._closes().get("a day") == 1
+        with pytest.raises(StoreError, match="updated"):
+            old.save(lambda con: None, "x")
+        app.run()
+        assert not app.exception and common._opened is not old
+    finally:
+        closes.pop("a day", None)

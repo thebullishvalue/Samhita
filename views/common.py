@@ -48,10 +48,15 @@ _shut = False                           # an update has put another loading in t
 
 
 def take_over(before) -> None:
-    """The app was updated: ``before`` is this module as it was. Its record is closed before another is opened, or a save there would not be seen here."""
+    """The app was updated: ``before`` is this module as it was. Its record is closed before another is opened, or a save there would not be seen here.
+    What the old code made of the record or of a file is forgotten. Prices, closes and lists of shares are the exchange's, whichever code read them, and are kept."""
+    from views import importing
     before._shut = True
     if (rec := getattr(before, "_opened", None)) is not None:
         _carried.extend(rec.close())
+    for kept in (getattr(before, "_record", None), getattr(before, "_guard", None), _record, _guard, importing._is_trades, importing._opened, importing._by_price):
+        if kept is not None:
+            kept.clear()
 
 
 @st.cache_resource(show_spinner=False)

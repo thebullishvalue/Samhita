@@ -34,7 +34,7 @@ from streamlit.components.v1 import html as components_html
 
 # When the app is updated while it runs, Streamlit unloads every module of ours for each file that changed and each page
 # that is open, also while one is half read: loading then failed on whatever was missing, and could mix old code with new.
-# So one page loads at a time, starts again if the ground moved, and what was kept in memory by the old code is let go.
+# So one page loads at a time, starts again if the ground moved, and what the old code had worked out is let go.
 _BOOT = types.ModuleType("_samhita_boot")
 _BOOT.lock, _BOOT.code = threading.RLock(), None
 _BOOT = sys.modules.setdefault("_samhita_boot", _BOOT)          # not a file, so never unloaded: one for the whole server
@@ -88,8 +88,6 @@ for _try in range(1, 9):
             if _BOOT.code is not ledger:
                 if _BOOT.code is not None:
                     ledger.take_over(_BOOT.code)
-                    st.cache_data.clear()
-                    st.cache_resource.clear()
                 _BOOT.code = ledger
             break
         except Exception:               # noqa: BLE001 - a file half written, a module gone from under another: what is wrong for good is raised at the last
