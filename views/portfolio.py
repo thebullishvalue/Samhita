@@ -135,7 +135,7 @@ def render(desk: Desk, at: Scope, quotes: Quotes, retry, price) -> None:
         retry("retry-ledger")
     gone = _sold_out(desk, at, held)
     which, by = _toolbar(desk, at, held, gone)
-    with panel("ledger-holdings", which if which != "All" else "Held and sold out", context=scope_name(desk, at).upper(),
+    with panel("ledger-holdings", which if which != "All" else "Held and sold out", context=scope_name(desk, at),
                meta=" · ".join(x for x in (f"{len(held)} held" * (which != "Sold out"), f"{len(gone)} sold out" * (which != "Held")) if x)):
         chosen = table(desk, held if which != "Sold out" else [], gone if which != "Held" else [], at, by, f"holdings_{by}")
     if chosen:
@@ -370,7 +370,7 @@ def _worth(desk: Desk, at: Scope, aid: int, h: Holding | None, every: list[dict]
     if h:
         some = lots(desk, at, aid, h.price)
         n = sum(len(g["rows"]) for g in some)
-        with panel("ledger-lots", "What is left of each purchase", context=f"₹{money(h.average)} EACH ON AVERAGE", meta=f"{n} purchase{'' if n == 1 else 's'}"):
+        with panel("ledger-lots", "What is left of each purchase", context=f"₹{money(h.average)} each on average", meta=f"{n} purchase{'' if n == 1 else 's'}"):
             ledger_table(_LOTS, some, key=f"lots_{aid}_{at[0]}_{at[1]}")
         st.caption("The oldest is sold first. A split leaves the day of purchase as it was; a bonus share counts from the day it came.")
     if symbol:
@@ -428,7 +428,7 @@ def render_transactions(desk: Desk, at: Scope) -> None:
     may = {p["id"] for p in writable(desk)}
     seen = shown[:_SEEN]
     mine = [r for r in seen if r["portfolio_id"] in may] if at[0] != "strategy" else []
-    with panel("ledger-register", "Transactions", context=f"{since:%d %b %Y} TO {until:%d %b %Y}".upper(), meta=f"{len(shown):,} of {len(rows):,}",
+    with panel("ledger-register", "Transactions", context=f"{since:%d %b %Y} to {until:%d %b %Y}", meta=f"{len(shown):,} of {len(rows):,}",
                actions=(lambda: _on_these(desk, mine, len(mine) == len(seen))) if mine else None):
         chosen = register_table(desk, seen, "register", named=True, placed=len(desk.members(at)) > 1, balance=False)
     if len(shown) > _SEEN:

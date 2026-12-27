@@ -125,6 +125,7 @@ Something else*. From a share's page it is already filled with that share.
 9. **Only what you may do.** Someone who may only read sees no Add, no *Update*, no ⋮ that would refuse them.
 10. **Say which kind of return.** *XIRR*, *over the period* or *today's holdings carried back* is written beside the figure, every time.
 11. **Plain words, sentence case.** Buttons are verbs: *Import 312 transactions*, not *Submit*. Small spaced capitals are for column heads only.
+    What is said is in Inter; JetBrains Mono is for figures and column heads. Labels, notes, choices and what is typed count as said.
 12. **Colour means one thing.** Green and red are gain and loss; blue can be pressed; amber needs you.
 
 ---

@@ -43,7 +43,9 @@
    components → Streamlit overrides → responsive → motion/print.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400..700&display=swap');
+/* The name in its own script, and ▲ ▼, the same on every device: neither face has them, so each one drew them in whatever it had. */
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400..700&family=Noto+Sans+Symbols+2&text=%E0%A4%B8%E0%A4%82%E0%A4%B9%E0%A4%BF%E0%A4%A4%E0%A4%BE%E2%96%B2%E2%96%BC&display=swap');
 
 /* ─────────────────────────────────────────────────────────────────────────
    0 · RESET
@@ -130,7 +132,7 @@
     --shadow-pop:    0 10px 24px rgba(0, 0, 0, 0.45);  /* overlays only: tooltips */
 
     /* Type */
-    --mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --mono: 'JetBrains Mono', 'IBM Plex Mono', 'Noto Sans Devanagari', ui-monospace, SFMono-Regular, Menlo, monospace;
     --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
     /* Two names a size where two old steps met: 9 and 10 are 12, 11 and 12 are 14. */
@@ -1085,7 +1087,7 @@
 .warning-box .icon {
     flex: none; width: 18px; height: 18px; border-radius: 50%; margin-top: 1px;
     background: linear-gradient(var(--caution-fill), var(--caution-fill)) var(--surface-1); border: 1px solid var(--caution-edge);
-    color: var(--caution); font-family: var(--mono); font-weight: 800; font-size: var(--fs-3xs);
+    color: var(--caution); font-family: var(--mono); font-weight: 700; font-size: var(--fs-3xs);
     display: flex; align-items: center; justify-content: center;
 }
 .warning-box .icon::before { content: "!"; }

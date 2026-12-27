@@ -277,3 +277,35 @@ html body .stApp .st-key-report-save [data-testid="stPopoverButton"]:is(*, :hove
     .st-key-report-choices [data-testid="stColumn"] { flex: 1 1 210px !important; min-width: 210px !important; max-width: 300px; }
     .st-key-report-choices [data-testid="stColumn"]:not(:has([data-testid="stElementContainer"])) { display: none !important; }
 }
+
+/* ── Type ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Whatever is said is in Inter, in sentence case. JetBrains Mono is for figures and the heads of columns, and small
+   spaced capitals for the heads of columns alone (docs/EXPERIENCE.md, rule 11). The family's sheet has its labels in capitals. */
+html body :is([data-testid="stWidgetLabel"], [data-testid="stSidebar"] [data-testid="stWidgetLabel"], [data-testid="stMain"] [data-testid="stWidgetLabel"]) :is(p, label),
+html body .metric-card .label, html body .sidebar-title {
+    font: 500 var(--fs-xs)/1.4 Inter, system-ui, sans-serif !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--ink-secondary) !important;
+}
+html body .metric-card .sub-metric { font: 400 var(--fs-2xs)/1.5 Inter, system-ui, sans-serif !important; font-variant-numeric: tabular-nums !important; letter-spacing: 0 !important; }
+html body .panel-hdr .ph-context, html body .panel-hdr .ph-context * { font: 400 var(--fs-xs)/1.4 Inter, "Noto Sans Symbols 2", system-ui, sans-serif !important; letter-spacing: 0 !important; text-transform: none !important; }
+html body .panel-hdr .ph-right > span:not([class]) { font: 400 var(--fs-2xs)/1.5 Inter, system-ui, sans-serif !important; font-variant-numeric: tabular-nums !important; letter-spacing: 0 !important; text-transform: none !important; }
+html body .notice .n-title { font: 600 var(--fs-xs)/1.55 Inter, system-ui, sans-serif !important; letter-spacing: 0 !important; text-transform: none !important; }
+html body [data-testid="stExpander"] summary :is(p, [data-testid="stMarkdownContainer"]) { font: 500 var(--fs-xs)/1.5 Inter, system-ui, sans-serif !important; }
+/* What is chosen or typed: the page's own face, its figures in step. The family's rule for fields lies in a layer, and among
+   rules marked important a layer wins over what is outside it, so this one lies in the same layer. */
+@layer family-inputs {
+    html body :is([data-testid="stSelectbox"], [data-testid="stMultiSelect"]) [data-baseweb="select"] :is(div, div[value], span, input), html body [data-baseweb="tag"] span,
+    html body :is([data-testid="stTextInput"], [data-testid="stDateInput"], [data-testid="stNumberInput"], [data-testid="stTextArea"]) :is(input, textarea),
+    html body [data-baseweb="popover"] [role="listbox"] :is(li, li *), html body [data-testid="stSelectboxVirtualDropdown"] * {
+        font-family: Inter, system-ui, sans-serif !important; font-variant-numeric: tabular-nums !important;
+    }
+}
+
+/* ── Signing in: the name, the form, and nothing else ── */
+.stApp:has(.st-key-gate) :is([data-testid="stSidebar"], [data-testid="stExpandSidebarButton"]) { display: none !important; }
+.st-key-gate { width: 100% !important; max-width: 400px; margin: clamp(8px, 9vh, 96px) auto 0 !important; gap: 16px !important; }
+.st-key-gate .nav-brand { padding: 0 0 16px !important; margin: 0 !important; border: 0 !important; text-align: center; background: none !important; position: static !important; }
+.st-key-gate .nav-brand .mark { font-size: var(--fs-2xl) !important; }
+.st-key-gate .st-key-gate_mode, .st-key-gate [data-testid="stButtonGroup"], .st-key-gate [data-testid="stButtonGroup"] > div { width: 100% !important; }
+.st-key-gate [data-testid="stButtonGroup"] button { flex: 1 1 0 !important; justify-content: center; min-height: 40px; }
+.st-key-gate [data-testid="stForm"] { background: var(--surface-1) !important; border: 1px solid var(--line) !important; border-radius: var(--r-lg) !important; padding: 20px !important; }
+.st-key-gate [role="radiogroup"]::after { display: none !important; }      /* it took the row's whole width, and the two choices had none */

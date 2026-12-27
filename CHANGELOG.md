@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.8.2] - 2026-12-27
+### Changed
+- **Signing in is the name and the form, nothing else.** The sidebar there held only the appearance switch, and on a tablet it squeezed the form to 200px. It is gone at every width, and so is the header that said Samhita twice. The form has one width and a panel of its own on Paper. Setting up, and a record that cannot be opened, look the same. The sidebar comes with signing in and leaves with signing out.
+- **One rule for type: words in Inter, in sentence case; figures and column heads in the even-width face.** Labels of figures and of fields, panel notes, choices, what is typed, and words in a table's cells were in the even-width face, many in small spaced capitals.
+### Fixed
+- Some headings asked for a weight that was not loaded, and were drawn bolder than meant. Bold words in tables were too.
+- संहिता, the arrows that open a row, ⋮, ▲ and ▼ were drawn in whatever font a device had. They are now the same everywhere.
+
 ## [v4.8.1] - 2026-12-27
 ### Fixed
 - **On a phone, a report's lines are told apart.** Reliance stood five times in Holding period with nothing between them. Each

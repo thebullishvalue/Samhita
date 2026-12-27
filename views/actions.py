@@ -147,7 +147,7 @@ def render(desk: Desk) -> None:
     if got.hand:
         _hand(desk, got.hand)
     if got.differs:
-        render_table_panel(_frame(desk, got.differs, True), key="ca-differs", title="Already here, in another amount", context="LEFT AS THEY ARE", meta=str(len(got.differs)))
+        render_table_panel(_frame(desk, got.differs, True), key="ca-differs", title="Already here, in another amount", context="Left as they are", meta=str(len(got.differs)))
         st.caption("If trades came in after these were added, undo their run below, and they are found again.")
     _notes(desk, got, held, asset)
     if got.left:
@@ -285,7 +285,7 @@ _HAND_MENU = [dict(id="do", label="Enter it"), dict(id="skip", label="It does no
 
 
 def _hand(desk: Desk, rows: list[Due]) -> None:
-    with panel("ca-hand", "Only you can say", context="THE LIST GIVES NO FIGURES", meta=str(len(rows))):
+    with panel("ca-hand", "Only you can say", context="The list gives no figures", meta=str(len(rows))):
         pressed = ledger_table(_HAND, [{"id": "all", "label": "", "cells": {}, "rows": _rows(desk, rows, ("Enter it", ""))}], key="ca_hand", menu=_HAND_MENU,
                                search="Search these" if len(rows) > 12 else "", tall=400)
     st.caption("Rights and buybacks count only if you took part. For a demerger or merger the company publishes the ratio and the split of cost.")
@@ -415,7 +415,7 @@ def _offer(desk: Desk, pids: list[int], new: list[Due], found: list[Action], sym
     chosen = [d for d in new if d.key not in out]
     if not chosen:
         return
-    render_table_panel(_frame(desk, chosen), key="ca-by-hand", title="To be added", context=KINDS.get(chosen[0].kind, "").upper(), meta=str(len(chosen)))
+    render_table_panel(_frame(desk, chosen), key="ca-by-hand", title="To be added", context=KINDS.get(chosen[0].kind, ""), meta=str(len(chosen)))
     if st.button(f"Add {f'all {len(chosen)}' if len(chosen) > 1 else 'it'}", type="primary", key="cah_add"):
         if tid := attempt(lambda: desk.apply_actions(chosen, found, symbols, what), rerun=False):
             st.session_state["_ca_last"] = (tid, len(chosen))

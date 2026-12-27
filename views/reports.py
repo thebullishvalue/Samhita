@@ -456,7 +456,7 @@ def render(desk: Desk, at: Scope, quotes: Quotes, as_of: str) -> None:
         return
     about, days = _heading(desk, at, name, r, ask, done)
     lines = len(r.rows) - r.total - len(r.strong)
-    with panel("report", shown(r.title), context=days.upper(), meta=f"{lines:,} line{'' if lines == 1 else 's'}"):
+    with panel("report", shown(r.title), context=days, meta=f"{lines:,} line{'' if lines == 1 else 's'}"):
         chosen = _draw(desk, at, r)
     if len(r.rows) > _FEW:
         st.caption(f"The first {_FEW:,} are shown. Excel and CSV have them all; for a PDF choose a shorter period.")

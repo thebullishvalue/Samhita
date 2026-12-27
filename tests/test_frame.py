@@ -1,5 +1,6 @@
 """The frame: every address leads somewhere, Back opens what was open, and nobody is offered what would refuse them. All names are invented."""
 
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -156,3 +157,38 @@ def test_a_shares_lines_are_told_apart_on_a_phone():
 def test_a_chart_groups_as_the_page_does():
     from ui.theme import PLOTLY_CONFIG
     assert PLOTLY_CONFIG["locales"][PLOTLY_CONFIG["locale"]]["format"]["grouping"][:2] == [3, 2]
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_nobody_meets_an_empty_rail():
+    """The rail is drawn for someone who has signed in, and hidden while the form stands."""
+    app = (ROOT / "samhita.py").read_text("utf-8")
+    ledger = app[app.index("def _ledger("):app.index("def main(")]
+    assert ledger.index("desk is None") < ledger.index("with st.sidebar")
+    css = (ROOT / "ui" / "ledger.css").read_text("utf-8")
+    hidden = next(line for line in css.splitlines() if line.startswith(".stApp:has(.st-key-gate)"))
+    assert "stSidebar" in hidden and "stExpandSidebarButton" in hidden and "display: none" in hidden
+
+
+def test_words_are_in_one_face_and_in_sentence_case():
+    """Docs, EXPERIENCE rule 11: a panel's note is not typed in capitals, nor put into them."""
+    for f in (ROOT / "views").glob("*.py"):
+        text = f.read_text("utf-8")
+        assert not re.search(r"""context=[^,\n]*\.upper\(\)""", text), f.name
+        assert not re.search(r"""(context|title|label)=f?["'][^"']*[A-Z]{3,} [A-Z]{2,}""", text), f.name
+
+
+def test_every_weight_asked_for_is_loaded():
+    for sheet, uses in (("theme.css", ("theme.css", "ledger.css")), ("ledger_table/index.html", ("ledger_table/index.html",))):
+        low, high = map(int, re.search(r"family=Inter:wght@(\d+)\.\.(\d+)", (ROOT / "ui" / sheet).read_text("utf-8")).groups())
+        for f in uses:
+            asked = {int(w) for w in re.findall(r"font(?:-weight)?: *(\d{3})\b", (ROOT / "ui" / f).read_text("utf-8"))}
+            assert all(low <= w <= high for w in asked), (f, asked)
+
+
+def test_a_rule_for_fields_lies_in_the_familys_layer():
+    """Among rules marked important a layer wins over what is outside it: written outside, this one did nothing."""
+    css = (ROOT / "ui" / "ledger.css").read_text("utf-8")
+    assert css.index("@layer family-inputs") < css.index('[data-testid="stSelectboxVirtualDropdown"] *')

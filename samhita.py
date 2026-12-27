@@ -1499,15 +1499,13 @@ def _ledger(progress_slot) -> None:
     made = frame.pages()
     # Every address is a page before anyone signs in, so a link opened then leads where it should afterwards.
     page = st.navigation(list(made.values()), position="hidden")
-    with st.sidebar:
-        render_nav_brand()
     desk = gate.desk()
     if desk is None:
-        with st.sidebar:
-            _render_appearance_control()
         frame.fold()
         _render_footer()
         return
+    with st.sidebar:
+        render_nav_brand()
     ledger.say()
     now = frame.place_of(page.url_path)
     if (to := st.session_state.pop("_go", None)) in frame.PLACES and to != now:

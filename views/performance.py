@@ -118,7 +118,7 @@ def _return(desk: Desk, at: Scope, x: pf.Line, since: date, until: date, begun: 
     ], max_cols=4, key="kpi-performance")
     quiet(desk, *notes)
     left, right = st.columns([1, 1.45], gap="small")
-    context = f"{since:%d %b %Y} TO {until:%d %b %Y}".upper()
+    context = f"{since:%d %b %Y} to {until:%d %b %Y}"
     with left, panel("perf-walk", "How it came about", context=context):
         _walk(x, since, until, begun)
     with right:
@@ -194,7 +194,7 @@ def _parts(desk: Desk, at: Scope, some: list[pf.Piece], since: date, until: date
         title("Performance", _told(rows, between))
     quiet(desk, *notes)
     foot = _cells("Total", pf.together(some, since, until), yearly)
-    with panel("perf-parts", f"By {by.lower()}", context=f"{since:%d %b %Y} TO {until:%d %b %Y}".upper(), meta=f"{len(rows)} line{'' if len(rows) == 1 else 's'}"):
+    with panel("perf-parts", f"By {by.lower()}", context=f"{since:%d %b %Y} to {until:%d %b %Y}", meta=f"{len(rows)} line{'' if len(rows) == 1 else 's'}"):
         chosen = ledger_table([c for c in _COLUMNS if c["k"] != "opening" or any(r["sort"]["opening"] for r in rows)], [{"id": "all", "label": "", "cells": {}, "rows": rows}], key=f"perf_{by}", foot=foot, search="Search" if len(rows) > 12 else "",
                               empty="Nothing was held in these days.")
     if any(p.moves for p in some) and by in ("Share", "Portfolio"):

@@ -162,7 +162,7 @@ def render(desk: Desk, at: Scope, quotes: dict, bar, history: Callable, retry: C
     ], max_cols=4, key="kpi-risk")
     said, cure = _left_out(held, prices, now, untrue)
     quiet(desk, said, cure)
-    days = f"{value.index[0]:%d %b %Y} TO {value.index[-1]:%d %b %Y}".upper()
+    days = f"{value.index[0]:%d %b %Y} to {value.index[-1]:%d %b %Y}"
     _chart(value, level, index_name, days)
     _deepest(fell, level, index_name, days)
     _by_month(table, value, days)
@@ -280,7 +280,7 @@ def _attributed(desk: Desk, held: list, prices: pd.DataFrame, each: pd.DataFrame
                          "cells": {"name": h.name, "weight": f"{share:.1f}%", "own": percent(own), "part": percent(part).rstrip("%")}})
     rows.sort(key=lambda r: -r["sort"]["part"])
     foot = {"tone": {"part": tone(sum(r["sort"]["part"] for r in rows))}, "cells": {"name": "Together", "part": percent(sum(r["sort"]["part"] for r in rows)).rstrip("%")}}
-    with panel("risk-each", "What each gave to that return", meta=f"{len(rows)} holding{'' if len(rows) == 1 else 's'}"):
+    with panel("risk-each", "What each holding gave", meta=f"{len(rows)} holding{'' if len(rows) == 1 else 's'}"):
         chosen = ledger_table(_EACH, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="risk_each", foot=foot)
     if chosen and chosen[1].isdigit():
         go("holdings", holding=int(chosen[1]), tab_share="Overview")

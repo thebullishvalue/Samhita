@@ -10,7 +10,7 @@ from streamlit.components.v1 import html as components_html
 from core import access
 from core.ledger import Desk, create_owner, has_owner, join
 from core.store import Record
-from ui.components import render_empty_state, render_top_bar
+from ui.components import render_nav_brand
 from views.common import REFUSALS, guard, record, setup_code
 
 _COOKIE = "samhita_stay"
@@ -54,11 +54,11 @@ def desk() -> Desk | None:
     try:
         rec = record()
     except REFUSALS as e:
-        render_top_bar(eyebrow="Samhita", target="PRIVATE LEDGER", status_label="NOT OPEN", status_tone="danger")
-        render_empty_state("The record could not be opened", f"{e} Nothing is shown, so that nothing can be saved over it.",
-                           eyebrow="Private store")
-        if st.button("Try again", key="retry-store"):
-            st.rerun()
+        with st.container(key="gate"):
+            _mark()
+            st.error(f"**The record could not be opened.** {e} Nothing is shown, so that nothing can be saved over it.")
+            if st.button("Try again", key="retry-store", width="stretch"):
+                st.rerun()
         return None
     user_id = st.session_state.get(_USER)
     if user_id is None and not st.session_state.get(_LEFT):
@@ -77,13 +77,18 @@ def desk() -> Desk | None:
             st.session_state.pop(_USER, None)
     _write_cookie()
     with slot.container():
-        render_top_bar(eyebrow="Samhita", target="PRIVATE LEDGER", status_label="SIGN IN", status_tone="neutral")
-        with st.columns([1, 2, 1])[1]:
+        with st.container(key="gate"):
+            _mark()
             if has_owner(rec):
                 _sign_in(rec)
             else:
                 _set_up(rec)
     return None
+
+
+def _mark() -> None:
+    """The app's name over the form. The rail has nothing to say to someone who is not in yet, so it is not there."""
+    render_nav_brand()
 
 
 def _sign_in(rec: Record) -> None:

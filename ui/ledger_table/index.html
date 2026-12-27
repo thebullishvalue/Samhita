@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 * { margin:0; padding:0; box-sizing:border-box; }
 html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
 body { font-family:'JetBrains Mono',ui-monospace,Menlo,monospace; background:transparent; color:var(--ink); font-size:14px;
@@ -20,13 +20,14 @@ table { width:100%; border-collapse:separate; border-spacing:0; }
 th { position:sticky; top:0; z-index:2; background:var(--head); color:var(--dim); font-size:12px; font-weight:600; letter-spacing:.08em;
      text-transform:uppercase; text-align:left; padding:7px 12px; border-bottom:1px solid var(--line); white-space:nowrap; vertical-align:top; }
 th.num, td.num { text-align:right; }
-th small { display:block; font-size:12px; font-weight:500; letter-spacing:0; text-transform:none; }
+th small { display:block; font:500 12px/1.45 Inter,system-ui,sans-serif; letter-spacing:0; text-transform:none; }
 th button { position:relative; } th button::before { content:""; position:absolute; inset:-8px -6px; }     /* the whole height of the head sorts */
 th button:hover, th[aria-sort] button { color:var(--ink); }
 th[aria-sort=ascending] button::after { content:" ↑"; } th[aria-sort=descending] button::after { content:" ↓"; }
 td { padding:6px 12px; border-bottom:1px solid var(--faint); vertical-align:top; white-space:nowrap; background:var(--ground); }
 td small { overflow-wrap:anywhere; display:block; font-size:12px; color:var(--dim); min-height:17px; }
-td.name small { font-family:Inter,system-ui,sans-serif; }
+/* Words are in the page's face and figures in the figures' face, in every column. */
+td.name small, td.words, td small.words { font-family:Inter,system-ui,sans-serif; }
 td.name { min-width:min(200px, 40vw); max-width:360px; white-space:normal; }
 tr.row:hover td { background:linear-gradient(var(--hover),var(--hover)),var(--ground); }
 .pick { font:500 14px/1.4 Inter,system-ui,sans-serif; color:var(--ink); } .pick:hover { color:var(--accent); text-decoration:underline; }
@@ -38,7 +39,9 @@ body.small td.wrap { min-width:92px; }
 .flex { display:flex; gap:4px; align-items:flex-start; }
 .more, .open { flex:none; width:24px; height:22px; text-align:center; color:var(--dim); border-radius:4px; line-height:22px; }
 .more:hover, .open:hover, .more[aria-expanded=true] { color:var(--ink); background:var(--hover); }
-.more { margin-left:auto; } .open::before { content:"▸"; } .open[aria-expanded=true]::before { content:"▾"; }
+.more { margin-left:auto; } /* Drawn, not typed: neither face has these signs, so each device showed its own. */
+.open::before { content:""; display:inline-block; border:4px solid transparent; border-left:6px solid; border-right:0; vertical-align:1px; } .open[aria-expanded=true]::before { border:4px solid transparent; border-top:6px solid; border-bottom:0; vertical-align:2px; }
+.more::before { content:""; display:inline-block; width:3px; height:15px; vertical-align:-3px; background:radial-gradient(circle at 50% 1.5px, currentColor 1.4px, transparent 1.7px) 0 0/3px 6px; }
 .up, .up small { color:var(--up); } .down, .down small { color:var(--down); } tr.dim td small, td small.none { color:var(--dim); } .warn { color:var(--warn); }
 tr.group td { background:var(--head); font-weight:600; } tr.group .pick { font-weight:600; }
 tr.kid td { background:var(--ground); color:var(--dim); } tr.kid td.name { padding-left:44px; font:400 14px/1.4 Inter,system-ui,sans-serif; }
@@ -47,7 +50,7 @@ tr.foot td { position:sticky; bottom:0; z-index:2; background:var(--head); borde
         box-shadow:0 10px 28px rgba(0,0,0,.28); padding:5px; }
 #menu button { display:block; width:100%; padding:8px 10px; font:500 14px Inter,system-ui,sans-serif; border-radius:4px; }
 #menu button:hover, #menu button:focus { background:var(--hover); }
-#menu span { display:block; padding:9px 10px 3px; font:600 12px Inter,system-ui,sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); }
+#menu span { display:block; padding:9px 10px 3px; font:600 12px Inter,system-ui,sans-serif; color:var(--dim); }
 td.none { white-space:normal; line-height:1.5; padding:28px 12px; text-align:center; color:var(--dim); font:14px Inter,system-ui,sans-serif; }
 .detail { display:none; }
 tr.in td.name { padding-left:40px; } body.small tr.in td.name { padding-left:20px; }
@@ -70,7 +73,7 @@ body.small .pick { position:relative; overflow-wrap:anywhere; } body.small butto
 tr.strong td { background:var(--head); font-weight:600; } tr.strong .pick { font-weight:600; }
 #rest { font:500 14px Inter,system-ui,sans-serif; color:var(--accent); padding:12px; width:100%; text-align:center; } #rest:hover { background:var(--hover); }
 body.bare tr.row:last-child td { border-bottom:0; }
-dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; } dt { color:var(--dim); font:14px Inter,system-ui,sans-serif; } dd { text-align:right; }
+dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; } dt { color:var(--dim); font:14px Inter,system-ui,sans-serif; } dd { text-align:right; } dd.words { font-family:Inter,system-ui,sans-serif; }
 </style></head>
 <body><div id="bar"><input id="q" type="search" autocomplete="off"><button id="fold" type="button"></button></div>
 <div id="wrap"><table><thead></thead><tbody></tbody></table></div>
@@ -83,10 +86,12 @@ const send = (type, more) => parent.postMessage({ isStreamlitMessage: true, type
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text).replace(/ · /g, '\u00a0· '); return e; };
 const press = (act, row) => { shutMenu(); send('streamlit:setComponentValue', { dataType: 'json', value: { act, row, n: Date.now() + Math.random() } }); };
 
+const words = s => /^[A-Za-z]|[a-z]{4}/.test(s ?? '');      // "Long term", "300 long term"; not a figure, a date or a dash
 function cell(td, c, v, tone, tip, bar) {
   const [a, b] = Array.isArray(v) ? v : [v, null];
   td.append(document.createTextNode(a ?? ''));
-  if (b != null && b !== '') td.append(el('small', b === '—' ? 'none' : '', b));
+  if (words(a)) td.classList.add('words');
+  if (b != null && b !== '') td.append(el('small', (b === '—' ? 'none' : '') + (words(b) ? ' words' : ''), b));
   if (tone) td.classList.add(tone === 2 ? 'warn' : tone > 0 ? 'up' : 'down');
   if (tip) td.title = tip;
   if (bar != null) { const b = el('span', 'bar'); b.style.cssText = `width:${Math.max(1, bar * 100)}%;margin-left:auto`; td.append(b); }
@@ -133,7 +138,7 @@ function lead(td, r, group) {
   if (about) box.append(el('small', '', about));
   f.append(box);
   if (!group && A.menu.length && !r.nomenu) {
-    const m = el('button', 'more', '⋮'); m.type = 'button'; m.setAttribute('aria-label', 'Actions for ' + a);
+    const m = el('button', 'more', ''); m.type = 'button'; m.setAttribute('aria-label', 'Actions for ' + a);
     m.setAttribute('aria-haspopup', 'menu'); m.setAttribute('aria-expanded', 'false');
     m.onclick = e => { e.stopPropagation(); menuFor === m ? shutMenu() : showMenu(m, r); }; f.append(m);
   }
@@ -192,7 +197,7 @@ function draw() {
       if (!open.has(r.at)) return;
       if (small) {
         const d = el('tr', 'detail'), td = el('td'), dl = el('dl'); td.colSpan = A.columns.length;
-        A.columns.forEach((c, i) => { if (i && !c.keep && !A.columns.some(x => x.under === c.k) && !((c.k === 'date' || c.lead) && r.when)) { const v = [].concat(r.cells[c.k] ?? ''); dl.append(el('dt', '', c.label), el('dd', '', v.filter(Boolean).join('  ·  ') || '—')); }
+        A.columns.forEach((c, i) => { if (i && !c.keep && !A.columns.some(x => x.under === c.k) && !((c.k === 'date' || c.lead) && r.when)) { const v = [].concat(r.cells[c.k] ?? ''); dl.append(el('dt', '', c.label), el('dd', words(v[0]) ? 'words' : '', v.filter(Boolean).join('  ·  ') || '—')); }
           if ((r.tip || {})[c.k]) { dl.append(el('dt', '', 'Return'), el('dd', '', r.tip[c.k])); } });
         td.append(dl); d.append(td); out.push(d);
       }
