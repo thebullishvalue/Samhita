@@ -88,7 +88,8 @@ def test_a_sign_in_outlives_a_lost_connection(app, ticked, monkeypatch):
     if ticked:
         app.checkbox[0].check()
     press(app)
-    keep, days, _ = app.session_state["_stay_token"]
+    keep, days, _, whose = app.session_state["_stay_write"]
+    assert whose is None                                 # a new sign-in is written whatever is there
     if not ticked:
         keep = access.token(rec.con, 1, .25)             # half used up
     assert access.user_of(rec.con, keep) and days == (access.STAY_DAYS if ticked else access.VISIT_DAYS)
@@ -99,7 +100,8 @@ def test_a_sign_in_outlives_a_lost_connection(app, ticked, monkeypatch):
     again.secrets["store"] = {"file": str(app.file), "setup_code": "a test phrase"}
     again.run()
     assert not again.exception and not any(i.label == "Password" for i in again.text_input)
-    now = again.session_state["_stay_token"][0]
+    now, *_, whose = again.session_state["_stay_write"]
+    assert whose == 1                                    # and renewed only over one's own
     assert now == keep if ticked else access.days_left(now) > .49   # thirty days end on the same day; the half day begins anew with use
 
 

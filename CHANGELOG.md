@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.4.6] - 2026-12-28
+### Fixed
+- **A tab left open could undo a sign-out made in another tab**: used again after half an hour, it wrote its sign-in back to the browser. Where someone else had signed in since, it took that person's place. A tab now renews only its own user's sign-in, and only while that is there.
+
 ## [v5.4.5] - 2026-12-28
 ### Fixed
 - **A save made in the very moment of an update could go unseen until the next one.** It was stored, but the updated app had already read the record. The old record is now closed, after any save under way, before the new one is opened; a save that comes later is refused, and says so.
