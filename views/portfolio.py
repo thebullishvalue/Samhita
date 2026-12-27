@@ -16,15 +16,15 @@ from core.strategy import CHOSEN
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
 from ui.components import panel, render_empty_state, render_kpi_strip, render_notice_rail
 from ui.ledger_table import ledger_table
-from views.common import (NONE, REFUSALS, a_year, apart, attempt, count, forget, go, kinds, money, nothing_yet, own_days, percent, period, preset, rate, rupees, scope_family, scope_name, signed, today, tabs, title, tone, writable, year_start)
+from views.common import (NONE, REFUSALS, a_year, apart, attempt, count, dated, day_of, forget, go, kinds, money, nothing_yet, own_days, percent, period, preset, rate, rupees, scope_family, scope_name, signed, today, tabs, title, tone, writable, year_start)
 
 Quotes = dict[str, tuple[float, float]]
 
 _COLUMNS = [
-    dict(k="name", label="Asset"), dict(k="qty", label="Quantity", sub="Average price", num=True),
+    dict(k="name", label="Holding"), dict(k="qty", label="Quantity", sub="Average price", num=True),
     dict(k="cost", label="Invested", num=True), dict(k="price", label="Price", num=True),
     dict(k="today", label="Today", num=True), dict(k="gain", label="Unrealised gain", num=True),
-    dict(k="value", label="Current value", sub="Of the whole", num=True, keep=True, under="gain"),
+    dict(k="value", label="Current value", sub="Weight", num=True, keep=True, under="gain"),
 ]
 _MENU = [
     dict(id="register", label="View transactions"), dict(id="trade", label="Buy or sell", when="write"),
@@ -80,11 +80,11 @@ def _old(desk: Desk, at: Scope) -> set[int]:
     return {t.asset for p in desk.members(at) for t in desk.txns(p) if (t.acquired or t.date) <= FAIR_DAY}
 
 
-def table(desk: Desk, held: list[Holding], gone: list[Holding], at: Scope, by: str = "", key: str = "holdings") -> tuple[str, str] | None:
+def table(desk: Desk, held: list[Holding], gone: list[Holding], at: Scope, by: str = "", key: str = "holdings", session: date | None = None) -> tuple[str, str] | None:
     """``gone``: what is sold out, under a heading of its own."""
     names = {p: desk.portfolio(p)["name"] for p in desk.members(at)}
     can_write = bool({p["id"] for p in writable(desk)} & set(desk.members(at)))      # a locked portfolio takes nothing new
-    total = _sum("Net worth", held)
+    total = _sum("Total", held)
     old = _old(desk, at)
     groups = []
     for name, mine in [*grouped(desk, held, by), *([("Sold out", gone)] if gone else [])]:
@@ -107,8 +107,8 @@ def table(desk: Desk, held: list[Holding], gone: list[Holding], at: Scope, by: s
     if len(groups) == 1:                # alone, it needs no heading
         groups[0]["label"] = ""
     cells, _, tones, _ = _figures(total, True, total.value)
-    foot = {"cells": {**cells, "name": "Net worth", "qty": "", "price": "", "value": money(total.value)}, "tone": tones}
-    return ledger_table(_COLUMNS, groups, key=key, foot=foot if held else None, menu=_MENU, search="Search holdings", empty="Nothing is held here.")
+    foot = {"cells": {**cells, "name": "Total", "qty": "", "price": "", "value": money(total.value)}, "tone": tones}
+    return ledger_table(dated(_COLUMNS, session), groups, key=key, foot=foot if held else None, menu=_MENU, search="Search holdings", empty="Nothing is held here.")
 
 
 def notices(held: list[Holding], may: bool = True) -> list[dict]:
@@ -119,12 +119,12 @@ def notices(held: list[Holding], may: bool = True) -> list[dict]:
              f"{', '.join(escape(n) for n in blank[:4])}{more} stand{'s' if len(blank) == 1 else ''} at cost." + (f" Give {'it' if len(blank) == 1 else 'each'} its symbol, or set its price, from its menu." if may else "")}] if blank else []
 
 
-def render(desk: Desk, at: Scope, quotes: Quotes, retry, price) -> None:
-    """The list; or, when one is open, that share. ``price`` draws a share's price chart."""
+def render(desk: Desk, at: Scope, quotes: Quotes, retry, price, session: date | None = None) -> None:
+    """The list; or, when one is open, that share. ``session``: the day the prices are of. ``price`` draws a share's price chart."""
     held = desk.holdings(at, quotes)
     if aid := st.session_state.get("holding"):
         if any(t.asset == aid for p in desk.members(at) for t in desk.txns(p)):
-            return _holding(desk, at, aid, held, price)
+            return _holding(desk, at, aid, held, price, session)
         st.session_state["holding"] = None          # not one of these portfolios' shares
     _title(desk, at, held)
     if not desk.register(at):
@@ -134,10 +134,10 @@ def render(desk: Desk, at: Scope, quotes: Quotes, retry, price) -> None:
     if held and not quotes and any(h.symbol for h in held):
         retry("retry-ledger")
     gone = _sold_out(desk, at, held)
-    which, by = _toolbar(desk, at, held, gone)
+    which, by = _toolbar(desk, at, held, gone, session)
     with panel("ledger-holdings", which if which != "All" else "Held and sold out", context=scope_name(desk, at),
                meta=" · ".join(x for x in (f"{len(held)} held" * (which != "Sold out"), f"{len(gone)} sold out" * (which != "Held")) if x)):
-        chosen = table(desk, held if which != "Sold out" else [], gone if which != "Held" else [], at, by, f"holdings_{by}")
+        chosen = table(desk, held if which != "Sold out" else [], gone if which != "Held" else [], at, by, f"holdings_{by}", session)
     if chosen:
         _act(desk, *chosen, held)
 
@@ -162,7 +162,7 @@ def _title(desk: Desk, at: Scope, held: list[Holding]) -> None:
         f" The largest, {escape(top.name)}, is {float(rate(top.value, value)):.0f}% of it." if n > 1 and value else ""))
 
 
-def _toolbar(desk: Desk, at: Scope, held: list[Holding], gone: list[Holding]) -> tuple[str, str]:
+def _toolbar(desk: Desk, at: Scope, held: list[Holding], gone: list[Holding], session: date | None) -> tuple[str, str]:
     """Which of them are listed, how they are grouped, and the file of what is held."""
     with st.container(key="ledger-toolbar", horizontal=True, gap="small", vertical_alignment="center"):
         which = st.segmented_control("Show", ("Held", "Sold out", "All"), default="Held", key="held_or_sold", label_visibility="collapsed") or "Held" if gone else "Held"
@@ -175,21 +175,21 @@ def _toolbar(desk: Desk, at: Scope, held: list[Holding], gone: list[Holding]) ->
         if at[0] == "strategy" and may_choose(desk, at) and st.button("Choose what belongs to it"):       # a view of other portfolios: nothing is entered in it
             _ask(kind="set:lines", id=at[1])
         if held:
-            st.download_button("Download", _file(desk, at, held), f"Holdings {today():%Y-%m-%d}.xlsx",
+            st.download_button("Download", _file(desk, at, held, session), f"Holdings {today():%Y-%m-%d}.xlsx",
                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="holdings_file", on_click="ignore", help="What is held, as an Excel file")
     return which, by
 
 
-def _file(desk: Desk, at: Scope, held: list[Holding]) -> bytes:
+def _file(desk: Desk, at: Scope, held: list[Holding], session: date | None) -> bytes:
     from core.reports import excel
     whole = sum((h.value for h in held), ZERO)
     rows = [[h.name, h.symbol, h.qty, h.average, h.cost, h.price, {"market": "Market", "hand": "By hand", "cost": "At cost"}[h.source], h.today, h.gain, rate(h.gain, h.cost),
              h.value, rate(h.value, whole), None if h.xirr is None else h.xirr * 100] for h in held]
-    rows.append(["Net worth", "", None, None, sum((h.cost for h in held), ZERO), None, "", sum((h.today for h in held), ZERO), sum((h.gain for h in held), ZERO),
+    rows.append(["Total", "", None, None, sum((h.cost for h in held), ZERO), None, "", sum((h.today for h in held), ZERO), sum((h.gain for h in held), ZERO),
                  rate(sum((h.gain for h in held), ZERO), sum((h.cost for h in held), ZERO)), whole, Decimal(100), None])
-    head = ["Asset", "Symbol", "Quantity", "Average price", "Invested", "Price", "Price from", "Today", "Unrealised gain", "Gain %", "Current value", "Of the whole %", "XIRR %"]
+    head = ["Holding", "Symbol", "Quantity", "Average price", "Invested", "Price", "Price from", day_of(session), "Unrealised gain", "Gain %", "Current value", "Weight %", "XIRR %"]
     return excel("Holdings", [f"Portfolio: {scope_name(desk, at)}", f"As on {today():%d %b %Y}"], desk.settings(), (head, rows),
-                 ["@" if h in ("Asset", "Symbol", "Price from") else "#,##0.######" if h == "Quantity" else "#,##0.00" for h in head])
+                 ["@" if h in ("Holding", "Symbol", "Price from") else "#,##0.######" if h == "Quantity" else "#,##0.00" for h in head])
 
 
 def may_choose(desk: Desk, at: Scope) -> bool:
@@ -268,8 +268,8 @@ def register_table(desk: Desk, rows: list[dict], key: str, *, named: bool, place
                         empty="No transactions.")
 
 
-_LOTS = [dict(k="name", label="Bought on", sub="Days held"), dict(k="qty", label="Quantity", num=True), dict(k="each", label="Cost of each", num=True),
-         dict(k="cost", label="Cost", num=True), dict(k="gain", label="Unrealised gain", num=True),
+_LOTS = [dict(k="name", label="Bought on", sub="Days held"), dict(k="qty", label="Quantity", num=True), dict(k="each", label="Price paid", num=True),
+         dict(k="cost", label="Invested", num=True), dict(k="gain", label="Unrealised gain", num=True),
          dict(k="value", label="Current value", num=True, keep=True, under="gain"), dict(k="term", label="If sold now", num=True)]
 
 
@@ -324,7 +324,7 @@ def lots(desk: Desk, at: Scope, aid: int, price: Decimal | None) -> list[dict]:
     return out
 
 
-def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding], price) -> None:
+def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding], price, session: date | None) -> None:
     """One share: what was paid, what it is worth, and what it did."""
     asset = desk.assets()[aid]
     h = next((x for x in held if x.asset == aid), None)
@@ -342,8 +342,8 @@ def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding], price) -> Non
     every = desk.register(at, aid)
     r = desk.returns(at, h.value if h else ZERO, asset=aid)
     whose, first = escape(scope_name(desk, at)), min(date.fromisoformat(x["date"]) for x in every)
-    before = rate(h.today, h.value - h.today) if h and h.prev is not None else None
-    said = ("" if not h else "No price is known, so it stands at cost. " if h.price is None else f"₹{money(h.price)} a share{', set by hand' if h.source == 'hand' else f', {percent(before)} today' if before is not None else ''}. ")
+    day, before = day_of(session), rate(h.today, h.value - h.today) if h and h.prev is not None else None
+    said = ("" if not h else "No price is known, so it stands at cost. " if h.price is None else f"₹{money(h.price)} a share{', set by hand' if h.source == 'hand' else f', {percent(before)} {day[0].lower() + day[1:]}' if before is not None else ''}. ")
     earned = "stands where it began on it" if not tone(r["gain"]) else f"has {'gained' if r['gain'] > 0 else 'lost'} ₹{money(abs(r['gain']), 0)} on it"
     title(asset["name"], f"{said}{whose} {earned} since {first:%d %b %Y}{'' if h else ', and has sold it all'}.")
     render_kpi_strip([
@@ -352,7 +352,7 @@ def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding], price) -> Non
              color_class=_colour(h.gain) if h else "neutral"),
         dict(label="Realised gain", value=rupees(r["realised"]) if any(x["kind"] in SALES for x in every) else NONE, subtext="On what was sold", color_class=_colour(r["realised"])),
         dict(label="Dividends", value=f"₹{money(r['income'], 0)}" if r["income"] else NONE, subtext="Received"),
-        dict(label="XIRR", value=a_year(r["xirr"] * 100) if r["xirr"] is not None else NONE, subtext="A year, on all of it", color_class=_colour(r["xirr"] or 0)),
+        dict(label="XIRR", value=a_year(r["xirr"] * 100) if r["xirr"] is not None else NONE, subtext="Annualised, since first purchase", color_class=_colour(r["xirr"] or 0)),
     ], key="kpi-holding")
     if tabs("share") == "Overview":
         _worth(desk, at, aid, h, every, price)
@@ -370,7 +370,7 @@ def _worth(desk: Desk, at: Scope, aid: int, h: Holding | None, every: list[dict]
     if h:
         some = lots(desk, at, aid, h.price)
         n = sum(len(g["rows"]) for g in some)
-        with panel("ledger-lots", "What is left of each purchase", context=f"₹{money(h.average)} each on average", meta=f"{n} purchase{'' if n == 1 else 's'}"):
+        with panel("ledger-lots", "Purchases still held", context=f"₹{money(h.average)} each on average", meta=f"{n} purchase{'' if n == 1 else 's'}"):
             ledger_table(_LOTS, some, key=f"lots_{aid}_{at[0]}_{at[1]}")
         st.caption("The oldest is sold first. A split leaves the day of purchase as it was; a bonus share counts from the day it came.")
     if symbol:
@@ -476,6 +476,7 @@ def dialog(desk: Desk, at: Scope) -> None:
     if not what:
         return
     st.session_state["_form"] = st.session_state.get("_form", 0) + 1
+    st.session_state["_form_open"] = True
     kind, at = what["kind"], what.get("at", at)
     if kind.startswith("set:"):
         from views.tools import form
@@ -529,7 +530,7 @@ def _strategy_form(desk: Desk, at: Scope, tid: int) -> None:
     if name in have and (now := desk.assigned(have[name]).get(tid)) is not None:
         st.caption(f"{'All' if not now else count(dec(now))} of them belong to it already.")
         if st.button("Take it out"):
-            attempt(lambda: desk.unassign(have[name], [tid]), "Taken out")
+            attempt(lambda: desk.unassign(have[name], [tid]), "Removed")
     if st.button("Save", type="primary", width="stretch", disabled=not name):
         there = next((k for n, k in have.items() if n.casefold() == " ".join(name.split()).casefold()), None)
         attempt(lambda: desk.assign(there or desk.save_strategy(family, name), [tid], qty), "Added")

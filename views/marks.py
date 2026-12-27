@@ -93,10 +93,10 @@ def lines_form(desk: Desk, sid: int) -> None:
     new, old = [r["id"] for r in got if there.get(r["id"]) != ""], [r["id"] for r in got if r["id"] in there]
     st.markdown(f"**{_s(len(got), 'trade')}** in these days, of which {len(old):,} {'belongs' if len(old) == 1 else 'belong'} to it.")
     with st.container(horizontal=True):
-        if st.button(f"Put in {len(new):,}" if new else "All are in it", type="primary", disabled=not new):
-            attempt(lambda: desk.assign(sid, new), f"{_s(len(new), 'trade')} put in")
+        if st.button(f"Add {len(new):,}" if new else "All are in it", type="primary", disabled=not new):
+            attempt(lambda: desk.assign(sid, new), f"{_s(len(new), 'trade')} added")
         if old and st.button(f"Take out {len(old):,}"):
-            attempt(lambda: desk.unassign(sid, old), f"{_s(len(old), 'trade')} taken out")
+            attempt(lambda: desk.unassign(sid, old), f"{_s(len(old), 'trade')} removed")
 
 
 # ── advisers ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -226,7 +226,7 @@ def blend_form(desk: Desk, bid: int | None) -> None:
     parts = {c: st.number_input(f"{indices.NAMES[c]}, %", 0.0, 100.0, float(r["parts"].get(c, 0)), 5.0, key=f"{k}{c}") for c in chosen}
     total = sum((Decimal(str(v)) for v in parts.values()), Decimal(0))
     if chosen:
-        st.caption(f"In all {total.normalize():f}%." + ("" if total == 100 else " It must make 100%.") + (" Choose at least two." if len(chosen) < 2 else ""))
+        st.caption(f"Total {total.normalize():f}%." + ("" if total == 100 else " It must make 100%.") + (" Choose at least two." if len(chosen) < 2 else ""))
     if st.button("Save", type="primary", width="stretch", disabled=total != 100 or len(chosen) < 2):
         attempt(lambda: desk.save_blend(name, parts, bid), "Blend saved")
     if bid:

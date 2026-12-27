@@ -198,54 +198,73 @@ def _corporate(book: Book, t: Txn, day: list[Txn]) -> None:
 _FOLLOWS = {"DEMERGER_IN", "MERGER_IN"}
 
 
-def run(txns: Iterable[Txn], upto: date | None = None, intraday: bool = True) -> Book:
-    """Replay transactions, in date order, up to and including ``upto``."""
-    book = Book()
+def _trade_day(book: Book, some: list[Txn], intraday: bool) -> None:
+    """Enter one day's transactions."""
+    day = sorted(some, key=lambda t: t.id)
+    trades: dict[int, tuple[list[Lot], list[Txn]]] = {}
+    for t in day:
+        if t.kind in PURCHASES or t.kind in SALES:
+            buys, sales = trades.setdefault(t.asset, ([], []))
+            if t.kind in SALES:
+                sales.append(t)
+            elif t.qty > 0:
+                buys.append(Lot(t.date, t.qty, t.amount, t.id, False, t.asset, t.qty))
+        elif t.kind not in INCOME and t.kind not in _FOLLOWS:
+            _corporate(book, t, day)
+    kinds = {t.id: t.kind for t in day}
+    for asset, (buys, sales) in trades.items():
+        held = book.lots.setdefault(asset, [])
+        left = {s.id: s.qty for s in sales}
+
+        def match(source: list[Lot], sale: Txn, same_day: bool) -> None:
+            if left[sale.id] <= 0 or not source:
+                return
+            pieces, left[sale.id] = _take(source, left[sale.id])
+            book.matches.extend(
+                Match(sale.date, asset, p.acquired, p.qty, sale.amount * p.qty / sale.qty, p.cost, sale.id, p.txn,
+                      same_day, p.root, p.base) for p in pieces)
+
+        if intraday:
+            day_buys = [b for b in buys if kinds[b.txn] in _DAY_TRADES]
+            for s in sales:
+                if s.kind == "SELL":
+                    match(day_buys, s, True)
+            keep = {id(b) for b in day_buys}
+            buys = [b for b in buys if kinds[b.txn] not in _DAY_TRADES or id(b) in keep]
+        for s in sales:
+            match(held, s, False)
+        held.extend(buys)
+        for s in sales:
+            match(held, s, False)           # an allotment recorded on the day it was sold
+            if left[s.id] > 0:
+                book.shorts.append(Short(s.date, asset, left[s.id], s.amount * left[s.id] / s.qty, s.id))
+
+
+def _by_day(txns: Iterable[Txn], upto: date | None) -> list[tuple[date, list[Txn]]]:
     days: dict[date, list[Txn]] = defaultdict(list)
     for t in txns:
         if upto is None or t.date <= upto:
             days[t.date].append(t)
-    for d in sorted(days):
-        day = sorted(days[d], key=lambda t: t.id)
-        trades: dict[int, tuple[list[Lot], list[Txn]]] = {}
-        for t in day:
-            if t.kind in PURCHASES or t.kind in SALES:
-                buys, sales = trades.setdefault(t.asset, ([], []))
-                if t.kind in SALES:
-                    sales.append(t)
-                elif t.qty > 0:
-                    buys.append(Lot(t.date, t.qty, t.amount, t.id, False, t.asset, t.qty))
-            elif t.kind not in INCOME and t.kind not in _FOLLOWS:
-                _corporate(book, t, day)
-        kinds = {t.id: t.kind for t in day}
-        for asset, (buys, sales) in trades.items():
-            held = book.lots.setdefault(asset, [])
-            left = {s.id: s.qty for s in sales}
+    return sorted(days.items())
 
-            def match(source: list[Lot], sale: Txn, same_day: bool) -> None:
-                if left[sale.id] <= 0 or not source:
-                    return
-                pieces, left[sale.id] = _take(source, left[sale.id])
-                book.matches.extend(
-                    Match(sale.date, asset, p.acquired, p.qty, sale.amount * p.qty / sale.qty, p.cost, sale.id, p.txn,
-                          same_day, p.root, p.base) for p in pieces)
 
-            if intraday:
-                day_buys = [b for b in buys if kinds[b.txn] in _DAY_TRADES]
-                for s in sales:
-                    if s.kind == "SELL":
-                        match(day_buys, s, True)
-                keep = {id(b) for b in day_buys}
-                buys = [b for b in buys if kinds[b.txn] not in _DAY_TRADES or id(b) in keep]
-            for s in sales:
-                match(held, s, False)
-            held.extend(buys)
-            for s in sales:
-                match(held, s, False)           # an allotment recorded on the day it was sold
-                if left[s.id] > 0:
-                    book.shorts.append(Short(s.date, asset, left[s.id], s.amount * left[s.id] / s.qty, s.id))
+def run(txns: Iterable[Txn], upto: date | None = None, intraday: bool = True) -> Book:
+    """Replay transactions, in date order, up to and including ``upto``."""
+    book = Book()
+    for _, some in _by_day(txns, upto):
+        _trade_day(book, some, intraday)
     book.lots = {a: lots for a, lots in book.lots.items() if lots}
     return book
+
+
+def stood(txns: Iterable[Txn], days: Iterable[date], intraday: bool = True) -> dict[date, dict[int, tuple[Decimal, Decimal]]]:
+    """Share → quantity and cost at the end of each of these days, in one reading of the record."""
+    book, out, left = Book(), {}, _by_day(txns, None)
+    for d in sorted(set(days)):
+        while left and left[0][0] <= d:
+            _trade_day(book, left.pop(0)[1], intraday)
+        out[d] = {a: v for a, v in book.holdings().items() if v[0]}
+    return out
 
 
 def flows(txns: Iterable[Txn], book: Book, asset: int | None = None, upto: date | None = None) -> list[tuple[date, Decimal]]:

@@ -1282,7 +1282,6 @@ def _save_view(page: str) -> None:
     }}catch(e){{}}}})();</script>""", height=0)
 
 
-@st.fragment(run_every=60)
 @st.cache_data(show_spinner=False, max_entries=4, ttl=900)
 def _index_quotes(epoch: str) -> dict[str, tuple[float, float]]:
     names = ["^BSESN", "^NSEI"]
@@ -1299,6 +1298,7 @@ def _indices(epoch: str) -> dict[str, tuple[float, float]]:
     return got
 
 
+@st.fragment(run_every=60)
 def _keep_current(epoch: str, symbols: tuple[str, ...], with_history: bool) -> None:
     """In market hours, renew the page's data and then redraw it.
 
@@ -1307,11 +1307,14 @@ def _keep_current(epoch: str, symbols: tuple[str, ...], with_history: bool) -> N
     """
     if _epoch() == epoch or not (_nse_open() or epoch.startswith("open")):
         return
+    if st.session_state.get("_form_open"):      # a redraw closes it, with what was typed in it
+        return
     resolve_quotes(symbols)
     if with_history:
         book = list(dict.fromkeys(symbols))
         fetch_analysis_data(book, _today_ist() - timedelta(days=30))
         st.session_state['_samhita_an_key'] = _history_key(book, _today_ist() - timedelta(days=30))
+    st.session_state["_ledger_epoch"] = (_epoch(), symbols)
     st.session_state['_samhita_epoch'] = _epoch()     # it is fetched: no progress card for it
     st.rerun()
 
@@ -1524,7 +1527,9 @@ def _ledger(progress_slot) -> None:
         quotes, fetched = resolve_quotes(symbols)
         progress_slot.empty()
         st.session_state["_ledger_epoch"] = (epoch, symbols)
-        _keep_current(epoch, symbols, False)
+        st.session_state["_form_open"] = False
+        if place in ("overview", "holdings", "performance"):        # where prices are read; elsewhere something may be half done
+            _keep_current(epoch, symbols, False)
     days = [q.asof or fetched.date() for q in quotes.values()]
     # Symbol → last price and previous close. A price from an earlier session than the rest has no move today.
     pairs = {s: (q.last, q.prev_close if q.asof is None or q.asof >= max(days) else float("nan")) for s, q in quotes.items()}
@@ -1550,7 +1555,7 @@ def _ledger(progress_slot) -> None:
 
     stands = update.state(desk, pairs)
     frame.rail_number(stands.waits)
-    frame.header(desk, scope, place, pairs, as_of, _refresh)
+    frame.header(desk, scope, place, pairs, as_of if quotes or not symbols else "No prices", _refresh)
     portfolio.dialog(desk, scope)       # asked for in the header: it need not wait for the page
     ledger.undo(desk)
     with st.container(key=f"page-{place}"):
@@ -1564,7 +1569,7 @@ def _ledger(progress_slot) -> None:
         elif place == "overview":
             home()
         elif place == "holdings":
-            portfolio.render(desk, scope, pairs, _retry_button, price)
+            portfolio.render(desk, scope, pairs, _retry_button, price, max(days, default=None))
         elif place == "performance":
             returns()
         elif place == "transactions":

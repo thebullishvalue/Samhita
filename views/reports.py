@@ -45,7 +45,7 @@ def _show(r: Report) -> list[list[str]]:
 
 
 #: What a line is read for, most wanted first: the figure that stays beside its name on a phone.
-_WANTED = ("In all", "Gain", "Capital gain", "(14) Balance", "Current value", "Closing value", "Value", "XIRR %", "Net amount", "Amount", "Sale consideration", "Purchase Value", "Lower of the two", "Closing quantity", "Quantity")
+_WANTED = ("Total", "Gain", "Capital gain", "(14) Balance", "Current value", "Closing value", "Value", "XIRR %", "Net amount", "Amount", "Sale consideration", "Purchase Value", "Lower of the two", "Closing quantity", "Quantity")
 
 
 #: What tells two lines of one name apart, most telling first.
@@ -126,9 +126,9 @@ SHELVES: dict[str, dict[str, str]] = {
         "Advanced performance review": "Each holding in full: cost, value, gain, and its return beside an index",
         "Advanced performance snapshot": "From the opening to the closing value of a period, line by line",
         "Multi-period returns": "Months, quarters or years side by side, for each line",
-        "Multi-period returns, detailed": "The same periods for the whole, with the money put in and taken out",
+        "Multi-period returns, detailed": "The same periods for the whole, with purchases, sales and dividends",
         "Annualised return (XIRR)": "Each share's yearly return since it was first bought",
-        "Profit and loss summary": "Realised, unrealised and income, by share",
+        "Profit and loss summary": "Realised and unrealised gains and dividends, by share",
         "Transaction-wise returns": "Every purchase, sold or held, with what it returned",
         "Historical valuation": "What was held on any past day, at that day's prices",
     },

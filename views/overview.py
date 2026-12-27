@@ -12,11 +12,12 @@ from core.engine import ZERO
 from core.ledger import Desk, Holding, Scope
 from ui.components import panel, render_kpi_strip
 from ui.ledger_table import ledger_table
-from views.common import NONE, a_year, count, go, money, nothing_yet, percent, rate, rupees, scope_name, signed, title, today, tone, writable
+from views import worth
+from views.common import NONE, a_year, count, dated, go, money, nothing_yet, percent, rate, rupees, scope_name, signed, title, today, tone, writable
 
 _ACCOUNTS = [dict(k="name", label="Portfolio"), dict(k="value", label="Current value", num=True, keep=True, under="today"), dict(k="today", label="Today", num=True),
              dict(k="gain", label="Total gain", num=True), dict(k="xirr", label="XIRR", num=True)]
-_LARGEST = [dict(k="name", label="Holding"), dict(k="part", label="Of the whole", num=True), dict(k="value", label="Current value", num=True, keep=True, under="today"),
+_LARGEST = [dict(k="name", label="Holding"), dict(k="part", label="Weight", num=True), dict(k="value", label="Current value", num=True, keep=True, under="today"),
             dict(k="today", label="Today", num=True), dict(k="gain", label="Unrealised gain", num=True)]
 _MOVED = [dict(k="name", label="Holding"), dict(k="price", label="Price change", num=True, keep=True), dict(k="effect", label="Contribution", num=True, keep=True)]
 _SHOWN = 5
@@ -40,10 +41,10 @@ def needs(desk: Desk, at: Scope, held: list[Holding], waits: int = 0) -> list[tu
     may, every = {p["id"] for p in writable(desk)}, desk.unmatched(at)
     shut = {(s["portfolio_id"], s["asset"]) for s in every if s["portfolio_id"] not in may}
     if lost := [s for s in every if s["portfolio_id"] in may]:
-        n, names = len({(s["portfolio_id"], s["asset"]) for s in lost}), list(dict.fromkeys(s["asset"] for s in lost))     # counted as under To settle
+        n, names = len({(s["portfolio_id"], s["asset"]) for s in lost}), list(dict.fromkeys(s["asset"] for s in lost))     # counted as under Unresolved
         out.append((f"<strong>{n} share{'' if n == 1 else 's'} sold without a matching purchase</strong>: {_some(names, n)}. Proceeds of "
                     f"₹{money(sum((s['proceeds'] for s in lost), ZERO), 0)} are left out of the gains until the purchase{' is' if n == 1 else 's are'} entered."
-                    + (f" {len(shut)} more {'is' if len(shut) == 1 else 'are'} in a portfolio that is locked, or that is not yours to change." if shut else ""),
+                    + (f" {len(shut)} more, ₹{money(sum((s['proceeds'] for s in every if s['portfolio_id'] not in may), ZERO), 0)}, {'is' if len(shut) == 1 else 'are'} in a portfolio that is locked, or that is not yours to change." if shut else ""),
                     "Resolve", {"tab": "Unresolved"}))
     if blank := [h for h in held if h.source == "cost"]:
         one = len(blank) == 1
@@ -89,12 +90,7 @@ def _today(h_today: Decimal, value: Decimal) -> list[str]:
     return [signed(h_today, 0), percent(rate(h_today, value - h_today))]
 
 
-def _dated(columns: list[dict], when: str) -> list[dict]:
-    """The day the change is of, over its column: a Sunday's "Today" was Thursday's."""
-    return [{**c, "label": f"On {when}"} if c["k"] == "today" and when not in ("", "Today") else c for c in columns]
-
-
-def _accounts(desk: Desk, at: Scope, quotes: dict, value: Decimal, change: Decimal, r: dict, when: str) -> None:
+def _accounts(desk: Desk, at: Scope, quotes: dict, value: Decimal, change: Decimal, r: dict, session: date | None) -> None:
     rows = []
     for pid in desk.members(at):
         p, held = desk.portfolio(pid), desk.holdings(("portfolio", pid), quotes)
@@ -108,20 +104,20 @@ def _accounts(desk: Desk, at: Scope, quotes: dict, value: Decimal, change: Decim
             "cells": {"name": "Total", "value": money(value, 0), "today": _today(change, value), "gain": signed(r["gain"], 0),
                       "xirr": NONE if r["xirr"] is None else a_year(r["xirr"] * 100)}}
     with panel("over-accounts", "Portfolios", meta="Select one to view it alone"):
-        pressed = _table(_dated(_ACCOUNTS, when), rows, "over_accounts", foot)
+        pressed = _table(dated(_ACCOUNTS, session), rows, "over_accounts", foot)
     if pressed and pressed[1].isdigit():
         st.session_state["scope"] = ("portfolio", int(pressed[1]))
         st.rerun()
 
 
-def _largest(held: list[Holding], value: Decimal, when: str) -> None:
+def _largest(held: list[Holding], value: Decimal, session: date | None) -> None:
     top = sorted(held, key=lambda h: -h.value)[:_SHOWN]
     rows = [{"id": str(h.asset), "tone": {"today": tone(h.today), "gain": tone(h.gain)},
              "sort": {"part": float(h.value), "value": float(h.value), "today": float(h.today), "gain": float(h.gain)},
              "cells": {"name": [h.name, h.symbol], "part": f"{float(rate(h.value, value) or 0):.1f}%", "value": money(h.value, 0),
                        "today": _today(h.today, h.value) if h.prev is not None else NONE, "gain": [signed(h.gain, 0), percent(rate(h.gain, h.cost))]}} for h in top]
     with panel("over-largest", "Largest holdings", meta=f"{len(top)} of {len(held)}"):
-        pressed = _table(_dated(_LARGEST, when), rows, "over_largest")
+        pressed = _table(dated(_LARGEST, session), rows, "over_largest")
     _open(pressed)
 
 
@@ -160,15 +156,18 @@ def render(desk: Desk, at: Scope, quotes: dict, session: date | None, indices: d
         title("Overview", f"{len(held)} holding{'' if len(held) == 1 else 's'}" + (f" in {own} portfolios" if own > 1 else "") + f". On record since {begun:%d %b %Y}.")
     beside = " · ".join(f"{k} {percent(v)}".replace(" ", "\u00a0") for k, v in indices.items())
     render_kpi_strip([
-        dict(label="Current value", value=f"₹{money(value, 0)}", subtext=f"Cost ₹{money(cost, 0)}" if held else "Nothing is held"),
+        dict(label="Current value", value=f"₹{money(value, 0)}", subtext=f"Invested ₹{money(cost, 0)}" if held else "Nothing is held"),
         dict(label="Today" if when in ("", "Today") else f"Change on {when}", value=rupees(change) if priced else NONE, subtext=" · ".join(x for x in (percent(moves), beside) if x) if priced else "No prices",
              color_class=_colour(change) if priced else "neutral"),
         dict(label="Total gain", value=rupees(r["gain"]), subtext="Realised, unrealised and dividends", color_class=_colour(r["gain"])),
         dict(label="XIRR", value=NONE if r["xirr"] is None else a_year(r["xirr"] * 100), subtext="Annualised, since inception", color_class=_colour(r["xirr"] or 0)),
     ], max_cols=4, key="kpi-overview")
     _need(needs(desk, at, held, waits))
+    chart = st.container(key="over-worth")       # drawn last: past prices can take a while to come, and the rest need not wait for them
     if len(desk.members(at)) > 1 and at[0] != "strategy":
-        _accounts(desk, at, quotes, value, change, r, when)
+        _accounts(desk, at, quotes, value, change, r, session)
     elif held:
-        _largest(held, value, when)
+        _largest(held, value, session)
     _moves(held, when)
+    with chart:
+        worth.render(desk, at, begun, session, held)

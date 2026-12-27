@@ -26,8 +26,8 @@ _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
 _FALLS = [dict(k="from", label="From the peak of"), dict(k="low", label="Lowest on"), dict(k="back", label="Back at the peak"), dict(k="depth", label="Fell", num=True, keep=True),
           dict(k="index", label="The index, same days", num=True)]
 _MORE = [dict(k="name", label="Measure"), dict(k="mine", label="These holdings", num=True, keep=True), dict(k="index", label="The index", num=True)]
-_EACH = [dict(k="name", label="Holding"), dict(k="weight", label="Part, on average", num=True), dict(k="own", label="Its own return", num=True),
-         dict(k="part", label="Points", num=True, keep=True)]
+_EACH = [dict(k="name", label="Holding"), dict(k="weight", label="Average weight", num=True), dict(k="own", label="Return", num=True),
+         dict(k="part", label="Contribution", sub="Percentage points", num=True, keep=True)]
 
 
 # ── the address ──────────────────────────────────────────────────────────────────────────────────────────────────────

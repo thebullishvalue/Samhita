@@ -161,8 +161,8 @@ Seven places stand at the left, or behind ☰ on a phone:
 
 | Place | Answers |
 |---|---|
-| **Overview** | What is it all worth, what did today do, and what needs me? Press a portfolio to see it alone, a holding to open it |
-| **Holdings** | What is held? *Held · Sold out · All*; open a share for its transactions and its price. Grouped by kind, portfolio or person, with each one's part of the whole under its value; *Close all* leaves the groups alone |
+| **Overview** | What is it all worth, how did it get there, what did today do, and what needs me? Press a portfolio to see it alone, a holding to open it |
+| **Holdings** | What is held? *Held · Sold out · All*; open a share for its transactions and its price. Grouped by kind, portfolio or person, with each one's weight under its value; *Close all* leaves the groups alone |
 | **Performance** | What was earned (*Return*), and how rough is it (*Risk*)? |
 | **Transactions** | What was done, and when? |
 | **Reports** | Something to keep, send or file |
@@ -208,9 +208,9 @@ file asks once which column is which.
 
 *Update › Corporate actions* looks up the dividends, bonuses, splits and trusts' distributions that the NSE listed, for what each portfolio held the day before. Bring in every trade first.
 The first time reads every day since your first trade and takes up to a minute or two; after that it happens by itself, only for the days since. **Add all** approves what is listed, less what you **Leave out**.
-What is left out is not asked again, and stands under *Left out* to be brought back. *Undo* takes a run out, now or later under *Added before*. If a trade of the past is added or changed, the time since is looked through again.
+What is left out is not asked again, and stands under *Left out* to be brought back. *Undo* takes a run out, now or later under *Added earlier*. If a trade of the past is added or changed, the time since is looked through again.
 
-- **Rights and buybacks** are listed under *Only you can say*: **Enter it** if you took part, or say that it does not apply.
+- **Rights and buybacks** are listed under *Needs your entry*: **Enter it** if you took part, or say that it does not apply.
 - **Demergers and mergers** need the company's ratio and split of cost. *Enter one by hand* enters one once, for every portfolio that held the share.
 - **Tax deducted on dividends** is worked out where a portfolio asks for it: open the portfolio in *Settings*. Give all the accounts of one person the same *Person or company* there: the yearly limit is one for them all.
 

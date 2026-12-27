@@ -130,7 +130,7 @@ set-up painless: there is no separate set-up stage.
 | **Toolbar** | `Portfolio: name` · search · ⊕ · XIRR · Actions · Preferences · Reports | Acts on the chosen portfolio, group or entity |
 | **Asset tabs** | One for each asset class held | Scroll sideways; jump to that class |
 | **Table** | Section 5 | |
-| **Foot** | Net worth: invested, today's gain, unrealised gain, current value | Always in view |
+| **Foot** | Total: invested, today's gain, unrealised gain, current value | Always in view |
 
 On a phone the rail becomes a chooser at the top, and each row folds to name, value and gain, opening for the rest.
 

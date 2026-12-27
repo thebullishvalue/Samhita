@@ -290,8 +290,8 @@ def _users(desk: Desk) -> None:
         "name": [u["email"], " · ".join(x for x in ("You" if u["id"] == desk.user_id else "", state(u)) if x)], "role": _ROLE[u["role"]],
         "sees": reach(u)}, "dim": not u["active"]} for u in users]
     n = sum(u["active"] for u in users)
-    with panel("ledger-people", "Who may see and do what", meta=f"{n} {'person' if n == 1 else 'people'}", actions=add):
-        chosen = ledger_table([dict(k="name", label="Person"), dict(k="role", label="Type"), dict(k="sees", label="May", wrap=True)], [{"id": "all", "label": "", "cells": {}, "rows": rows}],
+    with panel("ledger-people", "People and access", meta=f"{n} {'person' if n == 1 else 'people'}", actions=add):
+        chosen = ledger_table([dict(k="name", label="Person"), dict(k="role", label="Type"), dict(k="sees", label="Access", wrap=True)], [{"id": "all", "label": "", "cells": {}, "rows": rows}],
                               key="set_people", search="Search people" if len(users) > 12 else "")
     if chosen:
         _ask(kind="set:user", id=int(chosen[1]))
@@ -347,7 +347,7 @@ def _user_form(desk: Desk, uid: int | None) -> None:
 # ── the heading of reports ───────────────────────────────────────────────────────────────────────────────────────────
 def _firm(desk: Desk) -> None:
     now = desk.settings()
-    with panel("form-firm", "The head of every report"), st.container(key="formbody-firm"), st.form("firm", border=False):
+    with panel("form-firm", "Report letterhead"), st.container(key="formbody-firm"), st.form("firm", border=False):
         st.caption("Printed in PDF and Excel. What is left empty is not printed.")
         firm = st.text_input("Name", now.get("firm", ""))
         address = st.text_input("Address", now.get("address", ""))
@@ -422,7 +422,7 @@ def _versions(desk: Desk) -> None:
 
     def copy() -> None:
         st.download_button("Download a copy", desk.copy(), f"Samhita {today():%Y-%m-%d}.db", "application/vnd.sqlite3", key="copy", on_click="ignore", help="The whole record in one file, to keep")
-    with panel("ledger-versions", "The record itself", meta=f"The latest {len(rows)} versions" if len(rows) > 1 else "", actions=copy):
+    with panel("ledger-versions", "Versions", meta=f"The latest {len(rows)} versions" if len(rows) > 1 else "", actions=copy):
         chosen = ledger_table([dict(k="on", label="Saved"), dict(k="what", label="With", keep=True), dict(k="back", label="", act=True, keep=True)], [{"id": "all", "label": "", "cells": {}, "rows": [
             {"id": str(i), "plain": True, "cells": {"on": when(v["at"]), "what": v["what"][:1].upper() + v["what"][1:], "back": "Bring back" if i else ""}} for i, v in enumerate(rows)]}],
             key="set_versions", fixed=True, tall=300, empty=kept[2] or "Earlier versions are not kept where this record is.")

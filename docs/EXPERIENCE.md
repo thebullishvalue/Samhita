@@ -132,6 +132,9 @@ Something else*. From a share's page it is already filled with that share.
 12. **Colour means one thing.** Green and red are gain and loss; blue can be pressed; amber needs you.
 13. **A page's figures are one statement.** One frame, divided by hairlines, the first figure leading; not a row of coloured cards. A panel is white from head to foot,
     and grey is kept for groups and totals. Amber is the only tinted box.
+14. **One thing has one name, on every page and in every report.** *Current value* is what is held at today's prices, and *Closing value* at the end of a past period. *Invested* is what the
+    holdings cost. *Weight* is a holding's part of the whole. *Purchases*, *Sales* and *Dividends* are the money in and out. *Unrealised*, *Realised* and *Total gain* are never just "gain" where
+    two could be meant. A table's last line is *Total*. A change in price is named after its day: *Today* only when it is today's.
 
 ---
 
@@ -144,14 +147,16 @@ Something else*. From a share's page it is already filled with that share.
 | 1 | Current value, large; today's change in rupees and per cent, beside the Nifty's | |
 | 2 | Total gain since the start, and XIRR | Performance |
 | 3 | **Needs attention**: at most three lines, each with its button. Gone when there is nothing | *Update*, at that step |
-| 4 | **Accounts**: each portfolio's value, today, gain, XIRR | Choosing one makes it the portfolio everywhere |
-| 5 | **What moved today**: the five largest effects in rupees, up and down | The share |
+| 4 | **Portfolio value**: one chart, the value of what was held beside what was invested in it, over 1, 3 or 5 years or all. Both lines move with a purchase or a sale; the space between is the unrealised gain | |
+| 5 | **Accounts**: each portfolio's value, today, gain, XIRR | Choosing one makes it the portfolio everywhere |
+| 6 | **What moved today**: the five largest effects in rupees, up and down | The share |
 
-With one portfolio chosen, *Accounts* gives way to its largest holdings. It fits one laptop screen, and is what the app opens on.
+With one portfolio chosen, *Accounts* gives way to its largest holdings. The figures and what needs attention are on the first screen, and the chart begins there. It is what the app opens on.
+The chart is drawn last, as past prices are read the first time they are asked for; nothing waits for it.
 
 ### Holdings — *what is held, and where is it concentrated?*
 
-One table, and no tabs. MProfit's six columns, unchanged, with net worth at the foot, and under each value its part of the whole. *Held · Sold out · All* in one box. A row opens the share.
+One table, and no tabs. MProfit's six columns, unchanged, with the total at the foot, and under each value its weight. *Held · Sold out · All* in one box. A row opens the share.
 
 Grouped, as MProfit's own list is, with a subtotal for each: *by kind* (single companies; broad market, sector and theme, overseas, gold and silver, and debt funds),
 *by portfolio*, *by person*, or not at all. *Close all* leaves the groups alone, and that is the allocation.
@@ -293,7 +298,7 @@ Nothing is lost. Every page, tab and button of 3.3.3, and its place.
 | **Import** · files, preview, columns, names, symbols | *Update* › Trades |
 | · Imports, Undo it | *Update* › Trades, in the row |
 | · Join two names | *Update* › Unresolved |
-| **Corporate actions** · From the exchange · By hand · Added before | *Update* › Corporate actions |
+| **Corporate actions** · From the exchange · By hand · Added earlier | *Update* › Corporate actions |
 | **Reports** · 24 reports, their choices | Reports |
 | · Saved settings · Report log | Reports, *Used lately*; the report's own menu |
 | · Excel, PDF, CSV, Batch | Download |

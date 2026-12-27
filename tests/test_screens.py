@@ -23,14 +23,14 @@ def test_rupees_are_grouped_the_indian_way():
 
 
 def test_the_excel_report_keeps_a_name_that_looks_like_a_formula():
-    table = (["Asset name", "Value"], [["=1+1", 10.5], ["Net worth", 10.5]])
+    table = (["Asset name", "Value"], [["=1+1", 10.5], ["Total", 10.5]])
     book = openpyxl.load_workbook(io.BytesIO(reports.excel("Portfolio summary", ["Family: One"], {}, table, ["@", "#,##0.00"])))
     cells = [c for row in book.active.iter_rows() for c in row if c.value == "=1+1"]
     assert cells and cells[0].data_type == "s"
 
 
 def test_the_pdf_report_is_a_pdf_even_with_markup_in_a_name():
-    table = (["Asset name", "Value"], [["A & <b>B", 10.5], ["Net worth", 10.5]])
+    table = (["Asset name", "Value"], [["A & <b>B", 10.5], ["Total", 10.5]])
     assert reports.pdf("Portfolio summary", ["Family: One"], {"firm": "R&D <Co>"}, table, [0, 2]).startswith(b"%PDF")
 
 

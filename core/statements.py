@@ -74,10 +74,10 @@ def summary(held: list[Holding]) -> Report:
     rows = [[h.name, h.qty, h.average, h.cost, h.price, h.today if known(h) else None, _rate(h.today, h.value - h.today) if known(h) else None,
              h.gain, _rate(h.gain, h.cost), h.value] for h in held]
     cost, value, day = (sum((getattr(h, k) for h in held), ZERO) for k in ("cost", "value", "today"))
-    rows.append(["Net worth", None, None, cost, None, day, _rate(day, value - day), value - cost, _rate(value - cost, cost), value])
-    return Report("Portfolio summary", ["Asset name", "Quantity", "Avg. pur. price", "Amt. invested", "Curr. price", "Today's gain", "Today's gain %",
-                                        "Overall gain", "Overall gain %", "Current value"], rows, [0, 0, *[2] * 8],
-                  signed={"Today's gain", "Today's gain %", "Overall gain", "Overall gain %"})
+    rows.append(["Total", None, None, cost, None, day, _rate(day, value - day), value - cost, _rate(value - cost, cost), value])
+    return Report("Portfolio summary", ["Asset name", "Quantity", "Average price", "Invested", "Price", "Day's gain", "Day's gain %",
+                                        "Unrealised gain", "Unrealised gain %", "Current value"], rows, [0, 0, *[2] * 8],
+                  signed={"Day's gain", "Day's gain %", "Unrealised gain", "Unrealised gain %"})
 
 
 def _prices(held: list[Holding]) -> dict[int, Decimal]:
@@ -184,7 +184,7 @@ def notes(desk: Desk, at: Scope, since: date, until: date, charges: bool) -> Rep
     if charges:
         rows = [r for r in rows if r[-1]]
     rows.append(["Total", None, "", "", *(sum((r[i] for r in rows), ZERO) for i in range(4, 4 + len(cols) + charges))])
-    head = ["Brokerage", "STT", "Stamp duty", "GST", "Transaction charges", "Other", "In all"] if charges else ["Purchases", "Sales", "Brokerage",
+    head = ["Brokerage", "STT", "Stamp duty", "GST", "Transaction charges", "Other", "Total"] if charges else ["Purchases", "Sales", "Brokerage",
                                                                                                              "Charges in cost", "Net"]
     return Report("Contract note charges" if charges else "Contract notes", ["Portfolio", "Date", "Broker", "Contract note", *head], rows,
                   [0, 0, 0, 0, *[2] * len(head)], signed=set() if charges else {"Net"}, dated="period",
@@ -257,7 +257,7 @@ def gains_summary(desk: Desk, at: Scope, since: date, until: date, how: Choice) 
     names = [n for _, n in tax.PERIODS]
     limit = {tax.allowance(y) for y in years}
     note = f"Long-term gains on equity bear no tax up to ₹{'1,25,000' if limit == {Decimal(125000)} else '1,00,000 a year until March 2024, and ₹1,25,000 since' if len(limit) > 1 else '1,00,000'} in a year, across all of a person's accounts." if how.equity else ""
-    return Report("Capital gains summary", ["Gain", "Rate", "Section", *names, "In all"], rows, [0, 0, 0, *[2] * 6], signed={*names, "In all"},
+    return Report("Capital gains summary", ["Gain", "Rate", "Section", *names, "Total"], rows, [0, 0, 0, *[2] * 6], signed={*names, "Total"},
                   dated="period", note=note + _unknown(every, desk.assets()))
 
 
@@ -390,16 +390,16 @@ def profit(desk: Desk, at: Scope, since: date, until: date, held: list[Holding])
     rows.sort(key=lambda r: r[0].casefold())
     if rows:
         rows.append(["Total", *(sum((r[i] for r in rows), ZERO) for i in range(1, 5))])
-    return Report("Profit and loss summary", ["Asset name", "Realised", "Income", "Unrealised at the end", "In all"], rows, [0, 2, 2, 2, 2],
-                  signed={"Realised", "Unrealised at the end", "In all"}, dated="period",
-                  note="Realised gains and income are the period's. The unrealised gain is all of it, since each purchase.")
+    return Report("Profit and loss summary", ["Asset name", "Realised gain", "Dividends", "Unrealised gain at the end", "Total"], rows, [0, 2, 2, 2, 2],
+                  signed={"Realised gain", "Unrealised gain at the end", "Total"}, dated="period",
+                  note="Realised gains and dividends are the period's. The unrealised gain is all of it, since each purchase.")
 
 
 def valuation(held: list[Holding]) -> Report:
     value = sum((h.value for h in held), ZERO)
     rows = [[h.name, h.qty, h.price, h.value, _rate(h.value, value)] for h in held]
     rows.append(["Total", None, None, value, None])
-    return Report("Historical valuation", ["Asset name", "Quantity", "Price", "Value", "Part of the whole %"], rows, [0, 0, 2, 2, 2])
+    return Report("Historical valuation", ["Asset name", "Quantity", "Price", "Value", "Weight %"], rows, [0, 0, 2, 2, 2])
 
 
 def stock_in_trade(desk: Desk, at: Scope, until: date, held: list[Holding]) -> Report:

@@ -18,7 +18,7 @@ from views.common import (NONE, a_year, go, measure, money, nothing_yet, percent
 
 _MOST = 5
 _COLUMNS = [dict(k="name", label="Name"), dict(k="opening", label="Opening value", num=True), dict(k="inflow", label="Purchases", num=True),
-            dict(k="outflow", label="Sales", num=True), dict(k="income", label="Income", num=True), dict(k="gain", label="Gain", num=True, keep=True),
+            dict(k="outflow", label="Sales", num=True), dict(k="income", label="Dividends", num=True), dict(k="gain", label="Gain", num=True, keep=True),
             dict(k="rate", label="Return", num=True), dict(k="closing", label="Closing value", num=True)]
 
 
@@ -111,7 +111,7 @@ def _return(desk: Desk, at: Scope, x: pf.Line, since: date, until: date, begun: 
     first = lines[0] if lines else None
     render_kpi_strip([
         dict(label="Total gain", value=rupees(x.gain), subtext=f"{percent(x.percent)} of purchases", color_class=_colour(x.gain)),
-        dict(label="Return", value=a_year(rate), subtext="XIRR, annualised" if how == "XIRR" else "Over the period, not annualised", color_class=_colour(rate)),
+        dict(label="XIRR" if how == "XIRR" else "Return", value=a_year(rate), subtext="Annualised" + (", since inception" if since <= begun and until >= today() else "") if how == "XIRR" else "Over the period, not annualised", color_class=_colour(rate)),
         dict(label=f"Against {first[0]}", value=rupees(first[4]), subtext=f"Same cash flows returned {a_year(first[2]) if how == 'XIRR' else percent(first[2])}", color_class=_colour(first[4]))
         if first else dict(label="Against an index", value=NONE, subtext="None could be read" if silent else "None is chosen"),
         dict(label="Realised gain", value=rupees(x.realised), subtext="On what was sold", color_class=_colour(x.realised)),
@@ -130,7 +130,7 @@ def _return(desk: Desk, at: Scope, x: pf.Line, since: date, until: date, begun: 
             _indices(x, lines, rate, how)
         said = f" {', '.join(silent)}: no history for these days, or its source did not answer." if silent else ""
         if lines or said:
-            st.caption(("Every rupee put in or taken out, on its own day, as if it had gone into the index. An index leaves out its dividends, about 1% to 1.5% a year for a broad one; "
+            st.caption(("Every purchase and sale, on its own day, as if made in the index. An index leaves out its dividends, about 1% to 1.5% a year for a broad one; "
                         "yours are counted." if lines else "") + said)
 
 
@@ -195,18 +195,19 @@ def _parts(desk: Desk, at: Scope, some: list[pf.Piece], since: date, until: date
     quiet(desk, *notes)
     foot = _cells("Total", pf.together(some, since, until), yearly)
     with panel("perf-parts", f"By {by.lower()}", context=f"{since:%d %b %Y} to {until:%d %b %Y}", meta=f"{len(rows)} line{'' if len(rows) == 1 else 's'}"):
-        chosen = ledger_table([c for c in _COLUMNS if c["k"] != "opening" or any(r["sort"]["opening"] for r in rows)], [{"id": "all", "label": "", "cells": {}, "rows": rows}], key=f"perf_{by}", foot=foot, search="Search" if len(rows) > 12 else "",
+        chosen = ledger_table([{**c, "label": {"name": by, "closing": "Current value" if until >= today() else "Closing value"}.get(c["k"], c["label"])} for c in _COLUMNS
+                               if c["k"] != "opening" or any(r["sort"]["opening"] for r in rows)], [{"id": "all", "label": "", "cells": {}, "rows": rows}], key=f"perf_{by}", foot=foot, search="Search" if len(rows) > 12 else "",
                               empty="Nothing was held in these days.")
     if any(p.moves for p in some) and by in ("Share", "Portfolio"):
-        st.caption("Shares that moved to another portfolio, or changed in a merger or demerger, count as taken out of one line and put into the other" +
+        st.caption("Shares that moved to another portfolio, or changed in a merger or demerger, count as a sale from one line and a purchase in the other" +
                    (", at that day's price." if told.worth and since > min(p.first for p in some) else ", at what they cost."))
     if chosen and by == "Share" and chosen[1].isdigit():
         go("holdings", holding=int(chosen[1]), tab_share="Overview")
 
 
 def _told(rows: list[dict], between: str) -> str:
-    """Which brought the most, and which cost the most; ``rows`` from the best to the worst."""
+    """Which contributed the most, and which detracted the most; ``rows`` from the best to the worst."""
     up, down = [r for r in rows if tone(r["sort"]["gain"]) > 0], [r for r in rows if tone(r["sort"]["gain"]) < 0]
     said = [f"{escape(r['cells']['name'])} {word} the most, ₹{money(abs(r['sort']['gain']), 0)}" for some, r, word in
-            ((up, up[0] if up else None, "brought"), (down, down[-1] if down else None, "cost")) if some]
+            ((up, up[0] if up else None, "contributed"), (down, down[-1] if down else None, "detracted")) if some]
     return (f"{'; '.join(said)}, {between}. " if said else "") + (f"{len(up)} gained and {len(down)} lost." if len(rows) > 1 else "")

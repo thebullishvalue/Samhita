@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.1.0] - 2026-12-27
+### Added
+- **Portfolio value on Overview: one chart over 1, 3 or 5 years, or all.** What was held on each day at that day's closing price, beside what was invested in it; the space between the lines is the
+  unrealised gain. A year is drawn by week ends and more by month ends. It ends on the very figures at the head of the page. The past prices are read once, after the rest of the page is up. A day the
+  exchange does not answer for is a gap, not a zero, and what has no price stands at cost and is named.
+### Changed
+- **One thing has one name on every page and in every report.** *Cost* and *Invested* are *Invested*; *Net worth* at the foot of Holdings is *Total*; *Income* is *Dividends*; *Put in* and *Taken out* are
+  *Purchases* and *Sales*; *Of the whole* is *Weight*. *Closing value* is said only of a period that has ended.
+- *Needs your entry*, *Added earlier*, *Differences*, *Purchases still held*, *People and access*, *Report letterhead* and *Versions* replace headings in home-made words.
+- *Performance* calls its yearly return XIRR, as Overview does.
+### Fixed
+- Holdings and a share's page said *Today* over a change that was of an earlier day. They name the day, as Overview does; so does the Excel file.
+- Overview stopped with an error when the source of Sensex and Nifty did not answer. Now they are left out, and the rest is shown.
+- In market hours the prices of a page left open are read again by themselves, on Overview, Holdings and Performance, and never while a form is open. They had not been since 3.1.
+- The header gave today's date when no prices could be read. It says *No prices*.
+- The amount in *Needs attention* and the one in Performance differed by what is in a locked portfolio, and neither said so. Overview now gives that part too.
+
 ## [v5.0.0] - 2026-12-27
 ### Changed
 - **One typeface.** Figures stood in a programmer's typeface beside words in another, on every row. All of it is Inter now, with figures of one width, so columns still line up. The

@@ -374,6 +374,15 @@ def period(desk: Desk, at: Scope, key: str, left, right, start: str = "This fina
 
 
 @st.cache_data(show_spinner=False, max_entries=40, ttl=86400)
+def day_of(session: date | None) -> str:
+    """What the last change in price is named after: a Sunday's "Today" was Friday's."""
+    return "Today" if session in (None, today()) else f"On {session:%d %b}"
+
+
+def dated(columns: list[dict], session: date | None) -> list[dict]:
+    return [{**c, "label": day_of(session)} if c["k"] == "today" else c for c in columns]
+
+
 def exchange_day(d: date):
     from core import market
     return market.last_session(d)

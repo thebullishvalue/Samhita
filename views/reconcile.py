@@ -140,7 +140,7 @@ def _differs(desk: Desk, off: dict[int, dict], label) -> None:
             rows.append({"id": key, "plain": True, "when": why, "sort": {"here": float(r[2]), "there": float(r[3]), "by": float(r[4])},
                          "cells": {"name": r[0], "why": why, "here": count(r[2]), "there": count(r[3]), "by": ("+" if r[4] > 0 else "\u2212") + count(abs(r[4])), "do": press}})
         groups.append({"id": str(pid), "label": label(pid), "rows": rows, "cells": {"name": [label(pid), f"on {c['day']:%d %b %Y}"]}})
-    with panel("rec-off", "What differs", meta=str(len(do))):
+    with panel("rec-off", "Differences", meta=str(len(do))):
         pressed = ledger_table(_OFF, groups, key="rec_off")
     if pressed and pressed[1] in do:
         follow(do[pressed[1]])

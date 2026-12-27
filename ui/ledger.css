@@ -188,8 +188,8 @@ iframe[srcdoc*="sidebar-popover-guard"] { visibility: hidden; }
 /* While a share's prices are awaited, the page it was opened from does not linger beneath it. */
 .stApp:has(.st-key-share-wait) [class*="st-key-page-"] :is([data-testid="stElementContainer"][data-stale="true"], [class*="st-key-panel-"]:not(:has([data-stale="false"]))) { display: none !important; }
 .st-key-share-facts [data-testid="stMarkdownContainer"] { margin: 0 !important; }
-.st-key-share-price .modebar-container { display: none !important; }      /* the window is chosen above it */
-.st-key-share-price [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(.stPlotlyChart) { padding-top: 0 !important; }      /* nor is a row kept for it on a touch screen */
+:is(.st-key-share-price, .st-key-over-worth) .modebar-container { display: none !important; }      /* the window is chosen above it */
+:is(.st-key-share-price, .st-key-over-worth) [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(.stPlotlyChart) { padding-top: 0 !important; }      /* nor is a row kept for it on a touch screen */
 @media (max-width: 768px) {
     .st-key-ledger-back { flex-wrap: wrap !important; justify-content: space-between; margin-bottom: 0; row-gap: 2px !important; }
     .st-key-ledger-back > [data-testid="stLayoutWrapper"]:has(> .st-key-share-facts) { order: 3; flex: 1 0 100% !important; }
@@ -415,3 +415,6 @@ html body .stApp :is([data-testid^="stBaseButton-secondary"], [data-testid^="stB
 .app-footer { border-top: 0; margin-top: var(--s6); }
 .app-footer .content { letter-spacing: 0; }
 @media print { html body [class*="st-key-kpi-"] { break-inside: avoid; } }
+
+/* The chart of value: while past prices are read its place is already as high as it will be, so nothing under it moves. */
+.worth-wait { min-height: 270px; display: grid; place-items: center; }

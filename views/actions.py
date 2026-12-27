@@ -285,7 +285,7 @@ _HAND_MENU = [dict(id="do", label="Enter it"), dict(id="skip", label="It does no
 
 
 def _hand(desk: Desk, rows: list[Due]) -> None:
-    with panel("ca-hand", "Only you can say", context="The list gives no figures", meta=str(len(rows))):
+    with panel("ca-hand", "Needs your entry", context="The list gives no figures", meta=str(len(rows))):
         pressed = ledger_table(_HAND, [{"id": "all", "label": "", "cells": {}, "rows": _rows(desk, rows, ("Enter it", ""))}], key="ca_hand", menu=_HAND_MENU,
                                search="Search these" if len(rows) > 12 else "", tall=400)
     st.caption("Rights and buybacks count only if you took part. For a demerger or merger the company publishes the ratio and the split of cost.")
@@ -433,7 +433,7 @@ def _before(desk: Desk) -> None:
         return
     rows = [{"id": str(r["id"]), "plain": True, "sort": {"n": r["added"]}, "cells": {
         "name": [r["what"], f"{when(r['at'])} · {r['email'] or 'someone since removed'}"], "n": f"{r['added']:,}", "do": "Undo"}} for r in tasks]
-    with panel("ca-tasks", "Added before", meta=str(len(rows))):
+    with panel("ca-tasks", "Added earlier", meta=str(len(rows))):
         pressed = ledger_table(_TASKS, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="ca_tasks", tall=260)
     if pressed and pressed[0] == "do":
         st.session_state["_dialog"] = {"kind": "undo", "what": "task", "id": int(pressed[1])}

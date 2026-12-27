@@ -291,6 +291,49 @@ def whole(desk: Desk, at: Scope, since: date, until: date, told: Told) -> list[P
     return pieces(desk, at, since, until, told.held(since - timedelta(days=1)) if early else [], told.held(until), told.worth if early else None)
 
 
+@dataclass
+class Stood:
+    """What a day's holdings were worth and had cost, with what stood at cost for want of a price."""
+    day: date
+    value: Decimal
+    cost: Decimal
+    at_cost: dict[int, Decimal] = field(default_factory=dict)
+
+
+#: How long a share's last known close speaks for it on days it did not trade.
+_SPEAKS = timedelta(days=35)
+
+
+def history(desk: Desk, at: Scope, days: Iterable[date], close: Callable[[int, date], Decimal | None]) -> list[Stood]:
+    """Value and cost of what was held on each day, from the closes as they were then, so with the quantities of then."""
+    days, assets = sorted(set(days)), desk.assets()
+    held = [engine.stood(desk.txns(p), days, not desk.portfolio(p)["trading"]) for p in desk.members(at)]
+    changed: dict[int, set[date]] = defaultdict(set)        # a close from before a split or bonus is not this share's price any more
+    for p in desk.members(at):
+        for t in desk.txns(p):
+            if t.kind in ("SPLIT", "BONUS"):
+                changed[t.asset].add(t.date)
+    by_hand = {a: [(d, v) for d, v in desk.prices(a) if d != engine.FAIR_DAY] for a in {a for book in held for some in book.values() for a in some} if a in assets}
+    last: dict[int, tuple[date, Decimal]] = {}
+    out = []
+    for d in days:
+        x = Stood(d, ZERO, ZERO)
+        for book in held:
+            for a, (qty, cost) in book[d].items():
+                if (price := close(a, d)) is not None:
+                    last[a] = d, price
+                elif a in last and d - last[a][0] <= _SPEAKS and not any(last[a][0] < c <= d for c in changed[a]):
+                    price = last[a][1]
+                else:
+                    price = next((v for on, v in by_hand.get(a, ()) if on <= d), None)         # the latest first
+                x.cost += cost
+                x.value += cost if price is None else qty * price
+                if price is None:
+                    x.at_cost[a] = x.at_cost.get(a, ZERO) + cost
+        out.append(x)
+    return out
+
+
 def _r(v: Decimal | float | None) -> Decimal | None:
     return None if v is None else Decimal(str(round(float(v), 2)))
 
@@ -325,15 +368,15 @@ def review(desk: Desk, at: Scope, since: date, until: date, told: Told) -> Repor
             rows += [row(f"\u2003{n}", x) for n, x in gather(desk, part, INSIDE[told.by], told.kind).items()]
     if rows:
         rows.append(row("Total", some))
-    return Report("Advanced performance review", [told.by, "Kind", "Part of the whole %", "First bought", "Return %", f"{beside_name} %", "Return type", "Invested",
+    return Report("Advanced performance review", [told.by, "Kind", "Weight %", "First bought", "Return %", f"{beside_name} %", "Return type", "Invested",
                                                   "Current value", "Quantity", "Average price", "Price", "Money in", "Money out", "Net money in", "Gain", "Gain %",
-                                                  "Realised", "Unrealised", "Income"], rows, [0, 0, 2, 0, 2, 2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 2, 0, 0, 0],
-                  signed={"Return %", f"{beside_name} %", "Gain", "Gain %", "Realised", "Unrealised"}, dated="period", strong=strong,
-                  note="Rupees are whole. Money in counts what stood at the start; money out counts income. " + _ABOUT)
+                                                  "Realised gain", "Unrealised gain", "Dividends"], rows, [0, 0, 2, 0, 2, 2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 2, 0, 0, 0],
+                  signed={"Return %", f"{beside_name} %", "Gain", "Gain %", "Realised gain", "Unrealised gain"}, dated="period", strong=strong,
+                  note="Rupees are whole. Money in counts what stood at the start; money out counts dividends. " + _ABOUT)
 
 
 _ABOUT = "The index is given the same money on the same days, and has no dividends in it."
-_WITHIN = " What a merger, demerger or transfer moved from one line to another is put in and taken out there, and not in the total."
+_WITHIN = " What a merger, demerger or transfer moved from one line to another counts as a purchase or a sale there, and not in the total."
 
 
 def snapshot(desk: Desk, at: Scope, since: date, until: date, told: Told) -> Report:
@@ -349,8 +392,8 @@ def snapshot(desk: Desk, at: Scope, since: date, until: date, told: Told) -> Rep
     rows = [row(name, part) for name, part in gather(desk, some, told.by, told.kind).items()]
     if rows:
         rows.append(row("Total", some))
-    return Report("Advanced performance snapshot", [told.by, "Opening value", "Put in", "Taken out", "Income", "Closing value", "Gain", "Gain %", "Return %", "Return type",
-                                                    index, "Part of the whole %"], rows, [0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 2, 2],
+    return Report("Advanced performance snapshot", [told.by, "Opening value", "Purchases", "Sales", "Dividends", "Closing value", "Gain", "Gain %", "Return %", "Return type",
+                                                    index, "Weight %"], rows, [0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 2, 2],
                   signed={"Gain", "Gain %", "Return %", index}, dated="period", note=_ABOUT + (_WITHIN if rows and any(
                       abs(sum((r[c] for r in rows[:-1]), ZERO) - rows[-1][c]) > 1 for c in (2, 3)) else ""))
 
@@ -368,7 +411,7 @@ def yearly_returns(desk: Desk, at: Scope, until: date, told: Told, every: bool) 
     if rows:
         x = together([p for p in some if every or p.qty], since, until)
         rows.append(["Total", x.first, None, x.inflow, x.outflow + x.income, x.closing, x.gain, _r(x.percent), _r(x.xirr), _r(beside(x, told.measure, True))])
-    return Report("Annualised return (XIRR)", ["Asset name", "First bought", "Quantity", "Put in", "Taken out, with income", "Current value", "Gain", "Gain %", "XIRR %", index],
+    return Report("Annualised return (XIRR)", ["Asset name", "First bought", "Quantity", "Purchases", "Sales and dividends", "Current value", "Gain", "Gain %", "XIRR %", index],
                   rows, [0, 0, 0, 2, 2, 2, 2, 2, 2, 2], signed={"Gain", "Gain %", "XIRR %", index},
                   note="XIRR is a yearly rate, also for what was bought less than a year ago. " + _ABOUT)
 
@@ -403,6 +446,6 @@ def many_detailed(desk: Desk, at: Scope, periods: list[tuple[str, date, date]], 
         x = together(some, since, until)
         rate, how = x.rate(told.yearly)
         rows.append([name, since, until, x.opening, x.inflow, x.outflow, x.inflow - x.outflow, x.income, x.closing, x.gain, _r(rate), _r(beside(x, told.measure, told.yearly)), how])
-    return Report("Multi-period returns, detailed", ["Period", "From", "To", "Opening value", "Put in", "Taken out", "Net put in", "Income", "Closing value", "Gain", "Return %",
+    return Report("Multi-period returns, detailed", ["Period", "From", "To", "Opening value", "Purchases", "Sales", "Net purchases", "Dividends", "Closing value", "Gain", "Return %",
                                                      index, "Return type"], rows, [0, 0, 0, *[2] * 9, 0], total=False, signed={"Gain", "Return %", index},
                   dated="period", note=_ABOUT)
