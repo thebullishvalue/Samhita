@@ -8,9 +8,9 @@ from decimal import Decimal
 import streamlit as st
 
 from core import indices
-from core.ledger import Desk
+from core.ledger import Desk, EntryError
 from ui.ledger_table import ledger_table
-from views.common import apart, attempt, card, delete_box, settled, today
+from views.common import apart, attempt, card, delete_box, family_box, settled, today
 from views.portfolio import _k
 
 _HALF = 400                 # two tables stand side by side; one folds as on a phone only when it is narrower than this
@@ -50,7 +50,7 @@ def strategy_form(desk: Desk, sid: int | None) -> None:
     r = desk.strategy(sid) if sid else {}
     k = _k(f"sf_{sid or 'new'}") + "_"
     may = {f["id"]: f["name"] for f in desk.families() if desk.can_family(f["id"], "write")}
-    family = r.get("family_id") or (st.selectbox("Family", list(may), format_func=may.get, key=k + "family") if len(may) > 1 else next(iter(may)))
+    family = r.get("family_id") or family_box(desk, may, k + "family")
     name = st.text_input("Name", r.get("name", ""), key=k + "name", placeholder="Such as Retirement")
     kind = settled(k + "kind", ("Strategy", "Goal"), "Goal" if r.get("goal") else "Strategy")
     st.segmented_control("Kind", ("Strategy", "Goal"), key=k + "kind")
@@ -58,6 +58,8 @@ def strategy_form(desk: Desk, sid: int | None) -> None:
         st.caption("Then choose the purchases and sales that belong to it. Dividends, bonuses and splits follow the shares. The portfolios do not change.")
     if st.button("Save", type="primary", width="stretch"):
         def work():
+            if family is None:
+                raise EntryError("Choose a family.")
             key = desk.save_strategy(family, name, kind == "Goal", sid)
             if not sid:                             # nothing belongs to it yet: that comes next
                 _ask(kind="set:lines", id=key)

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.2.5] - 2026-12-27
+### Fixed
+- **No form answers for you.** What had an answer in it before it was asked, and could be saved unread, now asks:
+  - *Transfer to another portfolio* began with the first of the others in *To*;
+  - *Split* began at 5 for 1;
+  - *Any other* transaction began as an *IPO allotment*;
+  - a new strategy, goal or group went to the first family, where there are more. It takes the one on screen, or asks.
+
 ## [v5.2.4] - 2026-12-27
 ### Fixed
 - **A contract note's *Sell*, pressed twice, was entered as a purchase.** No side was marked, and the line counted as *Buy*. A pressed side now stays, until the other is pressed.

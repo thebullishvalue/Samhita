@@ -742,6 +742,8 @@ _BY_HAND = ["IPO", "RIGHTS", "OPENING", "BONUS", "SPLIT", "DIVIDEND", "DISTRIBUT
             "INSTALMENT", "CAPITAL_RETURN", "WRITE_OFF"]
 
 
+_OUTSIDE = 0            # where shares go that no portfolio here receives
+
 #: What was saved, where the kind's own name is no noun.
 _SAID = {"TRANSFER_OUT": "Transfer", "WRITE_OFF": "Write-off"}
 
@@ -749,7 +751,9 @@ _SAID = {"TRANSFER_OUT": "Transfer", "WRITE_OFF": "Write-off"}
 @st.dialog("Add a transaction")
 def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | None = None) -> None:
     pid = _place(desk, at, _k("oth_pid"))
-    kind = st.selectbox("Kind", _BY_HAND, index=_BY_HAND.index(kind) if kind in _BY_HAND else 0, format_func=KINDS.get, key=_k("oth_kind"))
+    kind = st.selectbox("Kind", _BY_HAND, index=_BY_HAND.index(kind) if kind in _BY_HAND else None, format_func=KINDS.get, placeholder="Choose", key=_k("oth_kind"))
+    if kind is None:
+        return
     name = _pick(desk, "Share", _k("oth_asset"), asset)
     day = st.date_input("Record date" if kind in ("BONUS", "SPLIT", "DEMERGER", "MERGER") else "Date", value=on or today(), max_value=today(),
                         min_value=date(1950, 1, 1), key=_k("oth_day"), format="DD/MM/YYYY")
@@ -761,7 +765,7 @@ def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | 
         given = {"qty": st.text_input("Shares received", key=_k("oth_qty"))}
     elif kind == "SPLIT":
         a, b = st.columns(2)
-        new, old = a.text_input("New shares", "5", key=_k("oth_new")), b.text_input("for every old", "1", key=_k("oth_old"))
+        new, old = a.text_input("New shares", key=_k("oth_new"), placeholder="Such as 5"), b.text_input("for every old", key=_k("oth_old"), placeholder="Such as 1")
         given = {"new": new, "old": old}
     elif kind in ("DIVIDEND", "DISTRIBUTION"):
         a, b = st.columns(2, vertical_alignment="bottom")
@@ -774,7 +778,8 @@ def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | 
         given = {"qty": st.text_input("Quantity", key=_k("oth_qty"))}
         others = [p for p in writable(desk) if p["id"] != pid]
         names, families = {p["id"]: p["name"] for p in others}, {p["id"]: p["family"] for p in others}
-        given["to"] = st.selectbox("To", [*names, None], format_func=apart([*names, None], lambda x: names.get(x, "Someone outside Samhita, or a gift"), lambda x: families.get(x, "")), key=_k("oth_to"),
+        places = [*names, _OUTSIDE]
+        given["to"] = st.selectbox("To", places, index=None, placeholder="Choose", format_func=apart(places, lambda x: names.get(x, "Someone outside Samhita, or a gift"), lambda x: families.get(x, "")), key=_k("oth_to"),
                                    help="The shares keep their first purchase dates and cost.")
     if kind in ("DEMERGER", "MERGER"):
         given["other"] = _pick(desk, "New share", _k("oth_other"))
@@ -788,7 +793,13 @@ def _other_form(desk: Desk, at: Scope, kind: str, asset: int | None, on: date | 
             st.error("Choose a portfolio and a share.")
             return
 
+        if kind == "TRANSFER_OUT" and given["to"] is None:         # the first of them was chosen unasked
+            st.error("Choose where they go.")
+            return
+
         def work():
+            if kind == "TRANSFER_OUT" and given["to"] == _OUTSIDE:
+                given["to"] = None
             if kind == "SPLIT":
                 new, old = dec(given.pop("new")), dec(given.pop("old"))
                 given["ratio"] = new / old if old else 0

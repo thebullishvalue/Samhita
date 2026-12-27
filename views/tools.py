@@ -14,7 +14,7 @@ from core.store import StoreError
 from ui.components import panel_foot
 from ui.ledger_table import ledger_table
 from views import gate, marks
-from views.common import attempt, card, delete_box, go, n_of, nothing_yet, settled, tabs, title, today, when
+from views.common import attempt, card, delete_box, family_box, go, n_of, nothing_yet, settled, tabs, title, today, when
 from views.portfolio import _k, _md
 
 
@@ -237,13 +237,15 @@ def _group_form(desk: Desk, gid: int | None) -> None:
     k = _k(f"gr_{gid or 'new'}") + "_"
     may = {f["id"]: f["name"] for f in desk.families() if desk.can_family(f["id"], "write")}
     g = next((g for f in may for g in desk.groups(f) if g["id"] == gid), {})
-    family = g.get("family_id") or (st.selectbox("Family", list(may), format_func=may.get, key=k + "family") if len(may) > 1 else next(iter(may)))
-    names = {p["id"]: p["name"] for p in desk.portfolios(family)}
+    family = g.get("family_id") or family_box(desk, may, k + "family")
+    names = {p["id"]: p["name"] for p in desk.portfolios(family)} if family else {}
     name = st.text_input("Name", g.get("name", ""), key=k + "name")
     members = st.multiselect("Portfolios in it", list(names), default=[m for m in g.get("members", []) if m in names], format_func=names.get, placeholder="Choose", key=f"{k}in_{family}")
     mark = marks.benchmark_box(desk, "group", gid, family, k + "mark") if gid else ""
     if st.button("Save", type="primary", width="stretch"):
         def work():
+            if family is None:
+                raise EntryError("Choose a family.")
             key = desk.save_group(family, name, members, gid)
             if gid and mark != desk.benchmarks().get(("group", gid), ""):
                 desk.set_benchmark("group", gid, mark)

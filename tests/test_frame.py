@@ -261,3 +261,13 @@ def test_no_row_of_buttons_answers_for_the_reader_when_none_is_marked():
                 found += 1
                 assert "default" not in given, f"{f.name}:{n.lineno}"
     assert found >= 9
+
+
+def test_a_thing_is_made_in_the_family_on_screen_and_asked_for_where_none_is(browser):
+    seen = {}
+    browser.selectbox = lambda label, options, index, **k: seen.update(index=index) or (None if index is None else options[index])
+    desk, may = SimpleNamespace(portfolio=lambda p: {"family_id": 2}), {1: "Rao", 2: "Iyer"}
+    assert common.family_box(desk, {1: "Rao"}, "k") == 1 and not seen
+    for at, family in ((("family", 2), 2), (("portfolio", 9), 2), (("all", 0), None), (("family", 5), None)):
+        browser.session_state["scope"] = at
+        assert common.family_box(desk, may, "k") == family

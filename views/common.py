@@ -308,6 +308,15 @@ def plain_table(rows: list[dict[str, str]], key: str, *, tall: int = 360, fold: 
             {"id": str(n), "plain": True, "cells": {str(i): str(r.get(h, "")) for i, h in enumerate(heads)}} for n, r in enumerate(rows)]}], key=f"plain_{key}", fixed=True, tall=tall, fold=fold)
 
 
+def family_box(desk: Desk, may: dict[int, str], key: str) -> int | None:
+    """The family that a thing is made in: the one on screen, else asked for."""
+    if len(may) == 1:
+        return next(iter(may))
+    at = st.session_state.get("scope") or ("", 0)
+    now = scope_family(desk, at) if at[0] in ("family", "portfolio", "group", "strategy") else None      # of all of them, none is meant
+    return st.selectbox("Family", list(may), index=list(may).index(now) if now in may else None, format_func=may.get, placeholder="Choose", key=key)
+
+
 def nothing_yet(desk: Desk, at: Scope | None) -> None:
     """For any page about a portfolio, a group or a strategy that holds no transaction, or before there is any (None): why, and the button that fills it."""
     from ui.components import render_empty_state
