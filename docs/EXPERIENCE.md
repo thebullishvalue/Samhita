@@ -136,7 +136,7 @@ Something else*. From a share's page it is already filled with that share.
     holdings cost. *Weight* is a holding's part of the whole. *Purchases*, *Sales* and *Dividends* are the money in and out. *Unrealised*, *Realised* and *Total gain* are never just "gain" where
     two could be meant. A table's last line is *Total*. A change in price is named after its day: *Today* only when it is today's.
 15. **One frame.** A panel is whole in itself. Its name, its chart's lines and whatever narrows or acts on it stand in its head; what must be known to read it stands in its foot; nothing
-    about it lies loose on the page. Every left edge is 16px in. A count carries its noun (*41 items*), and a box has no label above it when its own words say what it is (*Every share*).
+    about it lies loose on the page. Every left edge is 16px in. A count carries its noun (*12 items*), and a box has no label above it when its own words say what it is (*Every share*).
     Every chart has the same dates beneath it, its scale at the right and no toolbar. A sentence said on every row is a column.
     The family puts a panel's buttons in its foot. Here only a form does: most panels are long tables, and a button beneath one is found last.
 
@@ -202,7 +202,7 @@ A price source that has missed a split makes a fall that never was: every move o
 ### Transactions — *what was done, and when?*
 
 Search first, then kind and period, in one row; the table is named after the days it shows. A row's ⋮ edits or deletes. *Delete these* and *Spread charges* are in the
-table's head, under *The 1,201 you may change*, and act on exactly those.
+table's head, under *The 312 you may change*, and act on exactly those.
 
 ### Reports — *something to keep, send or file*
 

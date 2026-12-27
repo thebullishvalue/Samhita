@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   belong to.
 - **Settings.** Each *Add* stands in the head of its own table.
 - **An empty page** holds its buttons in the same frame as its words, and on an upright tablet Overview shows every column of its tables.
-- Counts say what they count: *41 items*, *4 files*, *73 purchases*. Panels side by side end together, and every table begins and ends 16px in, on a phone too.
+- Counts say what they count: *12 items*, *3 files*, *8 purchases*. Panels side by side end together, and every table begins and ends 16px in, on a phone too.
 
 ## [v5.1.0] - 2026-12-27
 ### Added
