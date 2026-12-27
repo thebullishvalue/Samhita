@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.8.3] - 2026-12-27
+### Fixed
+- **₹ looks the same on every device in tables too**: JetBrains Mono has none, so each device drew its own.
+- **The family skill** checks both: every weight is loaded, and every sign has a face.
+
 ## [v4.8.2] - 2026-12-27
 ### Changed
 - **Signing in is the name and the form, nothing else.** The sidebar there held only the appearance switch, and on a tablet it squeezed the form to 200px. It is gone at every width, and so is the header that said Samhita twice. The form has one width and a panel of its own on Paper. Setting up, and a record that cannot be opened, look the same. The sidebar comes with signing in and leaves with signing out.

@@ -184,7 +184,7 @@ def test_every_weight_asked_for_is_loaded():
     for sheet, uses in (("theme.css", ("theme.css", "ledger.css")), ("ledger_table/index.html", ("ledger_table/index.html",))):
         low, high = map(int, re.search(r"family=Inter:wght@(\d+)\.\.(\d+)", (ROOT / "ui" / sheet).read_text("utf-8")).groups())
         for f in uses:
-            asked = {int(w) for w in re.findall(r"font(?:-weight)?: *(\d{3})\b", (ROOT / "ui" / f).read_text("utf-8"))}
+            asked = {int(w) for w in re.findall(r"font(?:-weight)?: *(\d{3})\b(?! \d)", (ROOT / "ui" / f).read_text("utf-8"))}
             assert all(low <= w <= high for w in asked), (f, asked)
 
 

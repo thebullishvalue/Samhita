@@ -286,7 +286,7 @@ html body .metric-card .label, html body .sidebar-title {
     font: 500 var(--fs-xs)/1.4 Inter, system-ui, sans-serif !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--ink-secondary) !important;
 }
 html body .metric-card .sub-metric { font: 400 var(--fs-2xs)/1.5 Inter, system-ui, sans-serif !important; font-variant-numeric: tabular-nums !important; letter-spacing: 0 !important; }
-html body .panel-hdr .ph-context, html body .panel-hdr .ph-context * { font: 400 var(--fs-xs)/1.4 Inter, "Noto Sans Symbols 2", system-ui, sans-serif !important; letter-spacing: 0 !important; text-transform: none !important; }
+html body .panel-hdr .ph-context, html body .panel-hdr .ph-context * { font: 400 var(--fs-xs)/1.4 Inter, system-ui, sans-serif !important; letter-spacing: 0 !important; text-transform: none !important; }
 html body .panel-hdr .ph-right > span:not([class]) { font: 400 var(--fs-2xs)/1.5 Inter, system-ui, sans-serif !important; font-variant-numeric: tabular-nums !important; letter-spacing: 0 !important; text-transform: none !important; }
 html body .notice .n-title { font: 600 var(--fs-xs)/1.55 Inter, system-ui, sans-serif !important; letter-spacing: 0 !important; text-transform: none !important; }
 html body [data-testid="stExpander"] summary :is(p, [data-testid="stMarkdownContainer"]) { font: 500 var(--fs-xs)/1.5 Inter, system-ui, sans-serif !important; }
