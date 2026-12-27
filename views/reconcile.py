@@ -155,6 +155,8 @@ def follow(what: dict) -> None:
         go("update", "Corporate actions", _ca_asset=what["asset"], ca_view="")
     if what.get("to") == "check":
         go("update", "Check with broker")
+    if what.get("to") == "trades":
+        go("update", "Trades")
     st.session_state["_dialog"] = what
     st.rerun()
 

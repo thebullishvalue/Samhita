@@ -310,6 +310,40 @@ def test_a_code_learnt_from_files_goes_with_the_last_of_them(desk):
     assert desk.account("Zerodha", "AB1234") == 1
 
 
+def test_a_share_under_another_name_is_known_by_its_trades(desk):
+    """The record's history calls a share one thing and the broker another, and no list has the old name."""
+    def row(day, name, qty, price, kind="BUY", symbol="", trade=""):
+        return Row(1, date(2025, 5, day), kind, name, D(qty), D(price), D(qty) * D(price), symbol=symbol, trade=trade)
+    desk.import_rows(1, [row(5, "Old Name Finance", 99, 249), row(7, "Old Name Finance", 99, 300, "SELL"), row(5, "Beta", 7, 50), row(6, "Beta", 7, 51)], "h", "MProfit transactions")
+    file = [row(5, "New Name Finance", 99, 249, symbol="NEWFIN"), row(7, "New Name Finance", 99, 300, "SELL", "NEWFIN"), row(9, "New Name Finance", 5, 310, symbol="NEWFIN"),
+            row(5, "Gamma", 7, 50, symbol="GAMMA"), row(5, "Beta", 7, 50, symbol="BETA")]
+    got = desk.told_by_trades(file, [1, 2])
+    assert {k: (a["name"], n, sure) for k, (a, n, sure) in got.items()} == {"New Name Finance": ("Old Name Finance", 2, True)}       # Beta is named by the file itself
+    assert desk.told_by_trades(file, [2]) == {}
+    alone = desk.told_by_trades([row(5, "One", 99, "249.5", symbol="ONE")], [1])
+    assert [v[1:] for v in alone.values()] == [(1, False)]                                # one day, not to the rupee: asked, not ticked
+    assert desk.told_by_trades([row(5, "One", 98, 249, symbol="ONE")], [1]) == {}
+    assert desk.told_by_trades([row(5, "One", 99, 249), row(7, "One", 98, 300, "SELL"), row(6, "One", 1, 300)], [1]) == {}     # most of its days are not here
+    aid = next(k for k, a in desk.assets().items() if a["name"] == "Old Name Finance")
+    desk.set_symbols({aid: ("OTHER", "")})
+    assert desk.told_by_trades(file, [1]) == {}                                         # two symbols, two shares
+    desk.set_symbols({aid: ("", "")})
+    desk.learn(1, "Zerodha tradebook", {"NEWFIN": ("Old Name Finance", "NEWFIN", "")})
+    assert desk.assets()[aid]["symbol"] == "NEWFIN"
+    assert desk.know("Zerodha tradebook", [row(5, "NEWFIN", 1, 1)], pd.DataFrame(columns=["SYMBOL", "NAME", "ISIN", "INDEX"]))["NEWFIN"][0] == "Old Name Finance"
+
+
+def test_trades_already_counted_under_two_names_are_said(desk):
+    def rows(name, symbol=""):
+        return [Row(1, date(2025, 5, d), "BUY", name, D(9), D(100 + d), D(9) * (100 + d), symbol=symbol) for d in (5, 6, 7)]
+    desk.import_rows(1, rows("Old Name"), "h", "MProfit transactions")
+    assert desk.doubled([1, 2]) == []
+    late = desk.import_rows(1, rows("New Name", "NEW"), "b", "Zerodha tradebook")
+    assert [(p, a["name"], b["name"], n) for p, a, b, n in desk.doubled([1, 2])] == [(1, "New Name", "Old Name", 3)]
+    desk.undo_import(late)
+    assert desk.doubled([1, 2]) == [] and [v[0]["name"] for v in desk.told_by_trades(rows("New Name", "NEW"), [1]).values()] == ["Old Name"]
+
+
 def test_a_list_of_orders_is_asked_about_and_only_those_done_are_read():
     head = ["Order Date", "Scrip Name", "Exchange", "Order No", "Transaction Type", "Qty", "Market Price", "Order Status"]
     data = csv_of([["Client Id :", "RX7099"], ["Religare"], head, *[["05 May 2025", "ALPHA", "NSE", i, "B", 5, 10.5, s] for i, s in enumerate(["Executed", "Rejected", "Cancelled"])]])

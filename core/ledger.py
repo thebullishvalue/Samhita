@@ -17,6 +17,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
+from itertools import combinations
 from typing import Any
 
 from core import access, corporate, engine, moves, tax
@@ -1568,6 +1569,93 @@ class Desk(Marks):
                     name = f"{name} ({symbol})"
                 out[r.asset] = (name, symbol if symbol in set(listed["SYMBOL"]) or not r.exchange.startswith("BSE")
                                 else f"{symbol}.BO", isin)
+        return out
+
+    def told_by_trades(self, rows: list[Row], pids: Iterable[int], broker: str = "", account: str = "") -> dict[str, tuple[dict, int, bool]]:
+        """Shares of a file whose very trades are here under another name: the file's name → (the share here, on how many days, whether that is certain).
+
+        MProfit and the brokers name shares differently, and an old name is on no list. The same quantity for the same money, bought or sold on the same
+        days, is the same trade, whatever the share is called. Never where both have symbols and these differ, nor for a share the file names itself."""
+        assets = {a["id"]: a for a in self.assets().values()}
+        rows = [r for r in self._renamed(self.record.con, rows) if r.kind in ("BUY", "SELL")]
+        file: dict[str, dict] = defaultdict(lambda: defaultdict(lambda: [ZERO, ZERO]))
+        symbols, heard = {r.asset: r.symbol for r in rows}, {r.asset.casefold() for r in rows}
+        for r in rows:
+            day = file[r.asset][r.date.isoformat(), r.kind]
+            day[0], day[1] = day[0] + r.qty, day[1] + r.amount
+        best, most = {}, 0
+        for pid in pids:
+            here: dict[int, dict] = defaultdict(lambda: defaultdict(lambda: [ZERO, ZERO]))
+            for t in self.record.con.execute("""SELECT t.asset_id, t.date, t.kind, t.qty, t.amount, ifnull(b.name, '') by, ifnull(i.account, '') account FROM txn t
+                                                LEFT JOIN broker b ON b.id=t.broker_id LEFT JOIN import i ON i.id=t.import_id
+                                                WHERE t.portfolio_id=? AND t.kind IN ('BUY', 'SELL')""", (pid,)):
+                if t["asset_id"] in assets and not (broker and t["by"] and firm(t["by"]) != firm(broker)) and not (account and t["account"] and t["account"].upper() != account.upper()):
+                    day = here[t["asset_id"]][t["date"], t["kind"]]
+                    day[0], day[1] = day[0] + dec(t["qty"]), day[1] + dec(t["amount"])
+            named = {assets[a]["name"].casefold(): a for a in here}
+            on: dict[tuple, list[int]] = defaultdict(list)
+            for a, days in here.items():
+                for (day, kind), (qty, _) in days.items():
+                    on[day, kind, qty].append(a)
+            near = lambda a, key, amount, part: abs(here[a][key][1] - amount) <= max(amount * part, Decimal("0.02"))       # noqa: E731
+            met, got = 0, {}
+            for name, days in file.items():
+                if (own := named.get(name.casefold())) is not None:
+                    if n := sum(key in here[own] for key in days):
+                        met += n
+                        continue
+                same = Counter(a for key, (qty, amount) in days.items() for a in on[(*key, qty)] if near(a, key, amount, Decimal("0.005")))
+                able = [(n, a) for a, n in same.most_common() if assets[a]["name"].casefold() not in heard
+                        and not (assets[a]["symbol"] and symbols[name] and assets[a]["symbol"] != symbols[name])]
+                if not able or len(able) > 1 and able[1][0] == able[0][0]:
+                    continue
+                n, a = able[0]
+                first, last = min(d for d, _ in here[a]), max(d for d, _ in here[a])
+                if 2 * n < sum(first <= d <= last for d, _ in days):
+                    continue
+                exact = any(near(a, key, amount, Decimal("0.0005")) and here[a].get(key, [None])[0] == qty for key, (qty, amount) in days.items() if key in here[a])
+                got[name] = (assets[a], n, n > 1 or exact)
+                met += n
+            twice = Counter(a["id"] for a, *_ in got.values())
+            got = {k: v for k, v in got.items() if twice[v[0]["id"]] == 1}          # two names of one file are never made one
+            if met > most:
+                best, most = got, met
+        return best
+
+    def learn(self, pid: int, kind: str, names: dict[str, tuple[str, str, str]]) -> None:
+        """What a kind of file calls some shares, though it brings no trade: its name → (the share here, symbol, ISIN)."""
+        def change(con):
+            self._need(con, pid, "import")
+            for said, (meant, symbol, isin) in names.items():
+                got = con.execute("SELECT * FROM asset WHERE name=?", (meant,)).fetchone()
+                if got is None:
+                    continue
+                self._need_asset(con, got["id"])
+                self._asset(con, meant, symbol, isin)
+                con.execute("INSERT INTO alias VALUES (?,?,?) ON CONFLICT DO UPDATE SET asset_id=excluded.asset_id", (kind, said, got["id"]))
+            self._log(con, "Names of shares kept", f"{kind}: {', '.join(names)}"[:300], pid)
+        self._save("names of shares kept", change)
+
+    def doubled(self, pids: Iterable[int]) -> list[tuple[int, dict, dict, int]]:
+        """Shares whose trades stand in a portfolio under two names: (portfolio, the one that came later, the other, on how many days)."""
+        assets, out = self.assets(), []
+        for pid in pids:
+            days: dict[tuple, dict[int, list]] = defaultdict(dict)
+            for r in self._rows(self.record.con, pid):
+                if r["kind"] in ("BUY", "SELL"):
+                    got = days[r["date"], r["kind"]].setdefault(r["asset_id"], [ZERO, ZERO, r["import_id"]])
+                    got[0], got[1] = got[0] + dec(r["qty"]), got[1] + dec(r["amount"])
+            same: Counter = Counter()
+            for shares in days.values():
+                by: dict = defaultdict(list)
+                for a, (qty, amount, iid) in shares.items():
+                    by[qty].append((a, amount, iid))
+                for alike in by.values():
+                    for (a, x, i), (b, y, j) in combinations(alike, 2):
+                        if i != j and i and j and abs(x - y) <= max(x, y) / 2000 and not (assets[a]["symbol"] and assets[b]["symbol"]):
+                            same[(b, a) if j > i else (a, b)] += 1
+            total = Counter(a for shares in days.values() for a in shares)
+            out += [(pid, assets[late], assets[old], n) for (late, old), n in same.items() if n > 1 and 2 * n >= total[late]]
         return out
 
     def where(self, rows: list[Row]) -> tuple[int, Counter]:

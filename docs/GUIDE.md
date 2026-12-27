@@ -207,7 +207,8 @@ file asks once which broker it is from and which column is which, and is kept as
   Trades that came in by the old form are not added again by the new.
 - Bring in the *trade book*, not the order book: an order may have been rejected. If a file has a column for the order's status, those not carried out are left aside.
 - Several files may be added at once, also of several families, each going to its own portfolio. A file with more than one client's trades is refused.
-- Trades already here from MProfit's export or typed by hand are left out, unless you tick them.
+- Trades already here from MProfit's export or typed by hand are left out, unless you tick them under *See the lines*.
+- A share the file calls by another name than the record does is known by its trades: the same quantity for the same amount on the same days. It is said with a tick; take the tick off if they are two shares.
 - The portfolio that holds most of the file's trades already is suggested, and choosing another is warned of.
 - A broker's *ledger* lists money, not shares, and cannot be read as trades. Ask for the *trade book*.
 - **Bring in the earliest year first.** A sale of shares bought before the file begins has no purchase behind it.

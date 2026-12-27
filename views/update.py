@@ -98,6 +98,12 @@ def _again(desk: Desk, places: dict[int, str]) -> list[Line]:
     return out
 
 
+def _doubled(desk: Desk, places: dict[int, str]) -> list[Line]:
+    return [Line(f"doubled|{pid}|{late['id']}", AGAIN, late["name"], places[pid], f"{n} days of its trades are here under {old['name']} too, in the same quantities and for the same amounts, so they "
+                 "count twice. Undo the later file in the import history, and bring it in again: the two are now known to be one.", "See the files", {"to": "trades"})
+            for pid, late, old, n in desk.doubled(places)]
+
+
 def _odd(desk: Desk, places: dict[int, str]) -> list[Line]:
     return [Line(f"odd|{r['id']}", ODD, r["asset"], places[r["portfolio_id"]],
                  f"{'Bought' if r['kind'] == 'BUY' else 'Sold'} {r['date']:%d %b %Y}: {count(r['qty'])} at ₹{money(r['price'])} would be ₹{money(r['due'], 0)}, and ₹{money(r['amount'], 0)} is entered.",
@@ -113,7 +119,7 @@ def to_settle(desk: Desk, quotes: dict) -> list[Line]:
     places = {p["id"]: p["name"] for p in writable(desk)}
     if not places:
         return []
-    still = desk._memo(("settle", tuple(places), len(listed())), lambda: (_sales(desk, places), _twice(desk), _again(desk, places), _odd(desk, places), _broker(desk, places)))
+    still = desk._memo(("settle", tuple(places), len(listed())), lambda: (_sales(desk, places), _twice(desk), [*_doubled(desk, places), *_again(desk, places)], _odd(desk, places), _broker(desk, places)))
     return [*still[0], *_blank(desk, places, quotes), *still[1], *still[2], *still[3], *still[4]]
 
 

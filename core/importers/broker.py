@@ -134,6 +134,7 @@ _SPEAKS = {
 _NOT = {"date": r"settle|expir|order|export|value", "price": r"net|tran|incl|after|strike|clos|brokerage", "net": r"date|amount", "side": r"date|qty|quantit|price|rate|amount|value|id$|no$", "qty": r"lot",
         "name": r"code|id$|type|isin|exchange", "trade": r"settle|order|note", "amount": r"brokerage|tax|stt|gst|duty|charge", "symbol": r"isin", "brokerage": r"rate|%"}
 _ISIN = re.compile(r"IN[A-Z0-9]{9}\d")
+NOT_DONE = "An order that was not carried out"
 _NOT_DONE = re.compile(r"reject|cancel|pending|open|expired|lapsed|trigger|not |unexec|fail")
 
 
@@ -484,7 +485,7 @@ def read(sheets: list[Sheet], columns: dict[str, int] | None = None, kind: str =
                 continue
             state = next((_word(cells[i]) for i, h in enumerate(s.head) if "status" in h), "")
             if _NOT_DONE.search(state):
-                out.aside.append(Aside(n, what, f"An order that was not carried out: {state}"))
+                out.aside.append(Aside(n, what, f"{NOT_DONE}: {state}"))
                 continue
             side = _word(get("side"))
             if out.kind == RELIGARE and re.fullmatch(r"-?\d+", side):

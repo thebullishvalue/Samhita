@@ -48,10 +48,10 @@ def _files(desk: Desk, places: list[dict]) -> None:
                               placeholder="Choose, or type a new name" if desk.is_admin else "Choose", key="imp_family",
                               help="For the files whose client code is not registered yet." if any(homes) else None)
         fid = next((k for k, v in families.items() if family and v.casefold() == family.strip().casefold()), None)
-    ready, blocked = [], False
+    ready, waiting, blocked = [], 0, False
     for f, home in zip(files, homes):
         got = _one_file(desk, places, fid, f, home)
-        blocked |= got is None
+        waiting += got is None
         ready += [got] if got else []
     sent: dict[str, str] = {}
     for r in ready:
@@ -65,11 +65,14 @@ def _files(desk: Desk, places: list[dict]) -> None:
     if not todo:
         return
     total = sum(r["new"] for r in todo)
-    if st.button(f"Import {total:,} transaction{'' if total == 1 else 's'}", type="primary", disabled=blocked or None in homes and not family, width="stretch"):
+    if waiting:
+        st.info(f"{'One other file is' if waiting == 1 else f'{waiting} other files are'} not part of this: what {'it needs' if waiting == 1 else 'they need'} is said above. {'It stays' if waiting == 1 else 'They stay'} here after this import.")
+    if st.button(f"Import {total:,} transaction{'' if total == 1 else 's'}", type="primary", disabled=blocked or any(not r["pid"] for r in todo) and not family, width="stretch"):
         attempt(lambda: _do(desk, family, fid, todo), rerun=False)
         if st.session_state.get("_imported"):
             st.session_state["_said"] = st.session_state.pop("_imported")
-            st.session_state["_up"] = st.session_state.get("_up", 0) + 1
+            if not waiting:                 # those that wait would have to be added again
+                st.session_state["_up"] = st.session_state.get("_up", 0) + 1
             st.rerun()
 
 
@@ -132,7 +135,10 @@ def _record_file(desk: Desk, name: str, data: bytes, n: str) -> tuple | None:
         rows = [replace(r, symbol=told[r.asset][0], isin=told[r.asset][1]) if r.asset in told else r for r in rows]
         certain = listing.match(list({r.asset for r in new}), listed())
         unsure = sorted({r.asset for r in new if r.asset not in certain and r.asset not in told}) if have and not ours else []
-        return kind, desk.settle(rows, listed(), ours), aside, {}, {"unsure": unsure}
+        rows = desk.settle(rows, listed(), ours)
+        meant = _taken(desk, rows, [p["id"] for p in writable(desk, "import")], n)
+        rows = [replace(r, asset=meant[r.asset]["name"]) if r.asset in meant else r for r in rows]
+        return kind, rows, aside, {}, {"unsure": [x for x in unsure if x not in meant]}
     try:
         return settled()
     except REFUSALS as e:
@@ -202,7 +208,7 @@ def _columns(columns: dict[str, int], head: list[str]) -> str:
     return " · ".join(f"{broker.LABELS[f]}: {head[i].upper()}" for f, i in columns.items() if i < len(head) and f in broker.LABELS)
 
 
-def _broker_file(desk: Desk, name: str, data: bytes, n: str) -> tuple | None:
+def _broker_file(desk: Desk, name: str, data: bytes, n: str, home: int | None = None) -> tuple | None:
     """(kind, rows, lines left aside, what to remember, what to say) of a broker's trades; None while something must be chosen."""
     how, t, head, few, minus, why = _open(desk, name, data)
     sign = "|".join(head)
@@ -233,7 +239,7 @@ def _broker_file(desk: Desk, name: str, data: bytes, n: str) -> tuple | None:
         return None
     if len(t.clients) > 1:
         raise EntryError(f"This file has the trades of {len(t.clients)} clients: {_some(list(t.clients))}. Bring in one file for each.")
-    known, prices = _shares(desk, t, n)
+    known, taken = _shares(desk, t, n, [home] if home else [p["id"] for p in writable(desk, "import")], _code(desk, name, t))
     rows, waiting = [], []
     for r in t.rows:
         if r.asset in known:
@@ -244,7 +250,7 @@ def _broker_file(desk: Desk, name: str, data: bytes, n: str) -> tuple | None:
     more = {"broker": t.broker, "account": _code(desk, name, t), "names": {k: v[0] for k, v in known.items()}}
     days = {r.date for r in t.rows}
     idle = sum(d.weekday() > 4 for d in days)
-    return t.kind, rows, t.aside + waiting, more, {"mended": t.mended, "client": t.named, "summed": t.summed, "idle": idle if idle > 2 and idle * 10 > len(days) else 0}
+    return t.kind, rows, t.aside + waiting, more, {"mended": t.mended, "client": t.named, "summed": t.summed, "idle": idle if idle > 2 and idle * 10 > len(days) else 0, "taken": taken}
 
 
 def brokers(desk: Desk) -> list[str]:
@@ -332,8 +338,19 @@ def _told_by_price(rows: list) -> dict[str, tuple[str, str]]:
     return {name: (s[0], isins.get(s[0]) or files.get(s[0], ("", ""))[1]) for name, s in can.items() if len(s) == 1}
 
 
-def _shares(desk: Desk, t: broker.Trades, n: str) -> tuple[dict[str, tuple[str, str, str]], dict]:
-    """Every name in the file that is known, or that its prices tell for certain, or that the reader has chosen."""
+def _taken(desk: Desk, rows: list[Row], pids: list[int], n: str, by: str = "", code: str = "", chosen: set[str] = frozenset()) -> dict[str, dict]:
+    """Name in the file → the share here whose very trades it has, each said, and open to a no."""
+    out, told = {}, desk.told_by_trades(rows, pids, by, code)
+    at = st.expander(f"{len(told)} shares known by their trades, under other names here") if len(told) > 5 else st.container()
+    for i, (name, (share, days, sure)) in enumerate(told.items()):
+        if at.checkbox(f"**{_md(name)}** is **{_md(share['name'])}** here. {'One day of its trades is' if days == 1 else f'{days} days of its trades are'} in already under that name, "
+                       "in the same quantity and for the same amount.", value=sure and name not in chosen, key=f"imp_same_{n}_{i}_{name}"):
+            out[name] = share
+    return out
+
+
+def _shares(desk: Desk, t: broker.Trades, n: str, pids: list[int], code: str) -> tuple[dict[str, tuple[str, str, str]], dict]:
+    """Every name in the file that is known, or that its trades or prices tell for certain, or that the reader has chosen; and those its trades told."""
     lists = listed()
     fixed: dict[str, str] = st.session_state.setdefault(f"imp_fix_{t.kind}", {})
     known = desk.know(t.kind, t.rows, lists)
@@ -361,6 +378,13 @@ def _shares(desk: Desk, t: broker.Trades, n: str) -> tuple[dict[str, tuple[str, 
         for name, got in desk.know("", rows, lists).items():
             known[name], how[name] = got, "Chosen by you"
     names = list(dict.fromkeys(r.asset for r in t.rows))
+    met = [replace(r, asset=known[r.asset][0], symbol=known[r.asset][1]) if r.asset in known else r for r in t.rows]
+    meant, taken = _taken(desk, met, pids, n, t.broker, code, {known[x][0] for x in fixed if x in known}), {}
+    for name in names:
+        if share := meant.get(known[name][0] if name in known else name):
+            was = known.get(name, ("", "", ""))
+            known[name] = taken[name] = (share["name"], share["symbol"] or was[1], share["isin"] or was[2])
+            how[name] = "By the same trades"
     left = [x for x in names if x not in known]
     for name in left[:10]:
         with st.container(key=f"imp-share-{n}-{left.index(name)}", border=True):
@@ -383,7 +407,7 @@ def _shares(desk: Desk, t: broker.Trades, n: str) -> tuple[dict[str, tuple[str, 
             if s and fixed.get(wrong) != s.upper():
                 fixed[wrong] = s.upper()
                 st.rerun()
-    return known, can
+    return known, taken
 
 
 def _one_file(desk: Desk, places: list[dict], fid: int | None, f, home: int | None = None) -> dict | None:
@@ -393,7 +417,7 @@ def _one_file(desk: Desk, places: list[dict], fid: int | None, f, home: int | No
         with st.container(key=f"import-body-{n}"):
             first = st.container()              # where the file goes is said before what is in it
             try:
-                got = _broker_file(desk, f.name, data, n) if _is_trades(f.name, data) else _record_file(desk, f.name, data, n)
+                got = _broker_file(desk, f.name, data, n, home) if _is_trades(f.name, data) else _record_file(desk, f.name, data, n)
                 if got is None:
                     return None
                 kind, rows, aside, more, said = got
@@ -423,7 +447,7 @@ def _one_file(desk: Desk, places: list[dict], fid: int | None, f, home: int | No
                     names_of = {p["id"]: p["name"] for p in places if p["family_id"] == fid}
                     fits = next((names_of[p] for p, k in places_of.most_common(1) if p in names_of and 2 * k >= trades), None) if not same else None
                     start = same or fits or guess or (mine[0] if len(mine) == 1 and not code else None)
-                    name = st.selectbox("Portfolio", options, index=options.index(start) if start else None, accept_new_options=True,
+                    name = first.selectbox("Portfolio", options, index=options.index(start) if start else None, accept_new_options=True,
                                         placeholder="Choose, or type a new name", key=f"imp_pid_{n}_{fid}",
                                         help="One for each demat account: tax law matches sales to purchases account by account. For a name of your own, "
                                              "type it and choose “Add”; Enter alone may take the one suggested.")
@@ -433,13 +457,13 @@ def _one_file(desk: Desk, places: list[dict], fid: int | None, f, home: int | No
                 st.error(str(e))
                 return None
             if fits and name == fits:
-                st.caption(f"{fits} was chosen because most of these trades are there already.")
+                first.caption(f"{fits} was chosen because most of these trades are there already.")
             other, k = next(((p, k) for p, k in places_of.most_common() if p != pid), (None, 0))
             if name and k >= 3 and 2 * k >= trades and k > places_of[pid]:
                 st.warning(f"{k:,} of these {trades:,} are already in {desk.portfolio(other)['name']}, on the same days and for the same amounts. Bringing them in here would count them twice.")
             if held and not home:
                 like = next((c for c in desk.clients() if c["code"] == code), None)
-                st.caption(f"{held}{', ' + said['client'] + ',' if said.get('client') else ''} is not registered yet." + (f" It will be kept as {name}'s account, and its next file will come here by itself." if name else " Say whose it is, once.")
+                first.caption(f"{held}{', ' + said['client'] + ',' if said.get('client') else ''} is not registered yet." + (f" It will be kept as {name}'s account, and its next file will come here by itself." if name else " Say whose it is, once.")
                            + (f" {desk.portfolio(like['portfolio_id'])['name']} has the same code with {like['broker']}: if that is the same broker, correct its name on that portfolio's form." if like else ""))
             if more.get("broker") and not code:
                 st.caption("No client code was found in this file, so its portfolio has to be chosen each time.")
@@ -450,7 +474,15 @@ def _one_file(desk: Desk, places: list[dict], fid: int | None, f, home: int | No
             new = len(plan.fresh) + (len(plan.alike) if alike else 0) + (len(plan.differs) if differs else 0)
             if code and not home and pid and not new and desk.can(pid, "write") and more.get("broker"):       # nothing to import, and still something learnt
                 if st.button(f"Keep {held} as {name}'s account", key=f"imp_keep_{n}"):
-                    attempt(lambda: desk.add_client(pid, more["broker"], code) or True, "Broker account kept")
+                    def keep() -> bool:
+                        desk.add_client(pid, more["broker"], code)
+                        if said.get("taken"):
+                            desk.learn(pid, kind, said["taken"])
+                        return True
+                    attempt(keep, "Broker account kept")
+            elif home and not new and said.get("taken"):
+                if st.button("Keep these names for its next file", key=f"imp_names_{n}"):
+                    attempt(lambda: desk.learn(home, kind, said["taken"]) or True, "Names kept")
             return {"pid": home, "portfolio": name.strip(), "rows": rows, "file": f.name, "kind": kind, "aside": len(aside) - len(plan.aside), "alike": alike, "differs": differs,
                     "new": new, "held": held, **more} if new else {}
 
@@ -467,7 +499,7 @@ def _some(names: list[str], most: int = 6) -> str:
 def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: str, said: dict, placed: bool = True) -> tuple[bool, bool]:
     days = f"{min(r.date for r in rows):%d %b %Y} to {max(r.date for r in rows):%d %b %Y}" if rows else "no rows"
     fills = sum(len(r.marks) for r, _ in plan.fresh)
-    st.markdown(f"**{kind}** · {days} · **{len(plan.fresh):,} {'new' if placed else 'to bring in'}**" + (f" from {fills:,} trades" if fills else "")
+    st.markdown(f"**{kind}** · {days} · **{f'{len(plan.fresh):,} new' if plan.fresh and placed else 'nothing new' if placed else f'{len(plan.fresh):,} to bring in'}**" + (f" from {n_of(fills, 'trade')}" if fills else "")
                 + (f", {plan.already:,} trade{'' if plan.already == 1 else 's'} already here" if plan.already else "") * placed
                 + (f", {len(plan.alike):,} already here from another file or by hand" if plan.alike else "") * placed
                 + (f", {len(aside):,} skipped" if aside else "") + ("." if placed else ". Choose the portfolio to see what is new."))      # nothing has been compared yet
@@ -490,7 +522,7 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: str,
     if plan.differs:
         notes.append({"kind": "warning", "title": "Not matching", "body": f"{len(plan.differs)} where that share and day is already here from another file, "
                       "in another quantity. They are left out unless you tick them below."})
-    if plan.shorts:
+    if plan.shorts and plan.fresh:
         notes.append({"kind": "warning", "title": "Sales with no purchase", "body": f"{len(plan.shorts)} in this record ({_some([a for _, a, *_ in plan.shorts])}): "
                       + ("shares bought before this file begins, or allotted in an IPO. Import the earlier years too, or enter the purchases; until then "
                          "they stand under Unresolved." if fills or "mended" in said else "most often shares allotted in an IPO. They come in, and stand "
@@ -503,7 +535,9 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: str,
     if unknown := [a for a in aside if a.why == _UNKNOWN]:
         notes.append({"kind": "warning", "title": "Shares not known", "body": f"{len(unknown)} trades wait until their share is chosen above. Those "
                       "left will come in when the file is read again."})
-    if rest := [a for a in aside if a not in others and a not in unknown]:
+    if undone := [a for a in aside if a.why.startswith(broker.NOT_DONE)]:
+        notes.append({"kind": "info", "title": "Orders not carried out", "body": f"{n_of(len(undone), 'line')} of this file {'is an order' if len(undone) == 1 else 'are orders'} that never became a trade. There is nothing to enter for {'it' if len(undone) == 1 else 'them'}."})
+    if rest := [a for a in aside if a not in others and a not in unknown and a not in undone]:
         notes.append({"kind": "warning", "title": "To be entered by hand", "body": f"{len(rest)} line{'' if len(rest) == 1 else 's'} of this file could not be read: "
                       + "; ".join(f"{a.what}. {a.why}" for a in rest[:4]) + (f"; and {len(rest) - 4} more, under See the lines." if len(rest) > 4 else ".")})
     if others:
@@ -511,8 +545,6 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: str,
                       "ETFs at present. The same file can be read again later."})
     render_notice_rail(notes)
     alike = differs = False
-    if plan.alike:
-        alike = st.checkbox(f"Also bring in {len(plan.alike)} that are already here, typed by hand or from another file", key=f"imp_alike_{n}")
     if plan.differs:
         differs = st.checkbox(f"Also bring in {len(plan.differs)} that do not match what is here", key=f"imp_differs_{n}")
     with st.expander("See the lines"):
@@ -536,6 +568,8 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: str,
         plain_table(lines, f"lines_{n}_{slug(view)}")
         if len(chosen) > 300:
             st.caption(f"The first 300 of {len(chosen):,}.")
+        if plan.alike:          # kept in here: beside the button, one tick would double them all unnoticed
+            alike = st.checkbox(f"Count {len(plan.alike):,} of these again: they are other trades, though the same share, day and quantity are already here", key=f"imp_alike_{n}")
     return alike, differs
 
 

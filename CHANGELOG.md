@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.4.9] - 2026-12-28
+### Fixed
+- **A share the broker calls by another name was counted twice.** Where the record has one name, the broker's file another, and no list has the old one, trades already here were offered as new. Now the trades themselves tell: the same quantity for the same amount on the same days is the same share. Each is said in the file's panel with a tick that can be taken off, and the name is kept for the next file.
+- **Where that has already happened, Unresolved says so**, with the two names, the number of days, and how to put it right.
+- **A file that needs an answer no longer holds back the others.** Those that are ready can be imported, and it stays on the page.
+- **Orders not carried out** are named as that. They were listed as lines to be entered by hand.
+### Changed
+- **A file with nothing new says "nothing new"**, and no longer warns of sales with no purchase. The tick that counts trades again stands under *See the lines*, away from the import button.
+- **The portfolio comes first** in a file's panel, before what is in the file.
+
 ## [v5.4.8] - 2026-12-28
 ### Fixed
 - **The first pages after an update were slow**: every price, past close and list of shares was thrown away and read again, since 5.4.4. They are kept now; only what the old version had worked out itself is let go.
