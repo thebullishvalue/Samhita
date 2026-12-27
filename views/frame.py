@@ -235,8 +235,9 @@ def _mine(desk: Desk) -> None:
 
 #: A form that opens puts the cursor in its first field. Where that is a date, its calendar would open by itself and cover the form;
 #: so a date takes the cursor only from the reader's own hand: a press on it, or the Tab key.
-_CALM = """(function(){var at=null,tab=0;
-document.addEventListener('pointerdown',function(e){at=e.target},true);
+_CALM = """(function(){var at=null,tab=0,finger=false;
+document.addEventListener('pointerdown',function(e){at=e.target;finger=e.pointerType==='touch'},true);
+window.addEventListener('mouseover',function(e){if(finger&&e.target.closest&&e.target.closest('button'))e.stopImmediatePropagation()},true);
 document.addEventListener('keydown',function(e){if(e.key==='Tab')tab=Date.now()},true);
 window.addEventListener('focusin',function(e){var x=e.target,box=x.closest&&x.closest('[role="dialog"]');
 if(!box||x.tagName!=='INPUT'||!/^Select a date/.test(x.getAttribute('aria-label')||''))return;

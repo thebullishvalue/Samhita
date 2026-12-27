@@ -309,3 +309,8 @@ html body [data-testid="stExpander"] summary :is(p, [data-testid="stMarkdownCont
 .st-key-gate [data-testid="stButtonGroup"] button { flex: 1 1 0 !important; justify-content: center; min-height: 40px; }
 .st-key-gate [data-testid="stForm"] { background: var(--surface-1) !important; border: 1px solid var(--line) !important; border-radius: var(--r-lg) !important; padding: 20px !important; }
 .st-key-gate [role="radiogroup"]::after { display: none !important; }      /* it took the row's whole width, and the two choices had none */
+
+/* Two quick taps are two taps, never the browser's double-tap, which an iPhone took them for and withheld the press. Pinching still enlarges. */
+html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role="tab"], [role="option"], [role="combobox"], [role="menuitem"]) { touch-action: manipulation; }
+/* The host's own bar, Share and the rest, which only the owner is shown: it lay over the page's own buttons and took their presses. */
+.stApp [data-testid="stToolbarActions"] { display: none !important; }

@@ -18,7 +18,6 @@ button:focus-visible, input:focus-visible { outline:2px solid var(--accent); out
      background:transparent; border:1px solid var(--line); border-radius:5px; }
 #q::placeholder { color:var(--dim); opacity:1; }
 #fold { font:500 14px Inter,system-ui,sans-serif; color:var(--dim); padding:6px 8px; margin-left:auto; white-space:nowrap; }
-#fold:hover { color:var(--ink); }
 #wrap { overflow:auto; scrollbar-width:thin; scrollbar-color:var(--dim) transparent; }
 table { width:100%; border-collapse:separate; border-spacing:0; }
 th { position:sticky; top:0; z-index:2; background:var(--head); color:var(--dim); font-size:12px; font-weight:600; letter-spacing:.08em;
@@ -26,23 +25,20 @@ th { position:sticky; top:0; z-index:2; background:var(--head); color:var(--dim)
 th.num, td.num { text-align:right; }
 th small { display:block; font:500 12px/1.45 Inter,system-ui,sans-serif; letter-spacing:0; text-transform:none; }
 th button { position:relative; } th button::before { content:""; position:absolute; inset:-8px -6px; }     /* the whole height of the head sorts */
-th button:hover, th[aria-sort] button { color:var(--ink); }
 th[aria-sort=ascending] button::after { content:" ↑"; } th[aria-sort=descending] button::after { content:" ↓"; }
 td { padding:6px 12px; border-bottom:1px solid var(--faint); vertical-align:top; white-space:nowrap; background:var(--ground); }
 td small { overflow-wrap:anywhere; display:block; font-size:12px; color:var(--dim); min-height:17px; }
 /* Words are in the page's face and figures in the figures' face, in every column. */
 td.name small, td.words, td small.words { font-family:Inter,system-ui,sans-serif; }
 td.name { min-width:min(200px, 40vw); max-width:360px; white-space:normal; }
-tr.row:hover td { background:linear-gradient(var(--hover),var(--hover)),var(--ground); }
-.pick { font:500 14px/1.4 Inter,system-ui,sans-serif; color:var(--ink); } .pick:hover { color:var(--accent); text-decoration:underline; }
+.pick { font:500 14px/1.4 Inter,system-ui,sans-serif; color:var(--ink); } 
 .act { font:500 14px/1 Inter,system-ui,sans-serif; color:var(--accent); padding:6px 10px; border:1px solid var(--line); border-radius:5px; white-space:nowrap; }
 .act { margin:-4px 0; display:inline-block; }     /* its words stand on the row's own line */
-.act:hover { background:var(--hover); border-color:var(--accent); } body.small .act { padding:10px 12px; margin:-8px 0; }
+ body.small .act { padding:10px 12px; margin:-8px 0; }
 td.wrap { white-space:normal; min-width:260px; font:14px/1.5 Inter,system-ui,sans-serif; color:var(--dim); }
 body.small td.wrap { min-width:92px; }
 .flex { display:flex; gap:4px; align-items:flex-start; }
 .more, .open { flex:none; width:24px; height:22px; text-align:center; color:var(--dim); border-radius:4px; line-height:22px; }
-.more:hover, .open:hover, .more[aria-expanded=true] { color:var(--ink); background:var(--hover); }
 .more { margin-left:auto; } /* Drawn, not typed: neither face has these signs, so each device showed its own. */
 .open::before { content:""; display:inline-block; border:4px solid transparent; border-left:6px solid; border-right:0; vertical-align:1px; } .open[aria-expanded=true]::before { border:4px solid transparent; border-top:6px solid; border-bottom:0; vertical-align:2px; }
 .more::before { content:""; display:inline-block; width:3px; height:15px; vertical-align:-3px; background:radial-gradient(circle at 50% 1.5px, currentColor 1.4px, transparent 1.7px) 0 0/3px 6px; }
@@ -53,7 +49,6 @@ tr.foot td { position:sticky; bottom:0; z-index:2; background:var(--head); borde
 #menu { position:absolute; z-index:9; min-width:220px; max-width:calc(100vw - 16px); background:var(--ground); border:1px solid var(--line); border-radius:7px;
         box-shadow:0 10px 28px rgba(0,0,0,.28); padding:5px; }
 #menu button { display:block; width:100%; padding:8px 10px; font:500 14px Inter,system-ui,sans-serif; border-radius:4px; }
-#menu button:hover, #menu button:focus { background:var(--hover); }
 #menu span { display:block; padding:9px 10px 3px; font:600 12px Inter,system-ui,sans-serif; color:var(--dim); }
 td.none { white-space:normal; line-height:1.5; padding:28px 12px; text-align:center; color:var(--dim); font:14px Inter,system-ui,sans-serif; }
 .detail { display:none; }
@@ -75,9 +70,20 @@ body.small .more, body.small .open { width:34px; height:34px; line-height:34px; 
 body.small .pick { position:relative; overflow-wrap:anywhere; } body.small button.pick::before { content:""; position:absolute; inset:-10px -6px; }     /* a thumb's room, without moving the name off its figures' line */
 .bar { display:block; height:5px; margin:5px 0 2px; border-radius:2px; background:var(--dim); opacity:.55; } tr.strong .bar { background:var(--accent); opacity:1; }
 tr.strong td { background:var(--head); font-weight:600; } tr.strong .pick { font-weight:600; }
-#rest { font:500 14px Inter,system-ui,sans-serif; color:var(--accent); padding:12px; width:100%; text-align:center; } #rest:hover { background:var(--hover); }
+#rest { font:500 14px Inter,system-ui,sans-serif; color:var(--accent); padding:12px; width:100%; text-align:center; } 
 body.bare tr.row:last-child td { border-bottom:0; }
 dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; } dt { color:var(--dim); font:14px Inter,system-ui,sans-serif; } dd { text-align:right; } dd.words { font-family:Inter,system-ui,sans-serif; }
+th[aria-sort] button { color:var(--ink); } .more[aria-expanded=true] { color:var(--ink); background:var(--hover); } #menu button:focus { background:var(--hover); }
+/* Only where there is a pointer to hover with: a finger left its mark on what it had touched, and an iPhone may spend the first tap on it. */
+@media (hover:hover) {
+  #fold:hover, th button:hover, .more:hover, .open:hover { color:var(--ink); } .more:hover, .open:hover, #menu button:hover, #rest:hover, .act:hover { background:var(--hover); }
+  tr.row:hover td, tr.group:hover td { background:linear-gradient(var(--hover),var(--hover)),var(--ground); } tr.group:hover td { background:linear-gradient(var(--hover),var(--hover)),var(--head); }
+  .pick:hover { color:var(--accent); text-decoration:underline; } .act:hover { border-color:var(--accent); }
+}
+tr.group td { cursor:pointer; }
+/* Two quick taps are two taps, never the browser's double-tap. */
+html, button, input, td, th { touch-action:manipulation; } button, td { -webkit-tap-highlight-color:transparent; }
+.open:active, .more:active, #rest:active, .act:active { background:var(--hover); }
 </style></head>
 <body><div id="bar"><input id="q" type="search" autocomplete="off"><button id="fold" type="button"></button></div>
 <div id="wrap"><table><thead></thead><tbody></tbody></table></div>
@@ -185,15 +191,15 @@ function draw() {
     th.append(b); if (c.sub) th.append(el('small', '', c.sub)); head.append(th);
   });
   $('thead').replaceChildren(head); $('thead').hidden = !A.columns.some(c => c.label);
-  const body = $('tbody'), out = [], words = $('#q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const hit = r => words.every(w => (r.find || [].concat(r.cells[A.columns[0].k]).join(' ')).toLowerCase().includes(w));
+  const body = $('tbody'), out = [], asked = $('#q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = r => asked.every(w => (r.find || [].concat(r.cells[A.columns[0].k]).join(' ')).toLowerCase().includes(w));
   let shown = 0, drawn = 0;
-  const whole = !small || every || words.length || A.groups.reduce((n, g) => n + (shut.has(g.id) ? 0 : g.rows.filter(hit).length), 0) <= FEW + 10;
+  const whole = !small || every || asked.length || A.groups.reduce((n, g) => n + (shut.has(g.id) ? 0 : g.rows.filter(hit).length), 0) <= FEW + 10;
   const single = A.groups.length === 1 && !A.groups[0].label;
   A.groups.forEach(g => {
     const rows = sorted(g.rows.filter(hit)); if (!rows.length) return;
     shown += rows.length;
-    if (!single) { const tr = line(g, 'group'); lead(tr.cells[0], g, true); out.push(tr); if (shut.has(g.id) && !words.length) return; }
+    if (!single) { const tr = line(g, 'group'); lead(tr.cells[0], g, true); tr.onclick = e => { if (!e.target.closest('button')) tr.querySelector('.open').click(); }; out.push(tr); if (shut.has(g.id) && !asked.length) return; }
     rows.forEach(r => {
       if (++drawn > FEW && !whole) return;
       const tr = line(r, (single ? 'row' : 'row in') + (r.strong ? ' strong' : '') + (r.dim ? ' dim' : '')); lead(tr.cells[0], r, false); out.push(tr);
@@ -213,7 +219,7 @@ function draw() {
     td.colSpan = A.columns.length; td.style.padding = 0; td.append(b); tr.append(td); out.push(tr);
   }
   if (A.foot && shown) { const t = line(A.foot, 'foot'); t.cells[0].textContent = [].concat(A.foot.cells[A.columns[0].k])[0]; out.push(t); }
-  if (!shown) { const tr = el('tr'), td = el('td', 'none', words.length ? 'Nothing matches the search.' : A.empty); td.colSpan = A.columns.length; tr.append(td); out.push(tr); }
+  if (!shown) { const tr = el('tr'), td = el('td', 'none', asked.length ? 'Nothing matches the search.' : A.empty); td.colSpan = A.columns.length; tr.append(td); out.push(tr); }
   if (!A.groups.some(g => g.rows.length)) $('thead').hidden = true;         // nothing yet: its headings would head nothing
   body.replaceChildren(...out);
   const kids = A.groups.flatMap(g => g.rows).filter(r => (r.kids || []).length), ids = single ? kids.map(r => r.at) : A.groups.map(g => g.id);
@@ -250,6 +256,17 @@ addEventListener('message', e => {
 });
 $('#q').oninput = () => draw();
 addEventListener('resize', () => { if (!A) return; const now = innerWidth < A.fold; if (now !== small) { small = now; draw(); } else size(); });
+// What opens and closes answers when the finger lifts, and does not wait for the browser's click: an iPhone withholds that at times,
+// after a quick second tap or while it settles a page whose height has just changed. The click, if it comes too, is not counted twice.
+let touch = null, done = -1e9;
+addEventListener('pointerdown', e => { const b = e.pointerType === 'touch' && e.isPrimary && e.target.closest?.('.open, #fold, tr.group'); touch = b ? { b, x: e.clientX, y: e.clientY, t: e.timeStamp } : null; });
+addEventListener('pointercancel', () => { touch = null; });
+addEventListener('pointerup', e => {
+  const at = touch; touch = null;
+  if (!at || !at.b.isConnected || Math.hypot(e.clientX - at.x, e.clientY - at.y) > 10 || e.timeStamp - at.t > 700) return;
+  done = performance.now(); (at.b.matches('tr') ? at.b.querySelector('.open') : at.b).click();
+});
+addEventListener('click', e => { if (e.isTrusted && performance.now() - done < 500) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 addEventListener('click', e => { if (menu && !menu.contains(e.target)) shutMenu(); });
 addEventListener('keydown', e => {
   if (!menu) return;
