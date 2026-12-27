@@ -16,6 +16,7 @@ from core.store import StoreError
 from ui.components import panel_foot
 from ui.ledger_table import ledger_table
 from views import gate, importing, marks
+from ui import usage
 from views.common import attempt, card, delete_box, family_box, go, n_of, nothing_yet, settled, tabs, title, today, when
 from views.portfolio import _k, _md
 
@@ -517,7 +518,7 @@ def _versions(desk: Desk) -> None:
     rows = kept[1]
 
     def copy() -> None:
-        st.download_button("Download a copy", desk.copy(), f"Samhita {today():%Y-%m-%d}.db", "application/vnd.sqlite3", key="copy", on_click="ignore", help="The whole record in one file, to keep")
+        st.download_button("Download a copy", desk.copy(), f"Samhita {today():%Y-%m-%d}.db", "application/vnd.sqlite3", key="copy", on_click=lambda: usage.event("export", "ok", "a copy of the record"), help="The whole record in one file, to keep")
     with card("ledger-versions", "Versions", meta=f"The latest {len(rows)} versions" if len(rows) > 1 else "", actions=copy):
         chosen = ledger_table([dict(k="on", label="Saved"), dict(k="what", label="With", keep=True), dict(k="back", label="", act=True, keep=True)], [{"id": "all", "label": "", "cells": {}, "rows": [
             {"id": str(i), "plain": True, "cells": {"on": when(v["at"]), "what": v["what"][:1].upper() + v["what"][1:], "back": "Bring back" if i else ""}} for i, v in enumerate(rows)]}],

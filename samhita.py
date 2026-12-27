@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import html as _html
 import json
+import logging
 import sys
 import threading
 import time
@@ -45,6 +46,7 @@ for _try in range(1, 9):
             from views import common as ledger
             from views import frame, gate, overview, performance, portfolio, reports, risk, tools, update
             from views.common import card, dates_below
+            from ui import usage
             from ui.theme import (
                 PLOTLY_CONFIG,
                 fix_hover_formats,
@@ -180,7 +182,7 @@ except Exception:
 # raw stderr; its FutureWarnings stay filtered (deprecation notices, not facts about a run).
 import warnings as _warnings
 
-from logger_config import console as log, capture_library_output
+from logger_config import LIBRARY_LOGGERS, console as log, capture_library_output
 
 _warnings.filterwarnings("ignore", category=FutureWarning, module="yfinance")
 # yfinance raises some FutureWarnings at the caller's line, so also match by
@@ -492,9 +494,10 @@ def _nse_bhavcopy() -> tuple[dict[str, tuple[float, float]], date | None]:
     try:
         import tempfile
         from jugaad_data.nse import bhavcopy_save
-    except Exception:
+    except Exception as e:
+        log.warning(f"jugaad-data unavailable ({type(e).__name__}); no NSE bhavcopy")
         return {}, None
-    folder, today = tempfile.gettempdir(), _today_ist()
+    folder, today, why = tempfile.gettempdir(), _today_ist(), ""
     for back in range(0, 7):
         d = today - timedelta(days=back)
         try:
@@ -514,9 +517,9 @@ def _nse_bhavcopy() -> tuple[dict[str, tuple[float, float]], date | None]:
                            f"using the file's own session")
             log.detail(f"NSE bhavcopy {got:%d-%b-%Y} · {len(lookup)} scrips")
             return lookup, got
-        except Exception:
-            continue
-    log.warning("NSE bhavcopy unavailable (last 7 days)")
+        except Exception as e:
+            why = f": {type(e).__name__}"
+    log.warning(f"NSE bhavcopy unavailable (last 7 days){why}")
     return {}, None
 
 
@@ -526,10 +529,11 @@ def _bse_bhavcopy() -> tuple[dict[str, tuple[float, float]], date | None]:
         import tempfile
         from bse import BSE
         b = BSE(download_folder=tempfile.gettempdir())
-    except Exception:
+    except Exception as e:
+        log.warning(f"bse unavailable ({type(e).__name__}); no BSE bhavcopy")
         return {}, None
     try:
-        today = _today_ist()
+        today, why = _today_ist(), ""
         for back in range(0, 7):
             d = today - timedelta(days=back)
             try:
@@ -541,9 +545,9 @@ def _bse_bhavcopy() -> tuple[dict[str, tuple[float, float]], date | None]:
                     continue
                 log.detail(f"BSE bhavcopy {got:%d-%b-%Y} · {len(lookup)} scrips")
                 return lookup, got
-            except Exception:
-                continue
-        log.warning("BSE bhavcopy unavailable (last 7 days)")
+            except Exception as e:
+                why = f": {type(e).__name__}"
+        log.warning(f"BSE bhavcopy unavailable (last 7 days){why}")
         return {}, None
     finally:
         try:
@@ -576,6 +580,11 @@ def _tier3_bhavcopy(symbols: list[str]) -> dict[str, Quote]:
 # Per-symbol network calls. Fresh, but N (NSE) to 2N (BSE) requests and the
 # most brittle links in the chain, so this runs last on whatever is left.
 
+def _unanswered(source: str, why: list[str]) -> None:
+    if why:
+        log.warning(f"{source} · {len(why)} symbol(s) not answered ({', '.join(sorted(set(why)))})")
+
+
 def _tier4_nse_live(bare_to_orig: dict[str, str]) -> dict[str, Quote]:
     """NseKit live quotes, one call per symbol."""
     out: dict[str, Quote] = {}
@@ -585,6 +594,7 @@ def _tier4_nse_live(bare_to_orig: dict[str, str]) -> dict[str, Quote]:
     except Exception as e:
         log.warning(f"NseKit unavailable ({type(e).__name__}); skipping NSE live")
         return out
+    why: list[str] = []
     for bare, orig in bare_to_orig.items():
         try:
             d = nse.cm_live_equity_full_info(_nse_base(bare))
@@ -593,9 +603,9 @@ def _tier4_nse_live(bare_to_orig: dict[str, str]) -> dict[str, Quote]:
                 if not pd.isna(last):
                     out[orig] = Quote(last, _num(d.get('PreviousClose')),
                                       "nse:live", None, _nse_open())
-                    log.detail(f"NseKit · {bare} → {last}")
-        except Exception:
-            continue
+        except Exception as e:
+            why.append(type(e).__name__)
+    _unanswered("NSE live", why)
     return out
 
 
@@ -609,6 +619,7 @@ def _tier4_bse_live(bare_to_orig: dict[str, str]) -> dict[str, Quote]:
     except Exception as e:
         log.warning(f"bse unavailable ({type(e).__name__}); skipping BSE live")
         return out
+    why: list[str] = []
     try:
         for bare, orig in bare_to_orig.items():
             try:
@@ -621,9 +632,9 @@ def _tier4_bse_live(bare_to_orig: dict[str, str]) -> dict[str, Quote]:
                     if not pd.isna(last):
                         out[orig] = Quote(last, _num(q.get('PrevClose')),
                                           "bse:live", None, _nse_open())
-                        log.detail(f"bse · {bare} (#{code}) → {last}")
-            except Exception:
-                continue
+            except Exception as e:
+                why.append(type(e).__name__)
+        _unanswered("BSE live", why)
     finally:
         try:
             b.exit()
@@ -809,6 +820,7 @@ def _walk_sources(symbols: tuple[str, ...]) -> dict[str, Quote]:
         return {}
 
     _BHAV_MEMO.clear()
+    t0 = time.perf_counter()
     log.header("Samhita · Market data", VERSION)
     log.main_header("Request", {"Holdings": len(symbols), "Tiers": " → ".join(t[1].split(" · ")[0].strip() for t in _TIERS)})
 
@@ -854,7 +866,6 @@ def _walk_sources(symbols: tuple[str, ...]) -> dict[str, Quote]:
         stale = provisional[backstopped[0]]
         log.warning(f"No live source responded for {len(backstopped)} symbol(s); "
                     f"using stale {stale.source} ({stale.asof}) close as the price")
-        log.item("Backstopped", _fmt_symlist(sorted(backstopped)))
 
     _settle(resolved)
 
@@ -871,10 +882,11 @@ def _walk_sources(symbols: tuple[str, ...]) -> dict[str, Quote]:
     log.summary("Price resolution", {
         "Holdings": len(symbols),
         **{" ".join(_src.get(w, w) for w in k.split(":")): v for k, v in sorted(by_source.items())},
-        "Unresolved": f"{len(unresolved)}" + (
-            f" ({_fmt_symlist(unresolved)})" if unresolved else ""),
+        "Unresolved": len(unresolved),                # how many, never which: the log says nothing of what is held
     })
     log.end_run()
+    usage.event("source", "failed" if not resolved else "stale" if backstopped else "live", "prices", since=t0,
+                holdings=len(symbols), unpriced=len(unresolved) or None, earlier_close=len(backstopped) or None)
     return resolved
 
 
@@ -1470,6 +1482,7 @@ def _refresh() -> None:
     st.cache_data.clear()
     for k in ('_samhita_epoch', '_ledger_epoch', '_samhita_an_key'):
         st.session_state.pop(k, None)
+    usage.event("session", "reset", by="Refresh Prices")
     st.toast("Prices are read again")
     st.rerun()
 
@@ -1484,6 +1497,7 @@ def _safe_render(name: str, render_fn) -> None:
     try:
         render_fn()
     except Exception as exc:   # noqa: BLE001 — a page must not kill the app
+        usage.broken(name, exc)
         render_empty_state(
             f"{name} could not be rendered",
             f"<strong>{type(exc).__name__}</strong>: {_html.escape(str(exc))}",
@@ -1527,10 +1541,12 @@ def _ledger(progress_slot) -> None:
     made = frame.pages()
     # Every address is a page before anyone signs in, so a link opened then leads where it should afterwards.
     page = st.navigation(list(made.values()), position="hidden")
+    _t0 = time.perf_counter()
     desk = gate.desk()
     if desk is None:
         frame.fold()
         _render_footer()
+        usage.page("Sign in", _t0)
         return
     with st.sidebar:
         render_nav_brand()
@@ -1540,72 +1556,73 @@ def _ledger(progress_slot) -> None:
         st.session_state["_sent"] = True
         frame.turn(made[to])
     place = frame.arrive(desk, page.url_path)
-    st.set_page_config(page_title=f"{frame.PLACES[place][0]} · Samhita")      # so that the browser's tabs and history tell the places apart
-    scope = ledger.scope(desk)
-    frame.rail(desk, place)
+    with usage.drawing(frame.PLACES[place][0]):
+        st.set_page_config(page_title=f"{frame.PLACES[place][0]} · Samhita")      # so that the browser's tabs and history tell the places apart
+        scope = ledger.scope(desk)
+        frame.rail(desk, place)
 
-    # One fetch, for every share this user may see: choosing another portfolio then waits for nothing.
-    epoch = _epoch()
-    symbols = tuple(sorted({s for f in desk.families() for s in desk.symbols(("family", f["id"]))}))
-    quotes, fetched = {}, None
-    if symbols:
-        if st.session_state.get("_ledger_epoch") != (epoch, symbols):
-            progress_bar(progress_slot, 20, "Resolving Market Data", f"tiered sources · {len(symbols)} holdings")
-        quotes, fetched = resolve_quotes(symbols)
-        progress_slot.empty()
-        st.session_state["_ledger_epoch"] = (epoch, symbols)
-        st.session_state["_form_open"] = False
-        if place in ("overview", "holdings", "performance"):        # where prices are read; elsewhere something may be half done
-            _keep_current(epoch, symbols, False)
-    days = [q.asof or fetched.date() for q in quotes.values()]
-    # Symbol → last price and previous close. A price from an earlier session than the rest has no move today.
-    pairs = {s: (q.last, q.prev_close if q.asof is None or q.asof >= max(days) else float("nan")) for s, q in quotes.items()}
-    live = any(q.live for q in quotes.values())
-    as_of = f"{_now_ist():%d %b %Y}" if not quotes else f"{fetched:%d %b %Y · %H:%M} IST" if live else f"{max(days):%d %b %Y} · close"
+        # One fetch, for every share this user may see: choosing another portfolio then waits for nothing.
+        epoch = _epoch()
+        symbols = tuple(sorted({s for f in desk.families() for s in desk.symbols(("family", f["id"]))}))
+        quotes, fetched = {}, None
+        if symbols:
+            if st.session_state.get("_ledger_epoch") != (epoch, symbols):
+                progress_bar(progress_slot, 20, "Resolving Market Data", f"tiered sources · {len(symbols)} holdings")
+            quotes, fetched = resolve_quotes(symbols)
+            progress_slot.empty()
+            st.session_state["_ledger_epoch"] = (epoch, symbols)
+            st.session_state["_form_open"] = False
+            if place in ("overview", "holdings", "performance"):        # where prices are read; elsewhere something may be half done
+                _keep_current(epoch, symbols, False)
+        days = [q.asof or fetched.date() for q in quotes.values()]
+        # Symbol → last price and previous close. A price from an earlier session than the rest has no move today.
+        pairs = {s: (q.last, q.prev_close if q.asof is None or q.asof >= max(days) else float("nan")) for s, q in quotes.items()}
+        live = any(q.live for q in quotes.values())
+        as_of = f"{_now_ist():%d %b %Y}" if not quotes else f"{fetched:%d %b %Y · %H:%M} IST" if live else f"{max(days):%d %b %Y} · close"
 
-    def home() -> None:
-        moved = {k: (last / prev - 1) * 100 for k, (last, prev) in _indices(_epoch()).items() if prev and last == last and prev == prev} if quotes else {}
-        overview.render(desk, scope, pairs, max(days, default=None), moved, stands.approve_in(desk.members(scope)))
-        if symbols and not quotes:
-            _retry_button("retry-quotes")
+        def home() -> None:
+            moved = {k: (last / prev - 1) * 100 for k, (last, prev) in _indices(_epoch()).items() if prev and last == last and prev == prev} if quotes else {}
+            overview.render(desk, scope, pairs, max(days, default=None), moved, stands.approve_in(desk.members(scope)))
+            if symbols and not quotes:
+                _retry_button("retry-quotes")
 
-    def price(symbol: str, cost: float, done: list) -> None:
-        held = list(ledger.frame(desk, scope)['SYMBOL'].loc[lambda c: c != ""].drop_duplicates())
-        _safe_render("Price", lambda: _price_chart(symbol, cost, held if symbol in held else [symbol], progress_slot, done, ledger.shares_changed(desk, scope)))
+        def price(symbol: str, cost: float, done: list) -> None:
+            held = list(ledger.frame(desk, scope)['SYMBOL'].loc[lambda c: c != ""].drop_duplicates())
+            _safe_render("Price", lambda: _price_chart(symbol, cost, held if symbol in held else [symbol], progress_slot, done, ledger.shares_changed(desk, scope)))
 
-    def returns() -> None:
-        head = st.container()
-        if (view := ledger.tabs("performance")) != "Risk":
-            performance.render(desk, scope, pairs, head, view)
-            return
-        _safe_render("Risk", lambda: risk.render(desk, scope, pairs, head, lambda symbols, since: _load_history(symbols, since, progress_slot), _retry_button))
+        def returns() -> None:
+            head = st.container()
+            if (view := ledger.tabs("performance")) != "Risk":
+                performance.render(desk, scope, pairs, head, view)
+                return
+            _safe_render("Risk", lambda: risk.render(desk, scope, pairs, head, lambda symbols, since: _load_history(symbols, since, progress_slot), _retry_button))
 
-    stands = update.state(desk, pairs)
-    frame.rail_number(stands.waits)
-    frame.header(desk, scope, place, pairs, as_of if quotes or not symbols else "No prices", _refresh)
-    portfolio.dialog(desk, scope)       # asked for in the header: it need not wait for the page
-    ledger.undo(desk)
-    with st.container(key=f"page-{place}"):
-        if place == "settings":
-            tools.render(desk)
-        elif place == "update":
-            update.render(desk, pairs)
-        elif scope is None:
-            ledger.title(frame.PLACES[place][0])
-            ledger.nothing_yet(desk, None)
-        elif place == "overview":
-            home()
-        elif place == "holdings":
-            portfolio.render(desk, scope, pairs, _retry_button, price, max(days, default=None))
-        elif place == "performance":
-            returns()
-        elif place == "transactions":
-            portfolio.render_transactions(desk, scope)
-        else:
-            reports.render(desk, scope, pairs, as_of)
-    portfolio.dialog(desk, scope)       # asked for on the page
-    frame.leave(place, frame.cookie_text(VIEW_COOKIE, _view_state(place)[1]))
-    _render_footer()
+        stands = update.state(desk, pairs)
+        frame.rail_number(stands.waits)
+        frame.header(desk, scope, place, pairs, as_of if quotes or not symbols else "No prices", _refresh)
+        portfolio.dialog(desk, scope)       # asked for in the header: it need not wait for the page
+        ledger.undo(desk)
+        with st.container(key=f"page-{place}"):
+            if place == "settings":
+                tools.render(desk)
+            elif place == "update":
+                update.render(desk, pairs)
+            elif scope is None:
+                ledger.title(frame.PLACES[place][0])
+                ledger.nothing_yet(desk, None)
+            elif place == "overview":
+                home()
+            elif place == "holdings":
+                portfolio.render(desk, scope, pairs, _retry_button, price, max(days, default=None))
+            elif place == "performance":
+                returns()
+            elif place == "transactions":
+                portfolio.render_transactions(desk, scope)
+            else:
+                reports.render(desk, scope, pairs, as_of)
+        portfolio.dialog(desk, scope)       # asked for on the page
+        frame.leave(place, frame.cookie_text(VIEW_COOKIE, _view_state(place)[1]))
+        _render_footer()
 
 
 def main() -> None:
@@ -1629,8 +1646,11 @@ def main() -> None:
     _restore_from_url()
     st.session_state["theme"] = "light" if theme_choice() == "Paper" else "dark"
     inject_css(theme=st.session_state["theme"])
-    capture_library_output()
+    capture_library_output(names=tuple(n for n in LIBRARY_LOGGERS if n != "yfinance"))
+    logging.getLogger("yfinance").disabled = True          # it names each symbol that fails: what is held stays out of the log
     log.banner(PRODUCT_NAME, VERSION, "Investment Ledger", {"Maintainer": COMPANY})
+    usage.begin()
+    usage.view(theme=theme_choice())
     st.session_state.setdefault("active_scope", "PORTFOLIO")
 
     # Single main-area progress slot, created UP FRONT (outside the rail) so the
@@ -1688,6 +1708,7 @@ def main() -> None:
         _render_appearance_control()
 
     epoch = _epoch()
+    _t0 = time.perf_counter()
     df = load_data()
     if df is None:
         render_empty_state(
@@ -1700,6 +1721,7 @@ def main() -> None:
             action_label="Add Summary Report.xlsx, then use Refresh Prices",
         )
         _render_footer()
+        usage.page("Start", _t0, failed="no portfolio file")
         return
 
     required_columns = ['ASSET NAME', 'SYMBOL', 'QUANTITY', 'AVERAGE PRICE']
@@ -1715,6 +1737,7 @@ def main() -> None:
             action_label="Add the columns, then use Refresh Prices",
         )
         _render_footer()
+        usage.page("Start", _t0, failed="columns missing from the portfolio file")
         return
 
     df, skipped = clean_holdings(df)
@@ -1727,6 +1750,7 @@ def main() -> None:
             action_label="Fill in the rows, then use Refresh Prices",
         )
         _render_footer()
+        usage.page("Start", _t0, failed="no holdings in the portfolio file")
         return
 
     # Themed progress card — shown whenever quotes are due to be fetched; between fetches they
@@ -1807,10 +1831,10 @@ def main() -> None:
         _shell()
         _safe_render("Position", lambda: _render_position(df, progress_slot=progress_slot))
 
-    page.run()
-    _save_view(page_name)
-
-    _render_footer()
+    with usage.drawing(page_name.title()):
+        page.run()
+        _save_view(page_name)
+        _render_footer()
 
 
 def _signed_rupees(value: float) -> str:
@@ -2240,7 +2264,8 @@ def _render_dashboard(df: pd.DataFrame, metrics: dict) -> None:
             actions=lambda: st.download_button(
                 "Export Holdings (Excel)", to_excel(df),
                 file_name=f"Samhita_portfolio_details_{_now_ist():%Y%m%d}.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheet.sheet",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                on_click=lambda: usage.event("export", "ok", "holdings as Excel"),
             ),
         )
     
@@ -2570,6 +2595,7 @@ def _fetch_history(
         if benchmark_data.empty:
             log.error("Benchmark (NIFTY 50) returned empty data")
             log.end_run("FAILED")
+            usage.event("source", "failed", "price history", since=t0, why="no NIFTY 50 closes")
             return pd.DataFrame(), pd.DataFrame()
 
         # Get NIFTY 50 close prices
@@ -2598,6 +2624,7 @@ def _fetch_history(
         if portfolio_data.empty:
             log.warning(f"Benchmark OK ({len(benchmark_df)} rows) but portfolio data empty")
             log.end_run("FAILED")
+            usage.event("source", "failed", "price history", since=t0, why="no closes for the holdings")
             return pd.DataFrame(), benchmark_df
 
         # Get close prices. One ticker comes back as a frame too (a Series in older yfinance):
@@ -2608,7 +2635,7 @@ def _fetch_history(
         portfolio_close.columns = [ticker_map.get(c, c) for c in portfolio_close.columns]
         portfolio_close, repaired = _drop_bad_prints(portfolio_close)
         if repaired:
-            log.detail(f"Bad prints dropped · {_fmt_symlist(repaired)}")
+            log.detail(f"Bad prints dropped · {len(repaired)} holding(s)")
         
         # Align portfolio data to NIFTY 50 dates only
         portfolio_aligned = portfolio_close.reindex(valid_dates)
@@ -2622,11 +2649,13 @@ def _fetch_history(
             f"{len(portfolio_aligned)} rows · benchmark {len(benchmark_df)} rows in {dt:.1f}s"
         )
         log.end_run()
+        usage.event("source", "live", "price history", since=t0, holdings=len(portfolio_aligned.columns), days=len(portfolio_aligned))
         return portfolio_aligned, benchmark_df
 
     except Exception as e:
         log.error(f"Analysis history fetch failed: {type(e).__name__}: {e}")
         log.end_run("FAILED")
+        usage.event("source", "failed", "price history", since=t0, why=type(e).__name__, instead="no Analytics")
         return pd.DataFrame(), pd.DataFrame()
 
 

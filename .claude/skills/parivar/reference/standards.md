@@ -72,6 +72,14 @@ contrast until its carry; don't mix the two in one app.
 - Tables: ISO `2026-12-25`, except Nivesa (§12).
 - **Times are IST and say so.** The server's clock is UTC on Streamlit Cloud. "In 0 days" is "today", then
   "tomorrow"; count calendar days in India.
+- **A date field reads day first** (`format="DD/MM/YYYY"` on every `st.date_input`), as in the rest of the page. Two date fields side by
+  side are cut in the rail: stack them.
+- A year or period is named by the period most of its months fall in, not by its first or last day; a range of years takes an en dash.
+  A month with nothing to draw is explained ("no session that day in Sep 26"), not left as a gap.
+
+- **Age is counted in NSE sessions, not days** (`sessions_between`, `last_closed_day`): Thursday's reading is current on Sunday, and after a
+  holiday. "Not published yet" is said only of a day the exchange traded; of any other, "NSE was closed on 27 Dec" (Vaaydo,
+  `latest_session_note`).
 
 ## 4. Colour and meaning
 
@@ -117,6 +125,12 @@ contrast until its carry; don't mix the two in one app.
   keyed charts)*. At most three ticks in a very short pane. Labels must not turn sideways into each other.
 - Chart text is on the type scale (12px smallest under §18; 9px before it) and legible on both grounds.
 - Label two reference lines on opposite sides so they don't collide.
+- **No label stands over the newest data**, which is what the reader came for: a pane's names go on a line above or below it, a second
+  axis's figures outside the plot (Arthagati, `tests/test_mood_labels.py`). A number on a line stands on the panel's own ground.
+- Reference-line labels need headroom of their own above the data; a subplot's title must fit at 390px. A threshold that changes a colour
+  is stated on the page.
+- **Dates that don't fit are turned at a slant by Plotly**, on a phone only. Put the year under its month, for months only:
+  `tickformatstops=[dict(dtickrange=["M1", "M12"], value="%b\n%Y")]`. `walk.js` prints `tilted`.
 
 ## 6. Hovers
 
@@ -129,6 +143,8 @@ contrast until its carry; don't mix the two in one app.
   when the axis has a tick prefix or suffix, or its padding lands in the hover.
 - **Histograms** give the bin's range and count: "−0.55% to −0.37% · 21 days", with no header.
 - A contribution bar names its holding.
+- **The heading is not repeated on the lines.** A stock's bar said its name three times, a heatmap its date twice.
+- **A hover is never a bare number**, and a scatter or a heatmap answers `closest`: read as `x unified` it gave one column of loose figures.
 - *(shared)* a trace with no hover of its own gets the family default. The Terminal has its own copy.
 
 ## 7. Tables
@@ -150,6 +166,12 @@ contrast until its carry; don't mix the two in one app.
   (Samhita, `render_data_table(sortable=True)`).
 - **On a tablet the column that names the row stays in view wherever it stands**, not only when it is first: a ledger kept its date
   and lost its issuer. A faded cell that stays needs a solid ground, or the row slides through under its text (Nivesa, `data-pin`).
+  Every member's table does this since 27 Dec 2026 (`_table_extras`, `data-pin`, held by `tests/test_tables.py`; the Terminal pins its first).
+- A row made taller by wrapped text makes the frame taller, up to `data-most`; a table cut to a height on purpose keeps that height.
+- A unit or condition said in the panel's strip is not said again in a column's heading: "P&L (all legs, before charges)" pushed four columns
+  out of view. A date inside a cell stays whole (no-break spaces).
+- **A text column that starts at or past the frame's edge runs at its full width**, on one line: wrapped, it made rows tall for text nobody
+  could see yet (`_table_extras`).
 - **Long text wraps, on a tablet and a computer**; on one line it ran for up to eight screens. On a computer the sentences share the room
   the figures leave, so a row is seen whole. Columns keep the width their
   figures need and the table scrolls: shrunk instead, they read "₹4,…" with nothing to swipe to.
@@ -170,6 +192,12 @@ contrast until its carry; don't mix the two in one app.
 - **Things go by their names**, not by keys, ids or file names: a setting in Policy Monitor, an entry in Audit
   Trail, a share in a list ("RELIANCE", not "RELIANCE.NS").
 - Nothing of the workshop shows: no developer's warning in a form, no "Vol 0" where there is no volume.
+- **Nor does a file of the repository**: "docs/EDGE_LEDGER.md", "studies/v31_forward", "core/trust.py" stood in captions and notes. A reader
+  cannot open them. Say what was found; the reference belongs in the code. Check with `grep -rn "docs/\|studies/" ui *.py`.
+- **A line never breaks inside a figure or a date**: "to 29 / Dec", "₹4.33 / L", "t / ≥ 1", "23,708.2 / 2" *(shared: `_glue`, held by
+  `test_a_line_does_not_break_inside_a_date_or_a_figure`)*. A list of "A · B · C" breaks after its dot (`_phrases`), on cards too.
+- U+2011, the no-break hyphen, is not in the fonts and is drawn from another: write `-\u2060`.
+- Nothing is counted at zero in a sentence ("0 dropped"), and no "(s)": "1 column", "2 columns".
 
 ## 9. Type, rhythm and panels
 
@@ -199,6 +227,8 @@ All *(shared)*: a page breaks them only by overriding.
 - One rule under a tab bar, not two. Tooltips are one box and open over their own card.
 - The hero card's corner stays on the right edge at tablet width, and goes left at 720px and below.
 - No sideways page scroll from 320 to 1920px. Only the ticker, the tab strip and a wide table scroll.
+- **A Greek letter keeps its case under capitals**: `text-transform` draws σ as Σ, a sum. Headings go through `_own_case`; a widget's label
+  cannot hold markup, so it sends its words in capitals and its key turns the transform off (the Terminal's Settings). Sweep: `greek-capital`.
 
 ## 10. Controls
 
@@ -215,6 +245,12 @@ All *(shared)*: a page breaks them only by overriding.
 - Chips in the rail show their names: the list takes the box's width and scrolls inside it.
 - An uploaded file shows its name and size, in the rail too (Nishkarsh, Pragyam, Nivesa and Aarambh).
 - A picker's options must be tellable apart when shortened.
+- **The rail is one design in every member**: field labels in the mono micro-label (600, capitals), a 42px collapse button with 8px sides.
+  Pragyam's had Inter labels and a 58px button over its name. No scan of one app can see this: measure the same three elements in all.
+- The upload box is as tall as its words (`height: auto`): Streamlit's fixed height let them run out of it. A file that cannot be read
+  says so on the start screen, which keeps its header, Run button and footer.
+- Five cards in a row break their figures on an upright iPad mini (744px): three over two (the Terminal).
+- One card alone goes in a `st.container()`; `st.columns(1)` ends 16px short of the panels under it.
 
 ## 11. Shell, runs and state
 
@@ -224,13 +260,13 @@ All *(shared)*: a page breaks them only by overriding.
   (version, build time in IST) are in family form.
 - **Landing before a run:** three segments: Engines (three panels), Inputs & Scope (KPI strip), Run
   Outputs (cards).
-- **A run** shows the phased progress card, not a spinner, and logs to the console in the family's form.
+- **A run** shows the phased progress card, not a spinner, and is said in the log (§23).
 - **A control must not throw the reader back.** `st.tabs` keeps no state: a tab stays open across a rerun
   only if the page keeps the same shape every run (no element that appears from the second run on) or the
   control reopens its tab. Downloads don't rerun the page.
 - **Two people at once.** A cache or store write goes to its own temporary file, then is moved into place;
   reload and import checks run under a lock. Vyāpti failed both ways.
-- An update applies whole: a module left stale after a deploy must not meet new code.
+- An update applies whole: a module left stale after a deploy must not meet new code (§24).
 - An old or failed source is said on the page, with its date. Nothing stored is replaced by less.
 - Session state survives a rejoin where the app has a workspace (the Terminal).
 
@@ -241,7 +277,7 @@ All *(shared)*: a page breaks them only by overriding.
 | Nivesa | Tables write `15 Sep 2026`, by the owner's choice; full rupee figures |
 | Nivesa | Its page rules are written out in its `docs/GUIDE.md`, "How every page reads"; the Terminal's and Samhita's in `docs/VISION.md`. Read them when auditing those apps |
 | Vaaydo | Chart and table panels under a section header carry no title of their own; notices come in two kinds |
-| Pragyam | Hides the number box's − / +; labels are 10px; no hero card; one chart has its legend pinned above |
+| Pragyam | Hides the number box's − / +; no hero card; one chart has its legend pinned above |
 | Terminal | Has a bar at a phone's foot (Search, Chart, Watchlist, Analysis), as it is one long page. Samhita tried one and dropped it: a second navigation, over the host's badge |
 | Samhita | No moving tape, sentence-case buttons, no toolbar on a share's chart, the portfolio chosen in the header |
 | Tattva | Its board, "The Last Close", opens on Universe without a run; the start page has two lines and one link to it |
@@ -266,6 +302,9 @@ All *(shared)*: a page breaks them only by overriding.
 - Keep line endings: `theme.css` is CRLF in Pragyam, mixed in Vaaydo, LF elsewhere. Edit those as bytes.
 - A bug fix gets a test that fails before it and passes after, where the app has tests.
 - No new lint findings. No secrets, sheet URLs or owner data in code, tests, fixtures or changelogs.
+- **Code runs on the Python its README names.** One quote inside another in an f-string needs 3.12, and two members promised 3.10:
+  `ruff check --target-version py310 --select F821 --output-format concise . | grep invalid-syntax`.
+- `.lower()` on a unit makes "etfs": an abbreviation keeps its capitals inside a sentence (Vyāpti, `Universe.units`).
 
 ## 14. Pages: the answer first
 
@@ -336,6 +375,9 @@ data: the top edge of a figure card. The open page in the menu has lost its bar 
 
 ## 16. State, speed and every screen
 
+- **A scan is clean only if it saw the page finished.** Streamlit's idle state is `notRunning`: compare `=== "running"`, since a match on
+  /running/i is true for both. `sweep.js` ends with the pages it saw (`seen`), `walk.js` says "unfinished" when a page has no footer.
+
 - **Nothing the reader chose is lost.** Appearance, window, dates and the thing being looked at survive a refresh,
   a bookmark and a shared link; a choice such as the account carries to the next page. Samhita's `_save_view` and
   `_restore_from_url`: the address for what shapes this page, a cookie for hosts that frame the app. **Use
@@ -397,7 +439,7 @@ are everybody's, and `sweep.js` fails on them like on the rest. What is left is 
 | Tick tables | Nivesa (its own section, above the FIDELITY block) | when a second member has a list to act on, move the section into the block |
 | Under a finger (§19), measured with `touch.js` on 27 Dec 2026 | Everybody | Samhita's opener is 40px, not 44; Nivesa's charts zoom from the toolbar only, and its Pan is not given back by a second press |
 | The page list (§16), measured with `rail.js` on 27 Dec 2026 | Everybody with one; Vaaydo, Sanket and the Terminal have none | nothing |
-| Tables on a tablet, and columns in the order of the job (§7) | Nivesa | the other tables: look at each wider than its frame at 834 and 1180px, and ask what it is read for |
+| Tables on a tablet (§7): the name stays, sentences wrap | Everybody (27 Dec 2026) | columns in the order of the job: each app's own next audit |
 | The answer first (§14) | Samhita, Swing, Terminal, Nivesa | check page by page in the next audit of each |
 
 **Known drift since §19 was carried:** Nivesa and Samhita made their touch cures first and keep them in their own places
@@ -685,5 +727,63 @@ Samhita, Nivesa (4.9.0) and the Terminal (1.24.0) have it. Take the code from Ni
 - **Nothing of the data is loaded, looked up or named before it.** A link to one page still opens that page after it.
 - The password is in the app's secrets, or a variable, never in the repository. With none set the app opens as before **and says so on the page**.
 - Compared in constant time. After three wrong tries each further one waits longer, counted for the server and not for the browser tab.
-- "Keep me signed in" is a cookie of an end date and its signature, 30 days, never the password. A new password ends them all; *Sign out* ends this one.
+- The cookie is an end date and its signature, never the password. A new password ends them all; *Sign out* ends this one.
+- **Every sign-in leaves a cookie**, or a refresh, a lost connection or an update of the app asks for the password again. *Keep me signed in*: 30 days.
+  Not ticked: a cookie without an age, gone when the browser is closed, whose token lasts half a day from the last use (renewed after half an hour of
+  use). The help text says so.
+- **Only a page's script can write a cookie here**, so:
+  - the script stays on the page for a minute: one the next drawing took away at once was not always run. After that its place is kept (`st.empty()`
+    in the same container), or everything below moves by one and is drawn twice for a moment;
+  - on return, a 30-day cookie is written again **to the same day**: Safari drops after a week what a script wrote;
+  - a renewal is written only over the app's own cookie that ends no later. A tab left open then neither undoes a sign-out in another tab nor cuts
+    a longer stay short. A sign-in and a sign-out write whatever stands there.
+- After *Sign out* the cookie the page's connection opened with no longer counts, though Streamlit still shows it.
+- Time zones do not come into it: the end is counted in seconds since 1970, the same everywhere.
+- `tests/test_sign_in_cookie.py` (the same in Nivesa and the Terminal) holds these. Samhita's cookie also names the user, in `views/gate.py`.
 - **Look at the page after signing out** on a phone: the Terminal's dock and search stayed, and Samhita's rail covered the form.
+
+## 23. The log
+
+What the terminal (on Streamlit Cloud, *Manage app*) shows: who reads it wants to know what was used, what was slow, and what failed.
+Take `logger_config.py`, `ui/usage.py` and `tests/test_log.py` from Tattva. They are one file in every app, but for the line that imports the console.
+
+- **One line for each thing done:** IST time, session, page, event, result, how long, then facts as `name value`, parted by `·`.
+  - Events: `session page view run source save export sign-in error`.
+  - Results: `ok start reset live cached archive stale skipped refused failed`.
+  - No other words: the line can then be searched and counted. "Refresh" is `session reset`, not an event of its own.
+- **Never once per rerun.** Streamlit runs the script on every click. A page is said when it opens, a view when it changes, and what can only be
+  asked on every run goes with `once=`.
+- **Every source, save and failure has its line**, a failure with `why=` and `instead=` (what the app did then: the last copy, a blank panel). A bare
+  `except: pass` round a source is a finding. A `live` source, an `archive` and a `stale` one are different results.
+- **Nothing private.** No amount, holding, account, client, email, password, token, link, file name a person chose, or text typed that the app did
+  not recognise. Count them instead ("3 not priced"). An error's own words can carry them: when what was typed is refused, the log says only
+  "what was entered". yfinance names each symbol it fails on, so Swing and Samhita switch its logger off. Key names in a private store may be secrets too.
+- **The session is four random characters**, new for each tab. It ties a visit's lines together and names nobody.
+- **The calls:** `usage.begin()` and `usage.view(theme=…)` after the banner; `with usage.drawing(title):` round each page; `usage.broken(name, e)` where
+  a panel's failure is caught; `usage.event(…)` for the rest. After `st.stop()` or outside a run the session cannot be asked: hold what is needed first.
+- **A download that must not redraw the page** (`on_click="ignore"`): `st.download_button(…, usage.file("ledger as CSV", make), …)`. It is built and said
+  when pressed (Streamlit 1.52; Samhita and Swing are on 1.51 and use `on_click=`).
+- **Read it.** After an audit's walk, read the whole log: a page that failed quietly, a source asked for on every click, a name that should not be
+  there. The tests check the form, not whether a line is missing.
+
+## 24. Updated while it is open
+
+A push to main changes the files under a running app. Streamlit then unloads every module of ours, once for each file and open page, also while one
+is half read. Pages failed with `KeyError: 'core'`: 8 of 36 loads in Tattva while its files were being changed, none of 35 with both cures. Where its
+file watcher is off, the page's script is new and all behind it is old.
+
+- **`boot.py`** (one file in every app but Samhita, beside the entry script, with `tests/test_boot.py`). The entry script imports everything of ours in one block:
+  `for attempt in boot.attempts():` / `with attempt:`. It reads changed code all at once, one page at a time, and again if the ground moved.
+- **`folderWatchBlacklist = ["**"]`** under `[server]` in `.streamlit/config.toml`: Streamlit leaves our modules alone. An import inside a function
+  is not covered by the block, so both are needed.
+- One step only. Vyāpti and Aarambh still had an older one of their own (`import_project`) in front of it, outside its lock, and the two unloaded each
+  other's modules: 12 of 241 loads failed, and none of 164 once it was gone. A folder without an `__init__.py` holds on to its old modules too: `boot.py`
+  drops it as well (the Terminal's `ui/` gave back the old version).
+- **What must outlive an update is held by `boot.kept(name, make)`**: a lock, a count of wrong passwords, a save that waits to be sent. Plain things only:
+  an object of a class of ours goes on running the old code. Nivesa's replica keeps its state so; forgotten, it would load the stored ledger over
+  changes not saved yet.
+- **Caches are keyed by the code that made them** where its shape may change; prices are the exchange's, whichever code read them.
+- Samhita has its own (`_BOOT` in `samhita.py`): it hands over what waits, closes the old record, and refuses a later save there with a message. Leave it.
+- `node scripts/update.js <app dir> <entry> <port> <python>` shows both, in a copy it makes: pages that load while files change, and the new version on the
+  next load.
+- A change to `boot.py` alone, to `config.toml` or to the packages needs a reboot of the app.

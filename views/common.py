@@ -18,6 +18,7 @@ from core.ledger import Desk, EntryError, Scope, text, today
 from core.reports import indian
 from core.schema import NewerRecord, migrate
 from core.store import FileStore, GitHubStore, Record, StoreError
+from ui import usage
 
 IST = timezone(timedelta(hours=5, minutes=30))
 REFUSALS = (AccessError, EntryError, StoreError, NewerRecord)
@@ -150,7 +151,10 @@ def attempt(work: Callable[[], Any], done: str = "", *, rerun: bool = True, undo
             out = work()
     except REFUSALS as e:
         st.error(str(e))
+        lost = isinstance(e, StoreError)       # a refusal for what was typed may name a share or a client: the log says only that there was one
+        usage.event("save", "failed" if lost else "refused", done or "a change", why=str(e) if lost else "what was entered")
         return None
+    usage.event("save", "ok", done or "a change")
     st.session_state.pop("_undo", None)
     if undo is not None and getattr(undo, "step", None):
         st.session_state["_undo"] = (undo.step, done, _stand())

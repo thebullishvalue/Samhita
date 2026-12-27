@@ -16,6 +16,7 @@ from core.ledger import Desk, EntryError, Row
 from core.reports import excel
 from ui.components import render_empty_state
 from ui.ledger_table import ledger_table
+from ui import usage
 from views.common import apart, attempt, card, count, go, n_of, today, writable
 from views.importing import client_of
 from views.portfolio import listed
@@ -123,7 +124,7 @@ def render(desk: Desk) -> None:
         lines = [[label(pid), f"{c['day']:%d %b %Y}", *r] for pid, c in got.items() for r in c["lines"]]
         st.download_button("Download", excel("Check with broker", [f"As it stands on {today():%d %b %Y}"], desk.settings(), (_HEAD, lines),
                                              ["@", "@", "@", "@", *["#,##0.######"] * 3, "@"], total=False), f"Check with broker {today():%Y-%m-%d}.xlsx",
-                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="rec_down", on_click="ignore", help="Every share compared, as an Excel file")
+                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="rec_down", on_click=lambda: usage.event("export", "ok", "check with broker as Excel"), help="Every share compared, as an Excel file")
     with card("rec-places", "Checked", actions=file):
         ledger_table(_PLACES, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="rec_places")
     if off := {pid: c for pid, c in got.items() if c["off"]}:

@@ -17,6 +17,7 @@ from core.strategy import CHOSEN
 from core.ledger import KINDS, Desk, EntryError, Holding, Scope, dec, text
 from ui.components import render_empty_state, render_kpi_strip, render_notice_rail
 from ui.ledger_table import ledger_table
+from ui import usage
 from views.common import (LISTS, NONE, REFUSALS, a_year, apart, attempt, card, count, dated, day_of, forget, go, kinds, money, n_of, nothing_yet, own_days, percent, period, preset, rate, rupees, scope_family, scope_name, settled, signed, today, tabs, title, tone, writable, year_start)
 
 Quotes = dict[str, tuple[float, float]]
@@ -259,7 +260,7 @@ def _toolbar(desk: Desk, at: Scope, held: list[Holding], gone: list[Gone], which
             _gone_file(desk, at, gone)
         elif held:
             st.download_button("Download", _file(desk, at, held, session), f"Holdings {today():%Y-%m-%d}.xlsx",
-                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="holdings_file", on_click="ignore", help="What is held, as an Excel file")
+                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="holdings_file", on_click=lambda: usage.event("export", "ok", "holdings as Excel"), help="What is held, as an Excel file")
     return by
 
 
@@ -277,7 +278,7 @@ def _gone_file(desk: Desk, at: Scope, gone: list[Gone]) -> None:
     made = excel("Sold out", [f"Portfolio: {scope_name(desk, at)}", f"As on {today():%d %b %Y}"], desk.settings(), (head, rows),
                  ["@", "@", "dd mmm yyyy", "@", *["#,##0.00"] * 5])
     st.download_button("Download", made, f"Sold out {today():%Y-%m-%d}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="gone_file",
-                       on_click="ignore", help="What was sold out, as an Excel file")
+                       on_click=lambda: usage.event("export", "ok", "sold out as Excel"), help="What was sold out, as an Excel file")
 
 
 def _file(desk: Desk, at: Scope, held: list[Holding], session: date | None) -> bytes:

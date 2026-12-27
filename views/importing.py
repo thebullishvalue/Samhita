@@ -14,6 +14,7 @@ from core.marks import clean
 from core.ledger import KINDS, Aside, Desk, EntryError, NothingNew, Plan, Row, firm
 from ui.components import render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
+from ui import usage
 from views.common import REFUSALS, attempt, card, count, door, money, n_of, plain_table, scope, scope_family, settled, slug, today, when, writable
 from views.portfolio import _md, isin_of, listed, symbol_box
 
@@ -332,7 +333,8 @@ def _told_by_price(rows: list) -> dict[str, tuple[str, str]]:
         return {}
     try:
         can, files = _by_price(paid, lists)
-    except ConnectionError:
+    except ConnectionError as e:
+        usage.event("source", "failed", "the exchange's past prices", why=type(e).__name__, once=True, instead="shares chosen by hand")
         return {}
     isins = dict(zip(lists["SYMBOL"], lists["ISIN"]))
     return {name: (s[0], isins.get(s[0]) or files.get(s[0], ("", ""))[1]) for name, s in can.items() if len(s) == 1}
@@ -365,7 +367,8 @@ def _shares(desk: Desk, t: broker.Trades, n: str, pids: list[int], code: str) ->
                 paid[r.asset][r.date] = (min(low, r.price), max(high, r.price))
         try:
             can, files = _by_price(paid, lists)
-        except ConnectionError:
+        except ConnectionError as e:
+            usage.event("source", "failed", "the exchange's past prices", why=type(e).__name__, once=True, instead="shares chosen by hand")
             files = {}
             st.info("The exchange's past prices could not be read just now, so shares are to be chosen by hand.")
         sure = {name: s[0] for name, s in can.items() if len(s) == 1}

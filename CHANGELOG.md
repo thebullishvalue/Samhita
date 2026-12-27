@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.5.0] - 2026-12-28
+### Added
+- **The terminal says what was done with the app**, one line for each thing, always in the same columns: time, session, page,
+  event, result, time taken, facts. Sign-ins, pages, saves and refusals, prices and how they were got, downloads and
+  failures. A click that changes nothing adds no line, and nothing private is written: no share, client, email or amount. The
+  log had named shares that found no price.
+### Fixed
+- Export Holdings gave its file a type no program knows. It is an Excel file's now.
+
 ## [v5.4.9] - 2026-12-28
 ### Fixed
 - **A share the broker calls by another name was counted twice.** Where the record has one name, the broker's file another, and no list has the old one, trades already here were offered as new. Now the trades themselves tell: the same quantity for the same amount on the same days is the same share. Each is said in the file's panel with a tick that can be taken off, and the name is kept for the next file.
