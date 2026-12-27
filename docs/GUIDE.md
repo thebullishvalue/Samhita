@@ -232,7 +232,7 @@ The ClearTax and Winman files have the columns of those programs' own sheets. Co
 
 ### Checking against the broker
 
-*Update › Check with broker* takes holding statements: any sheet with an ISIN, symbol or name and a quantity. Each finds its portfolio by its client code, which decides, or else by what it holds.
+*Update › Check with broker* takes holding statements: any sheet with an ISIN, symbol or name and a quantity. The page says which column it took for the quantity held; free and pledged shares are added together. Each finds its portfolio by its client code, which decides, or else by what it holds.
 If a portfolio has accounts with two brokers, add both statements at once and they are counted together;
 look that it is right, give the day it was drawn up, and press **Check**. Pledged shares are counted as held. Only what differs is shown, with its likely cause. The statement is kept, so once a
 difference is settled it is gone from the list.

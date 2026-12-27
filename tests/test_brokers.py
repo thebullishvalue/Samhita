@@ -339,3 +339,33 @@ def test_a_share_renamed_within_a_file_is_one(desk):
             Row(2, date(2025, 6, 5), "SELL", "ALPHA", D(1), D(10), D(10), symbol="ALPHA", isin="INE000A01018")]
     got = desk.know("x", rows, listed)
     assert got["ALPHAC"] == got["ALPHA"] and got["ALPHA"][1:] == ("ALPHA", "INE000A01018")
+
+
+def test_two_brokers_like_trades_without_numbers_are_two(desk):
+    def rows():
+        return [Row(1, DAY, "BUY", "Alpha", D(5), D(10), D(50), fill=True)]
+    desk.import_rows(1, rows(), "a", "x", broker="Zerodha", account="AB1234")
+    assert not desk.plan(1, rows(), "Zerodha", "AB1234").fresh
+    plan = desk.plan(1, rows(), "Religare", "RX7099")
+    assert len(plan.fresh) == 1 and not plan.already
+    desk.import_rows(1, rows(), "b", "y", broker="Religare", account="RX7099")
+    assert sum(t.qty for t in desk.txns(1)) == 10
+
+
+@pytest.mark.parametrize("head, cells, held", [
+    (["Company Name", "ISIN", "Net Quantity"], [[10], [5]], [10, 5]),
+    (["Stock", "ISIN", "Units"], [[10], [5]], [10, 5]),
+    (["Scrip Name", "ISIN", "Free Qty", "Pledged Qty", "Total Qty"], [[6, 4, 10], [5, 0, 5]], [10, 5]),
+    (["Scrip Name", "ISIN", "Free Qty", "Margin Pledged Qty", "Avg Cost"], [[6, 4, 99], [5, 0, 99]], [10, 5]),
+    (["Scrip Name", "ISIN", "Buy Qty", "Sell Qty", "Net Qty", "Avg. Buy Price"], [[12, 2, 10, 99], [5, 0, 5, 99]], [10, 5]),
+    (["Name", "ISIN", "NSDL Qty", "CDSL Qty"], [[6, 4], [5, 0]], []),
+])
+def test_a_holding_statement_in_a_brokers_own_words(head, cells, held):
+    lines = [[n, i, *c] for n, i, c in zip(("ALPHA", "BETA"), ("INE000A01018", "INE000B01016"), cells)]
+    s = broker.open_holdings("h.csv", csv_of([["Client ID", "AB1234"], [], head, *lines]))
+    assert [r.qty for r in broker.read_holdings(s)] == held
+
+
+def test_a_trade_book_is_not_a_holding_statement():
+    with pytest.raises(EntryError, match="list of trades"):
+        broker.open_holdings("t.csv", zerodha())

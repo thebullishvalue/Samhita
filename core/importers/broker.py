@@ -572,13 +572,57 @@ def _mend(lines: list[tuple[int, list]], cols: dict[str, int], out: Trades, same
             out.mended += 1
 
 
+_HELD = re.compile(r"qty|quantit|units|no.*of.*shares|^shares$|^holdings?$|^balance$|(current|closing|net|total|free|available).*bal")
+_PART = re.compile(r"price|rate|value|amount|cost|gain|loss|%|buy|sell|sold|bought|lot|discrepan|long.?term|short.?term|date|average|avg|ltp")
+_WHOLE = re.compile(r"total|net|closing|current|balance|holding|held")
+_LENT = re.compile(r"pledge|margin|loan|lien|lock|collateral|unsettled|\bt1\b")
+
+
+def held_by(head: list[str]) -> list[int]:
+    """The columns that together are what is held: the total where there is one, else what is free and what is pledged. None when that is not certain."""
+    named = [i for i, h in enumerate(head) if h == "quantity available" or h.startswith("quantity pledged")]
+    if named:
+        return named
+    some = [i for i, h in enumerate(head) if _HELD.search(h) and not _PART.search(h)]
+    lent = [i for i in some if _LENT.search(head[i])]
+    free = [i for i in some if i not in lent]
+    if len(free) > 1:
+        free = [i for i in free if "total" in head[i]] or [i for i in free if head[i] in ("quantity", "qty")] or [i for i in free if _WHOLE.search(head[i])]
+    if len(free) != 1:
+        return []
+    return free + (lent if re.search(r"free|available", head[free[0]]) and "total" not in head[free[0]] else [])
+
+
+def open_holdings(name: str, data: bytes) -> list[Sheet]:
+    """The sheets that list what is held, whatever the broker calls its columns."""
+    out = []
+    for title, df in tables(name, data).items():
+        for top in range(min(60, len(df))):
+            head = [_word(c) for c in df.iloc[top]]
+            if held_by(head) and _shares_in(head) and not any(_is_number(c) for c in df.iloc[top]):
+                if {"side", "date"} <= set(guess(head)):
+                    raise EntryError("This is a list of trades, not of what is held. Bring it in under Trades.")
+                out.append(Sheet(head, [(n + 1, list(df.iloc[n])) for n in range(top + 1, len(df))], [[str(c).strip() for c in df.iloc[n] if _word(c)] for n in range(top)], name=str(title)))
+                break
+    return out
+
+
+def _shares_in(head: list[str]) -> dict[str, int]:
+    """Where a list names its shares."""
+    cols = {f: i for f, i in guess(head).items() if f in ("name", "symbol", "isin")}
+    for f in ("isin", "symbol", "name"):
+        some = [i for i, h in enumerate(head) if i not in cols.values() and re.search(_SPEAKS[f] + ("|description" if f == "name" else ""), h) and not (_HELD.search(h) or _PART.search(h))]
+        if f not in cols and some:
+            cols[f] = some[0]
+    return cols
+
+
 def read_holdings(sheets: list[Sheet]) -> list[Row]:
     """A broker's or depository's holding statement: each share and its quantity, pledged shares included."""
     out: dict[str, Row] = {}
     for s in sheets:
         seen, out = out, dict(out)      # a workbook may repeat a sheet's shares in another that gathers all: counted once
-        cols = guess(s.head)
-        have = [i for i, h in enumerate(s.head) if h == "quantity available" or h.startswith("quantity pledged")] or [cols["qty"]]
+        cols, have = _shares_in(s.head), held_by(s.head)
         for n, cells in s.lines:
             get = lambda f: str(cells[cols[f]]).strip() if f in cols and _word(cells[cols[f]]) else ""                # noqa: E731
             label = " ".join((get("name") or get("symbol") or get("isin")).split())

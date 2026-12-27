@@ -172,10 +172,10 @@ def _files(desk: Desk, places: list[dict]) -> None:
     for n, f in enumerate(files):
         with card(f"import-{n}", f.name if len(f.name) < 60 else f.name[:57] + "…"), st.container(key=f"import-body-{n}"):
             try:
-                sheets = broker.open_sheet(f.name, f.getvalue())
+                sheets = broker.open_holdings(f.name, f.getvalue())
                 rows = broker.read_holdings(sheets)
                 if not rows:
-                    raise EntryError("No list of holdings was found in this file. It needs a quantity, and an ISIN, symbol or name.")
+                    raise EntryError("No list of holdings was found in this file. It needs an ISIN, symbol or name, and one column for the quantity held, or one for what is free and one for what is pledged.")
             except EntryError as e:
                 st.error(str(e))
                 ready.append(None)
@@ -187,7 +187,8 @@ def _files(desk: Desk, places: list[dict]) -> None:
             a, b = st.columns([2, 1.2])
             pid = a.selectbox("Portfolio", list(names), index=list(names).index(fits) if fits else None, format_func=label, placeholder="Choose", key=f"rec_pid_{n}_{f.file_id}")
             on = b.date_input("Held on the evening of", value=today(), max_value=today(), min_value=date(1950, 1, 1), key=f"rec_on_{n}_{f.file_id}", format="DD/MM/YYYY")
-            st.caption(f"{n_of(len(rows), "share")}." + (f" {code} is {names[told]}'s account." if told and told == pid else " The portfolio is the one whose holdings fit it best." if fits and fits == pid and len(places) > 1 else ""))
+            read = dict.fromkeys(s.head[i].upper() for s in sheets for i in broker.held_by(s.head))
+            st.caption(f"{n_of(len(rows), "share")}, held as in {' + '.join(read)}." + (f" {code} is {names[told]}'s account." if told and told == pid else " The portfolio is the one whose holdings fit it best." if fits and fits == pid and len(places) > 1 else ""))
             if told and pid and pid != told:
                 st.error(f"{code} is {names[told]}'s account, so this statement cannot be set beside another portfolio.")
                 pid = None

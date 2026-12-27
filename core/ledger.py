@@ -1373,13 +1373,14 @@ class Desk(Marks):
                            marks=[m for _, m in got], fill=True, sure=all(r.sure for r in rows)))
         return out
 
-    def _fresh_fills(self, con, pid: int | None, rows: list[Row], plan: Plan, met: set) -> list[Row]:
-        """Those whose number is not here yet, joined by day; ``met``: each share's day of which some are here."""
+    def _fresh_fills(self, con, pid: int | None, rows: list[Row], plan: Plan, met: set, whose: str) -> list[Row]:
+        """Those whose number is not here yet, joined by day; ``met``: each share's day of which some are here.
+        ``whose``: the broker and the client's code, which tell apart what has no number: two accounts can buy alike on one day."""
         have = {r["mark"] for r in con.execute("SELECT mark FROM trade WHERE portfolio_id=?", (pid,))}
         seen: Counter = Counter()
         left = []
         for r in rows:                  # one trade number can come twice, its quantity split between two rates of brokerage
-            key = f"{r.trade or f'{r.date}|{r.kind}|{r.asset.casefold()}|{text(r.price)}'}|{text(r.qty)}"
+            key = f"{r.trade or f'{whose}|{r.date}|{r.kind}|{r.asset.casefold()}|{text(r.price)}'}|{text(r.qty)}"
             seen[key] += 1
             mark = hashlib.sha256(f"{key}|{seen[key]}".encode()).hexdigest()[:24]
             loose = "~" + mark[:23]         # told by what it is, or by a number that may be written otherwise the next time
@@ -1403,7 +1404,7 @@ class Desk(Marks):
         plan = Plan()
         fills, met = any(r.trade or r.fill for r in rows), set()
         if fills:
-            rows = self._fresh_fills(con, pid, rows, plan, met)
+            rows = self._fresh_fills(con, pid, rows, plan, met, f"{firm(broker)}|{account.upper()}")
         # A day's trades of which not one number is here: at which exchange, or "" where its numbers cannot be relied on.
         unmet = {day: r.exchange if r.sure else "" for r in rows if r.fill and (day := (r.date.isoformat(), r.kind, r.asset.casefold())) not in met}
         have = {r["fp"] for r in con.execute("SELECT fp FROM txn WHERE portfolio_id=? AND fp IS NOT NULL", (pid,))}

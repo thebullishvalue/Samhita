@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.4.3] - 2026-12-27
+### Added
+- **Holding statements in other words are read too**: Net Quantity, Total Qty, Free Qty with Pledged Qty, Units, No. of Shares and the like. The page says which column was taken. Where two could be meant, it does not guess.
+
+### Fixed
+- **Two brokers' like trades, in files without trade numbers, were taken for one.** The same share, day, price and quantity at each of two brokers: the second was left out without a word, and could lead to another being counted twice.
+- A trade book given to *Check with broker* was added up as if it were a list of what is held. It is now refused, and sent to *Trades*.
+
 ## [v5.4.2] - 2026-12-27
 ### Added
 - *Leave it as it was read*, when you open the columns of a changed file and find nothing to correct.
