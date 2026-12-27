@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.2.8] - 2026-12-27
+### Added
+- *Edit transaction* asks about a bonus, split, dividend or other event moved to a day its share was not held, as a new one is asked about.
+- *Delete*, *Edit* and *Undo* tell when a purchase taken away would leave a bonus on nothing: *shares that cost nothing*.
+
 ## [v5.2.7] - 2026-12-27
 ### Added
 - **What a change would do to sales already recorded is said before it is made.** A purchase deleted, made smaller or moved past its sale left the sale with no purchase behind it, and out of the gains,

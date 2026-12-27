@@ -184,3 +184,16 @@ def test_a_change_that_leaves_a_sale_with_no_purchase_is_told_of_before_it_is_ma
     assert desk.stranded(desk.brought("import", bought)).startswith("1,100 of the Bulk") and desk.stranded(desk.brought("import", sold)) == ""
     assert desk.brought("task", 99) == []
     assert len(desk.txns(1)) == 12 and desk.stranded([first.id])        # and nothing was changed by asking
+
+
+def test_a_bonus_left_on_nothing_is_told_of_and_so_is_an_event_moved_to_a_day_of_none(desk):
+    d = lambda m, n: date(2025, m, n)                                            # noqa: E731
+    desk.import_rows(1, [Row(1, d(1, 6), "BUY", "Tie Ltd", D(10), D(10), D(100)), Row(2, d(3, 6), "BONUS", "Tie Ltd", D(10)), Row(3, d(4, 6), "BUY", "Tie Ltd", D(1), D(9), D(9)),
+                         Row(4, d(5, 6), "DIVIDEND", "Tie Ltd", amount=D(5))], "t.csv", "test")
+    buy, bonus, late, paid = [t for t in desk.txns(1) if desk.assets()[t.asset]["name"] == "Tie Ltd"]
+    assert desk.stranded([buy.id]) == "The Tie Ltd bonus of 06 Mar 2025 would stand as shares that cost nothing."
+    assert desk.stranded([late.id]) == desk.stranded([paid.id]) == desk.stranded([bonus.id]) == desk.stranded([buy.id, bonus.id]) == ""
+    assert "was not held on 01 Jan 2025" in desk.doubt(1, "BONUS", "Tie Ltd", "10", d(1, 1), bonus.id)
+    assert desk.doubt(1, "BONUS", "Tie Ltd", "10", d(3, 7), bonus.id) == "" and "not held" in desk.doubt(1, "DIVIDEND", "Tie Ltd", "", d(1, 2), paid.id)
+    desk.delete([buy.id])
+    assert "not held" in desk.doubt(1, "BONUS", "Tie Ltd", "10", d(3, 8), bonus.id)             # what it brought itself does not speak for it

@@ -982,7 +982,8 @@ def _edit_form(desk: Desk, at: Scope, tid: int) -> None:
         if not warn and entered != repr((tid, date.fromisoformat(r["date"]), r["qty"], r["ratio"] if ratio is not None else None)):
             try:
                 was = next(t for t in desk.txns(r["portfolio_id"]) if t.id == tid)
-                odd = desk.stranded([tid], [(r["portfolio_id"], replace(was, date=day, qty=dec(qty), ratio=dec(ratio) if ratio is not None else was.ratio))])
+                about = desk.doubt(r["portfolio_id"], r["kind"], r["asset"], qty, day, tid) if day != was.date and r["kind"] != "BUYBACK" else ""
+                odd = about or desk.stranded([tid], [(r["portfolio_id"], replace(was, date=day, qty=dec(qty), ratio=dec(ratio) if ratio is not None else was.ratio))])
             except EntryError as e:
                 st.error(str(e))
                 return

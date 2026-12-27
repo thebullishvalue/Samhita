@@ -974,13 +974,20 @@ class Desk(Marks):
             want[key] += qty
         return [shown[k] for k, q in want.items() if q > (held.held(ids[k])[0] if k in ids else ZERO)]
 
-    def doubt(self, pid: int, kind: str, name: str, qty: Any, day: date) -> str:
-        """What is odd in an entry that depends on shares held: said before saving, not refused, for a purchase may be missing here."""
+    @staticmethod
+    def _was_held(txns: list[Txn], asset: int, day: date, but: int) -> bool:
+        """On that day or the evening before, for what is sold on the ex-date itself is still theirs; ``but`` for what one transaction brought."""
+        some = [t for t in txns if t.id != but and t.date <= day]
+        return any(engine.run(some, d).held(asset)[0] > 0 for d in (day, day - timedelta(days=1)))
+
+    def doubt(self, pid: int, kind: str, name: str, qty: Any, day: date, but: int = 0) -> str:
+        """What is odd in an entry that depends on shares held: said before saving, not refused, for a purchase may be missing here. ``but``: the one being changed."""
         if kind == "BUYBACK":
             return f"More of {name} is given back than was held on that day." if self.short_after(pid, [(name, dec(qty))], day) else ""
         if kind not in ("RIGHTS", "BONUS", "SPLIT", "DIVIDEND", "DISTRIBUTION", "REINVEST", "INSTALMENT", "CAPITAL_RETURN"):
             return ""
-        if any(not self.short_after(pid, [(name, Decimal("1e-9"))], d) for d in (day, day - timedelta(days=1))):       # sold on the ex-date itself, it is still theirs
+        aid = next((k for k, a in self.assets().items() if a["name"].casefold() == " ".join(name.split()).casefold()), None)
+        if aid is not None and self._was_held(self.txns(pid), aid, day, but):
             return ""
         then = {"BONUS": " It would stand here as shares that cost nothing.", "SPLIT": " It would change nothing."}.get(kind, "")
         return f"{name} was not held on {day:%d %b %Y} in {self.portfolio(pid)['name']}. Check the share and the date.{then}"
@@ -992,12 +999,16 @@ class Desk(Marks):
         pairs = {r["pair"] for i in gone if (r := self.record.con.execute("SELECT pair FROM txn WHERE id=?", (i,)).fetchone()) and r["pair"]}
         for pair in pairs:              # the other half goes with it
             gone |= {r["id"] for r in self.record.con.execute("SELECT id FROM txn WHERE pair=?", (pair,))}
-        out = []
+        out, bare = [], []
         for pid in [p["id"] for p in self.portfolios()]:
             new, had = [replace(t, id=t.id or 10 ** 12 + i) for i, (p, t) in enumerate(put) if p == pid], self.txns(pid)
             if not new and not any(t.id in gone for t in had):
                 continue
-            then = engine.run(sorted([t for t in had if t.id not in gone] + new, key=lambda t: (t.date, t.id)), None, not self.portfolio(pid)["trading"])
+            left = sorted([t for t in had if t.id not in gone] + new, key=lambda t: (t.date, t.id))
+            touched = {t.asset for t in had if t.id in gone} | {t.asset for t in new}
+            bare += [t for t in left if t.kind == "BONUS" and t.asset in touched and t.id not in {n.id for n in new}
+                     and not self._was_held(left, t.asset, t.date, t.id) and self._was_held(had, t.asset, t.date, t.id)]
+            then = engine.run(left, None, not self.portfolio(pid)["trading"])
             was: dict[int, Decimal] = defaultdict(lambda: ZERO)
             more: dict[int, Decimal] = defaultdict(lambda: ZERO)        # of each share: what was missing already may only have moved to another sale
             for s in self.book(pid).shorts:
@@ -1008,9 +1019,14 @@ class Desk(Marks):
                 now.setdefault(s.sale_id, [s, ZERO])[1] += s.qty
                 more[s.asset] += s.qty
             out += [(s, q - was[i]) for i, (s, q) in now.items() if q > was[i] and more[s.asset] > 0 and i < 10 ** 12]
+        names, out = self.assets(), sorted(out, key=lambda x: x[0].sold)
+        free = " ".join(f"The {names[t.asset]['name']} bonus of {t.date:%d %b %Y} would stand as shares that cost nothing." for t in bare[:2])
+        return " ".join(x for x in (self._sales_left(out, names), free) if x)
+
+    @staticmethod
+    def _sales_left(out: list[tuple[Any, Decimal]], names: dict[int, dict]) -> str:
         if not out:
             return ""
-        names, out = self.assets(), sorted(out, key=lambda x: x[0].sold)
         if len(out) == 1:
             from core.reports import indian
             s, q = out[0]
