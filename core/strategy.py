@@ -37,6 +37,7 @@ def part(txns: list[Txn], chosen: dict[int, Decimal | None]) -> list[Txn]:
 def _one(whole: list[Txn], chosen: dict[int, Decimal | None]) -> list[Txn]:
     mine: list[Txn] = []
     books: dict[tuple[bool, date], engine.Book] = {}
+    left = dict(chosen)                 # what arrived in one move may be several purchases, under one line
 
     def held(of_mine: bool, asset: int, before: date) -> tuple[Decimal, Decimal]:
         key = of_mine, before
@@ -55,8 +56,9 @@ def _one(whole: list[Txn], chosen: dict[int, Decimal | None]) -> list[Txn]:
     for t in sorted(whole, key=lambda t: (t.date, t.id)):
         if t.kind in CHOSEN:
             if t.id in chosen and t.qty > 0:
-                want = chosen[t.id]
-                qty = t.qty if want is None else min(want, t.qty)
+                qty = t.qty if left[t.id] is None else min(left[t.id], t.qty)
+                if left[t.id] is not None:
+                    left[t.id] -= qty
                 if qty > 0:
                     f = qty / t.qty
                     mine.append(replace(t, qty=qty, amount=t.amount * f, tds=t.tds * f, ratio=t.ratio * f if t.ratio is not None else None))

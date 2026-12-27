@@ -93,6 +93,7 @@ class Book:
     lots: dict[int, list[Lot]] = field(default_factory=dict)
     matches: list[Match] = field(default_factory=list)
     shorts: list[Short] = field(default_factory=list)
+    moved: dict[int, list[Lot]] = field(default_factory=dict)       # shares moved out → the purchases they took along
     carried: list[tuple[date, int, int, Decimal, date]] = field(default_factory=list)       # day, from, to, cost, first bought: no money moved
 
     def held(self, asset: int) -> tuple[Decimal, Decimal]:
@@ -191,7 +192,7 @@ def _corporate(book: Book, t: Txn, day: list[Txn]) -> None:
         lots.append(Lot(t.acquired or t.date, t.qty, t.amount, t.id, False, t.asset, t.qty if t.ratio is None else t.ratio))
         lots.sort(key=lambda x: x.acquired)
     elif t.kind == "TRANSFER_OUT":
-        _, short = _take(lots, t.qty)
+        book.moved[t.id], short = _take(lots, t.qty)
         if short:
             book.shorts.append(Short(t.date, t.asset, short, ZERO, t.id, t.kind, t.amount * short / t.qty))
 

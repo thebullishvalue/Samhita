@@ -18,7 +18,7 @@ from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from typing import Any
 
-from core import access, corporate, engine, tax
+from core import access, corporate, engine, moves, tax
 from core.access import AccessError
 from core.engine import ZERO, Txn
 from core.marks import EntryError, Marks, clean as _clean, still_there
@@ -425,11 +425,35 @@ class Desk(Marks):
             self._need(con, pid, "write")
             old = con.execute("SELECT * FROM portfolio WHERE id=?", (pid,)).fetchone()
             n = con.execute("SELECT count(*) FROM txn WHERE portfolio_id=?", (pid,)).fetchone()[0]
+            self._keep_cost(con, pid)
             con.execute("""UPDATE txn SET pair=NULL WHERE portfolio_id<>? AND pair IN (SELECT pair FROM txn WHERE portfolio_id=?)""", (pid, pid))
             con.execute("DELETE FROM txn WHERE portfolio_id=?", (pid,))
             con.execute("DELETE FROM portfolio WHERE id=?", (pid,))
             self._log(con, "Portfolio deleted", f"{old['name']}, {n} transactions", before=old)
         self._save("portfolio deleted", change)
+
+    def _keep_cost(self, con, pid: int) -> None:
+        """What came from a portfolio about to go is written down as it is known now: afterwards nothing can tell."""
+        known = self._moves(con)
+        for r in con.execute("""SELECT * FROM txn WHERE kind='TRANSFER_IN' AND portfolio_id<>? AND pair IN
+                                (SELECT id FROM txn WHERE kind='TRANSFER_OUT' AND portfolio_id=?)""", (pid, pid)).fetchall():
+            given = con.execute("SELECT * FROM assignment WHERE txn_id=?", (r["id"],)).fetchall()
+            left = {a["strategy_id"]: dec(a["qty"]) if a["qty"] else None for a in given}
+            con.execute("DELETE FROM assignment WHERE txn_id=?", (r["id"],))
+            for n, t in enumerate(known.get(r["id"], [])):
+                tid = r["id"]
+                if n:
+                    tid = self._insert(con, r["portfolio_id"], t.asset, t.date, t.kind, qty=t.qty, price=t.price, amount=t.amount, acquired=t.acquired, ratio=t.ratio, note=r["note"])
+                else:
+                    con.execute("UPDATE txn SET qty=?, price=?, amount=?, acquired=?, ratio=? WHERE id=?",
+                                (text(t.qty), text(t.price), text(t.amount), t.acquired.isoformat() if t.acquired else None,
+                                 text(t.ratio) if t.ratio is not None else None, tid))
+                for sid, some in left.items():
+                    q = t.qty if some is None else min(some, t.qty)
+                    if q > 0:
+                        con.execute("INSERT INTO assignment (strategy_id,txn_id,qty) VALUES (?,?,?)", (sid, tid, text(q) if q < t.qty else ""))
+                    if some is not None:
+                        left[sid] = some - q
 
     def save_group(self, family: int, name: str, members: list[int], gid: int | None = None) -> int:
         name = _clean(name, "group")
@@ -591,9 +615,33 @@ class Desk(Marks):
     def _rows(self, con, pid: int) -> list[sqlite3.Row]:
         return con.execute("SELECT * FROM txn WHERE portfolio_id=? ORDER BY date, id", (pid,)).fetchall()
 
+    def _moves(self, con) -> dict[int, list[Txn]]:
+        """What the lines of moves carry, as the record stands, over all portfolios: whoever looks, a move costs what it cost."""
+        if con is self.record.con:
+            memo = self.record.memo
+            if "moves" not in memo:
+                memo["moves"] = self._moved(con)
+            return memo["moves"]
+        return self._moved(con)
+
+    def _moved(self, con) -> dict[int, list[Txn]]:
+        rows = con.execute("SELECT * FROM txn WHERE kind='TRANSFER_OUT' AND import_id IS NULL ORDER BY date, id").fetchall()
+        if not rows:
+            return {}
+        came: dict[int, list] = defaultdict(list)
+        for r in con.execute("SELECT * FROM txn WHERE kind='TRANSFER_IN' AND pair IS NOT NULL ORDER BY id"):
+            came[r["pair"]].append((r["portfolio_id"], _txn(r)))
+        found = [moves.Move(_txn(r), r["portfolio_id"], came.get(r["pair"], [])) for r in rows]
+        places = {m.place for m in found}
+        trading = {r["id"]: bool(r["trading"]) for r in con.execute("SELECT id, trading FROM portfolio")}
+        return moves.known(found, {p: [_txn(r) for r in self._rows(con, p)] for p in places}, {p: not trading[p] for p in places})
+
+    def _live(self, con, pid: int) -> list[Txn]:
+        return moves.put([_txn(r) for r in self._rows(con, pid)], self._moves(con))
+
     def txns(self, pid: int) -> list[Txn]:
         self.portfolio(pid)
-        return self._memo(("txns", pid), lambda: self.strategy_txns(pid) if pid < 0 else [_txn(r) for r in self._rows(self.record.con, pid)])
+        return self._memo(("txns", pid), lambda: self.strategy_txns(pid) if pid < 0 else self._live(self.record.con, pid))
 
     def book(self, pid: int, upto: date | None = None) -> engine.Book:
         trading = self.portfolio(pid)["trading"]
@@ -606,7 +654,11 @@ class Desk(Marks):
         if not pids:
             return []
         if pids[0] < 0:                  # a strategy: the same lines, in the quantity that belongs to it
-            part = {t.id: (t, p) for p in pids for t in self.txns(p)}
+            part: dict[int, tuple[Txn, int]] = {}
+            for p in pids:
+                for t in self.txns(p):
+                    had = part[t.id][0] if t.id in part else None
+                    part[t.id] = (replace(had, qty=had.qty + t.qty, amount=had.amount + t.amount, tds=had.tds + t.tds) if had else t, p)
             out = []
             for r in self.register_of([self.real(p) for p in pids], names, asset):
                 if r["id"] in part:
@@ -619,7 +671,15 @@ class Desk(Marks):
 
     def register_of(self, pids: list[int], names: dict[int, str], asset: int | None) -> list[dict]:
         marks = ",".join("?" * len(pids))
-        return [{**dict(r), "portfolio": names[r["portfolio_id"]]} for r in self.record.con.execute(
+        known = self._moves(self.record.con)
+
+        def now(r) -> dict:
+            if r["id"] not in known:
+                return dict(r)
+            amount, first = moves.total(known[r["id"]])
+            return {**dict(r), "amount": text(amount), "price": text(amount / dec(r["qty"])) if r["kind"] == "TRANSFER_IN" else r["price"],
+                    "acquired": first.isoformat() if first else r["acquired"]}
+        return [{**now(r), "portfolio": names[r["portfolio_id"]]} for r in self.record.con.execute(
             f"""SELECT t.*, a.name asset, b.name broker, x.name other FROM txn t JOIN asset a ON a.id=t.asset_id
                 LEFT JOIN broker b ON b.id=t.broker_id LEFT JOIN asset x ON x.id=t.link
                 WHERE t.portfolio_id IN ({marks}) {'AND t.asset_id=?' if asset else ''} ORDER BY t.date DESC, t.id DESC""",
@@ -740,7 +800,7 @@ class Desk(Marks):
         def change(con):
             self._need(con, pid, "write")
             aid = self._asset(con, asset)
-            record = [_txn(r) for r in self._rows(con, pid)]
+            record = self._live(con, pid)
             held = engine.run(record, day)
             have = held.held(aid)[0]
             if kind in ("DEMERGER", "MERGER"):
@@ -804,11 +864,11 @@ class Desk(Marks):
         rules = {p: corporate.Deduction(dec(r["tds_rate"]) if r["tds_rate"] else None, dec(r["tds_floor"]) if r["tds_floor"] else None)
                  for p, r in rows.items() if r["tds"]}
         for pid in pids:
-            record[pid] = [_txn(r) for r in self._rows(con, pid)]
+            record[pid] = self._live(con, pid)
             out += corporate.due(record[pid], found, symbols, pid, skip)
         if {d.portfolio for d in out} & set(rules):
             people = {person[p] for p in record}
-            record |= {p: [_txn(r) for r in self._rows(con, p)] for p in rows if p not in record and person[p] in people}
+            record |= {p: self._live(con, p) for p in rows if p not in record and person[p] in people}
             out = corporate.deduct(out, record, rules, person, skip)
         return out
 
@@ -1261,7 +1321,7 @@ class Desk(Marks):
         # What would be sold with nothing behind it, once these rows are in.
         ids = {**known, **{n.casefold(): -i for i, n in enumerate(plan.new_assets, 1)}}
         names = {v: r.asset for r in rows if (v := ids.get(r.asset.casefold())) is not None}
-        start = [_txn(r) for r in self._rows(con, pid)] if pid else []
+        start = self._live(con, pid) if pid else []
         extra = [Txn(10 ** 9 + i, r.date, r.kind, ids[r.asset.casefold()], r.qty, r.price, r.amount, r.acquired,
                      ids.get(r.link.casefold())) for i, (r, _) in enumerate(plan.fresh)]
         extra = self._splits(plan, start, extra)

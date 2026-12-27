@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.2.10] - 2026-12-27
+### Fixed
+- **What shares moved to another portfolio cost, and when they were bought, follows the portfolio they left.** Both were fixed on the day of entry, so an older purchase or sale entered later, or one
+  mended, left the wrong cost in both places. They are now worked out from the record each time it is read. What was entered before comes right by itself, in a locked portfolio too.
+- Where the purchase is missing, the cost entered with the move still stands. A portfolio deleted leaves the others with the cost known on that day.
+
 ## [v5.2.9] - 2026-12-27
 ### Fixed
 - **Shares moved to another portfolio on a day they were also traded.** The move was worked out before that day's trades: shares bought and moved on one day stood in both portfolios, and shares sold and
