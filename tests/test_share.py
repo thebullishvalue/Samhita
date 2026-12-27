@@ -152,6 +152,8 @@ def test_an_event_on_a_share_not_held_that_day_is_asked_about(desk):
         assert desk.doubt(1, kind, "alpha ltd", "1", held) == ""
         assert "was not held on 01 Jan 2020 in Asha" in desk.doubt(1, kind, "Alpha Ltd", "1", before)
         assert "New Ltd was not held" in desk.doubt(1, kind, "New Ltd", "", held)
+    desk.import_rows(1, [Row(1, date(2025, 1, 6), "BUY", "Gone Ltd", D(10), D(10), D(100)), Row(2, date(2025, 6, 6), "SELL", "Gone Ltd", D(10), D(13), D(130))], "g.csv", "test")
+    assert [bool(desk.doubt(1, "DIVIDEND", "Gone Ltd", "", date(2025, 6, d))) for d in (5, 6, 7)] == [False, False, True]     # sold on the ex-date, it is theirs
     assert desk.doubt(1, "BUYBACK", "Alpha Ltd", "11", held) == "" and "given back" in desk.doubt(1, "BUYBACK", "Alpha Ltd", "12", held)
     assert not any(desk.doubt(1, k, "New Ltd", "5", held) for k in ("IPO", "OPENING"))
     with pytest.raises(EntryError, match="None were held"):

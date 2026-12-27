@@ -978,7 +978,9 @@ class Desk(Marks):
         """What is odd in an entry that depends on shares held: said before saving, not refused, for a purchase may be missing here."""
         if kind == "BUYBACK":
             return f"More of {name} is given back than was held on that day." if self.short_after(pid, [(name, dec(qty))], day) else ""
-        if kind not in ("RIGHTS", "BONUS", "SPLIT", "DIVIDEND", "DISTRIBUTION", "REINVEST", "INSTALMENT", "CAPITAL_RETURN") or not self.short_after(pid, [(name, Decimal("1e-9"))], day):
+        if kind not in ("RIGHTS", "BONUS", "SPLIT", "DIVIDEND", "DISTRIBUTION", "REINVEST", "INSTALMENT", "CAPITAL_RETURN"):
+            return ""
+        if any(not self.short_after(pid, [(name, Decimal("1e-9"))], d) for d in (day, day - timedelta(days=1))):       # sold on the ex-date itself, it is still theirs
             return ""
         then = {"BONUS": " It would stand here as shares that cost nothing.", "SPLIT": " It would change nothing."}.get(kind, "")
         return f"{name} was not held on {day:%d %b %Y} in {self.portfolio(pid)['name']}. Check the share and the date.{then}"
