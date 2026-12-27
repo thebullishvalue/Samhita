@@ -331,12 +331,9 @@ html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role=
 @media (pointer: coarse) {
     [data-testid="stSidebar"][aria-expanded="true"] [data-testid="stSidebarCollapseButton"] { visibility: visible !important; }
 }
-/* In the rail the line under the name breaks once, after the Sanskrit: at any word it took three lines and pushed the name out of its band.
-   The dot between the two (the last letter of the first) is not drawn where the line breaks. */
-[data-testid="stSidebar"] .nav-brand .tagline { letter-spacing: 0; }
-[data-testid="stSidebar"] .nav-brand .tagline span { display: block; white-space: nowrap; width: max-content; }
-[data-testid="stSidebar"] .nav-brand .tagline span:first-child { clip-path: inset(-4px 1.2ch -4px 0); }
-@media (max-width: 1100px) {          /* the 200px rail: it ran up to the « */
+/* The name band is the family's own (Nivesa 4.9.5). On the 200px rail the letters close up a hair more than there: "Investment Ledger"
+   is 0.4px too wide for its line, and a third line would push the name out of the band. */
+@media (max-width: 1024px) {
+    [data-testid="stSidebar"] .nav-brand { padding-right: 58px; }
     [data-testid="stSidebar"] .nav-brand .tagline { letter-spacing: -.02em; }
-    [data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] { transform: translateX(6px); }
 }

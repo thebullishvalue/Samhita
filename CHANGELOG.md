@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.8.12] - 2026-12-27
+### Fixed
+- The name at the top of the menu stands as in the rest of the family: the Sanskrit, its dot and the line run on, with the family's letters, and the « is back in its place.
+
 ## [v4.8.11] - 2026-12-27
 ### Changed
 - The line under the name says what Samhita is: **Investment Ledger**. It said "Portfolio", which in the app is one person's account.
