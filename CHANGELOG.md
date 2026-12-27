@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v4.8.1] - 2026-12-27
+### Fixed
+- **On a phone, a report's lines are told apart.** Reliance stood five times in Holding period with nothing between them. Each
+  now has its day, portfolio or quantity under the name, where a report needs it.
+- **Pressing one such line opens that line alone.** All of a share's lines opened together.
+- A chart's scale and hover group as the page does: 1,30,000 where MRF's axis read 130,000.
+- Contributions to the return are in points (pp) on the bars and in the hover, as their heading says. They read as %.
+- A chosen index shows its whole name. "Gold, by its ETF" was cut with room to spare.
+
 ## [v4.8.0] - 2026-12-27
 ### Changed
 - **Clear Sight, the family's look, in both appearances.** Every word reads at 7:1 or better on its ground, in seven sizes and never under 12px. Paper is a soft grey rather than white, Slate a dark blue-grey rather than black. Lines are fine, tints are pale, and colour is kept for what it means.

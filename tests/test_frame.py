@@ -1,6 +1,7 @@
 """The frame: every address leads somewhere, Back opens what was open, and nobody is offered what would refuse them. All names are invented."""
 
 import sys
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -139,3 +140,19 @@ def test_a_name_in_a_sentence_reads_as_it_is():
 def test_the_familys_history_rule_leaves_the_ledgers_steps_alone():
     from ui import theme
     assert "!window.__ownHistory&&" in theme._POPOVER_GUARD_JS and "window.parent.__ownHistory = true" in (ROOT / "views" / "frame.py").read_text(encoding="utf-8")
+
+
+def test_a_shares_lines_are_told_apart_on_a_phone():
+    from core.statements import Report
+    from views.reports import _apart, _show
+    r = Report("x", ["Asset name", "Quantity", "Bought on", "Portfolio", "Gain"], [["A", 5, date(2025, 1, 2), "P", 1.0], ["A", 5, date(2025, 1, 2), "Q", 2.0], ["B", 1, date(2024, 1, 2), "P", 0.0], ["Total", None, None, None, 3.0]], [0, 0, 0, 0, 2])
+    assert _apart(r, _show(r), 0) == ["P", "Q", "P", ""], "its date is the same: the portfolio tells"
+    r.rows[1][2] = date(2025, 3, 4)
+    assert _apart(r, _show(r), 0)[:2] == ["02 Jan 2025", "04 Mar 2025"]
+    r.rows.pop(1)
+    assert set(_apart(r, _show(r), 0)) == {""}, "one line a share needs nothing"
+
+
+def test_a_chart_groups_as_the_page_does():
+    from ui.theme import PLOTLY_CONFIG
+    assert PLOTLY_CONFIG["locales"][PLOTLY_CONFIG["locale"]]["format"]["grouping"][:2] == [3, 2]

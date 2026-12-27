@@ -300,7 +300,7 @@ Defined in `samhita.py` (the version lives in `ui/theme.py`):
 
 - **Theme**: The design system is `ui/theme.css` and `ui/theme.py`, shared with the rest of the family
 - **Benchmark**: Change `BENCHMARK_TICKER` and `BENCHMARK_NAME` constants to compare against a different index
-- **Data File**: Update `file_path` in `load_data()` (it is read from the app's own folder) function to use a different Excel file
+- **Data File**: Change `file_path` in `load_data()` to read a different Excel file from the app's folder
 
 ## Dependencies
 

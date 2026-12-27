@@ -488,7 +488,12 @@ fell wherever the room ran out, its divider with it.
 - **What is written into a saved mark is never reworded** (a dismissed item's key). Change how it is shown instead.
 - **A name from a file is shown as the file has it.** `capitalize()` made "B/s" of "B/S".
 - **A bar that fills** (`st.progress`) keeps Streamlit's dark track on Paper: style it.
-- **Rupees in a hover are given as text** (`customdata` of `format_currency`). Plotly's `,` groups in thousands: ₹104,581.
+- **Charts group as India does.** `PLOTLY_CONFIG` has `locale="en-IN"` with grouping 3, 2, 2, so every axis and hover writes
+  1,30,485. Plotly's own is 130,485. A chart drawn without that config, like the Terminal's one, does not have it.
+- **Lines of one name are told apart on a phone**, where one column is left beside the name: its day, portfolio or quantity
+  under it. And each line opens by its own key: keyed by the share, all five opened at once.
+- **A share of a return is in points (pp)**, in the heading, on the bars and in the hover alike.
+- **A chosen chip shows its whole name** where there is room; it comes with a limit of 128px.
 - **A choice's longest words fit at 844 and 1280px, with the rail open.** Wrap the row, or shorten the words.
 - **Streamlit 1.51 has no row round a rail label.** Its −16px laid the label over its control; 1.52 hides the same fault.
 - **A more particular rule wins over a later one.** The accent bar was taken off message boxes, and four kinds of

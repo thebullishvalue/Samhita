@@ -30,7 +30,7 @@ from pathlib import Path
 import streamlit as st
 
 # ── Product identity ────────────────────────────────────────────────────────
-VERSION = "v4.8.0"
+VERSION = "v4.8.1"
 PRODUCT_NAME = "Samhita"
 COMPANY = "@thebullishvalue"
 
@@ -446,6 +446,9 @@ LEGEND_GAP = 30
 # the pointer is inside the panel.
 PLOTLY_CONFIG = dict(
     displaylogo=False,
+    # 1,30,485, not 130,485: an axis groups as the figures beside it do.
+    locale="en-IN",
+    locales={"en-IN": {"format": {"grouping": [3, 2, 2, 2, 2]}}},
     displayModeBar="hover",
     modeBarButtonsToRemove=[
         "lasso2d", "select2d", "autoScale2d", "toggleSpikelines",

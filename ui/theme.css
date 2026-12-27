@@ -3534,6 +3534,8 @@ html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !
     border-radius: var(--r-sm) !important; color: var(--ink) !important;
 }
 [data-testid="stMultiSelect"] [data-baseweb="tag"] span { color: var(--ink) !important; }
+/* The whole name where there is room: the 128px it comes with cut "Gold, by its ETF" in an empty row. */
+[data-testid="stMultiSelect"] [data-baseweb="tag"] span[title] { max-width: 100% !important; }
 [data-testid="stMultiSelect"] [data-baseweb="tag"] svg { color: var(--ink-tertiary) !important; }
 
 /* Checkbox and toggle. The option is prose: the reading face, sentence case. The box is

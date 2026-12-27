@@ -117,9 +117,9 @@ const tells = r => small && r.when && A.columns.some(c => c.lead && c.wrap);
 function lead(td, r, group) {
   const f = el('div', 'flex'), v = r.cells[A.columns[0].k], [a, b] = Array.isArray(v) ? v : [v, null];
   if (group || (r.kids && r.kids.length) || (small && hides(r))) {
-    const o = el('button', 'open'), on = group ? !shut.has(r.id) : open.has(r.id);
+    const o = el('button', 'open'), on = group ? !shut.has(r.id) : open.has(r.at);
     o.type = 'button'; o.setAttribute('aria-expanded', on); o.setAttribute('aria-label', (on ? 'Close ' : 'Open ') + a);
-    o.onclick = () => { const s = group ? shut : open; s.has(r.id) ? s.delete(r.id) : s.add(r.id); draw(); };
+    o.onclick = () => { const s = group ? shut : open, at = group ? r.id : r.at; s.has(at) ? s.delete(at) : s.add(at); draw(); };
     f.append(o);
   } else if (A.groups.some(g => g.rows.some(x => (x.kids || []).length))) {       // in line with the names that open
     const gap = el('span'); gap.style.cssText = 'flex:none;width:24px'; f.append(gap);
@@ -189,7 +189,7 @@ function draw() {
       if (++drawn > FEW && !whole) return;
       const tr = line(r, (single ? 'row' : 'row in') + (r.strong ? ' strong' : '') + (r.dim ? ' dim' : '')); lead(tr.cells[0], r, false); out.push(tr);
       if (tells(r)) { const t = el('tr', 'tell' + (single ? '' : ' in')), td = el('td', '', r.when); td.colSpan = A.columns.length; t.append(td); out.push(t); tr.classList.add('told'); if (!hides(r)) t.classList.add('plain'); }
-      if (!open.has(r.id)) return;
+      if (!open.has(r.at)) return;
       if (small) {
         const d = el('tr', 'detail'), td = el('td'), dl = el('dl'); td.colSpan = A.columns.length;
         A.columns.forEach((c, i) => { if (i && !c.keep && !A.columns.some(x => x.under === c.k) && !((c.k === 'date' || c.lead) && r.when)) { const v = [].concat(r.cells[c.k] ?? ''); dl.append(el('dt', '', c.label), el('dd', '', v.filter(Boolean).join('  ·  ') || '—')); }
@@ -207,7 +207,7 @@ function draw() {
   if (!shown) { const tr = el('tr'), td = el('td', 'none', words.length ? 'Nothing matches the search.' : A.empty); td.colSpan = A.columns.length; tr.append(td); out.push(tr); }
   if (!A.groups.some(g => g.rows.length)) $('thead').hidden = true;         // nothing yet: its headings would head nothing
   body.replaceChildren(...out);
-  const kids = A.groups.flatMap(g => g.rows).filter(r => (r.kids || []).length), ids = single ? kids.map(r => r.id) : A.groups.map(g => g.id);
+  const kids = A.groups.flatMap(g => g.rows).filter(r => (r.kids || []).length), ids = single ? kids.map(r => r.at) : A.groups.map(g => g.id);
   $('#fold').hidden = !ids.length || (small && single);
   const all = single ? ids.every(i => open.has(i)) : ids.every(i => shut.has(i));
   $('#fold').textContent = single ? (all ? 'Close all' : 'Open all') : (all ? 'Open all' : 'Close all');
@@ -228,7 +228,10 @@ addEventListener('message', e => {
   if (!A) (e.data.args.groups || []).forEach(g => { if (g.closed) shut.add(g.id); });
   // Streamlit sends the same again whenever the frame's height changes: drawn afresh, that shut a menu as it opened in a short table.
   const now = JSON.stringify(e.data.args); if (now === last) return; last = now;
-  A = e.data.args; const t = A.tokens, s = document.documentElement.style;
+  A = e.data.args;
+  // One share can stand on several lines, in a report or under two strategies: each opens alone.
+  A.groups.forEach(g => { const n = {}; g.rows.forEach(r => { n[r.id] = (n[r.id] || 0) + 1; r.at = `${g.id}/${r.id}/${n[r.id]}`; }); });
+  const t = A.tokens, s = document.documentElement.style;
   Object.entries({ ink: t.ink_primary, dim: t.ink_tertiary, line: t.border, faint: t.border_subtle, accent: t.accent, up: t.emerald, down: t.rose, warn: t.amber,
     hover: t.accent_hover, ground: t.surface_a, head: t.header_a }).forEach(([k, v]) => s.setProperty('--' + k, v));
   s.colorScheme = A.light ? 'light' : 'dark';

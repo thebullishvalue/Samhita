@@ -47,6 +47,23 @@ def _show(r: Report) -> list[list[str]]:
 _WANTED = ("In all", "Gain", "Capital gain", "(14) Balance", "Current value", "Closing value", "Value", "XIRR %", "Net amount", "Amount", "Sale consideration", "Purchase Value", "Lower of the two", "Closing quantity", "Quantity")
 
 
+#: What tells two lines of one name apart, most telling first.
+_APART = ("Date", "Bought on", "Pur. date", "Date of Purchase", "Date of Purchase (DD/MM/YYYY)", "If sold now", "Sale date", "Date of Transfer", "Transaction", "Income type", "State", "Portfolio", "Quantity", "Sold on, or today")
+
+
+def _apart(r: Report, texts: list[list[str]], first: int) -> list[str]:
+    """What stands under each name on a phone, where one column is left beside it: enough to tell a share's lines from each other."""
+    lines = [k for k in range(len(texts)) if k not in r.strong and not (r.total and k == len(r.rows) - 1)]
+    said = {k: () for k in lines}
+    for i in (r.head.index(h) for h in _APART if h in r.head):
+        if i == first or len({(texts[k][first], said[k]) for k in lines}) == len(lines):
+            continue
+        more = {k: (*said[k], f"quantity {texts[k][i]}" if r.head[i] == "Quantity" else texts[k][i]) for k in lines}
+        if len({(texts[k][first], more[k]) for k in lines}) > len({(texts[k][first], said[k]) for k in lines}):
+            said = more
+    return [" · ".join(w for w in said.get(k, ()) if w and w != NONE) for k in range(len(texts))]
+
+
 def _draw(desk: Desk, at: Scope, r: Report) -> tuple[str, str] | None:
     """The report as a table that is searched and sorted, whose shares are doors, and whose lines open on a phone for what does not fit."""
     texts, n = _show(r), len(r.head)
@@ -60,10 +77,10 @@ def _draw(desk: Desk, at: Scope, r: Report) -> tuple[str, str] | None:
     for p in desk.members(at):
         for t in desk.txns(p):
             ids.setdefault(desk.assets()[t.asset]["name"], t.asset)
-    rows = []
+    rows, apart = [], _apart(r, texts, first)
     for k, (row, words) in enumerate(zip(r.rows, texts)):
         aid = ids.get(str(row[first]).strip())
-        rows.append({"id": str(aid) if aid else f"line-{k}", "plain": not aid, "strong": k in r.strong, "cells": {str(i): w for i, w in enumerate(words)},
+        rows.append({"id": str(aid) if aid else f"line-{k}", "plain": not aid, "strong": k in r.strong, "cells": {str(i): w for i, w in enumerate(words)}, "when": apart[k],
                      "find": " ".join(str(v) for v in row if isinstance(v, str)),
                      "tone": {str(i): tone(row[i]) for i in range(n) if r.head[i] in r.signed - {"Net"} and isinstance(row[i], (int, float, Decimal))},
                      "sort": {str(i): v.toordinal() if isinstance(v, date) else float(v) for i, v in enumerate(row) if isinstance(v, (date, int, float, Decimal))}})
