@@ -477,7 +477,7 @@ html body .stApp .st-key-ledger-toolbar [data-testid="stElementContainer"]:has([
 /* What a file says, before it is brought in. */
 [class*="st-key-plain-"] { border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; background: var(--surface-1); }
 
-/* ── 5.5.0 ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+/* ── 5.5.1 ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 /* Five places in Settings on a phone: the last was cut in half at the edge, even when it was the one open. */
 @media (max-width: 480px) { [class*="st-key-tabs-"] [data-testid="stButtonGroup"] > div { gap: clamp(10px, 3.4vw, 14px) !important; } }
 @media (max-width: 340px) { [class*="st-key-tabs-"] [data-testid="stButtonGroup"] > div { gap: 6px !important; } }

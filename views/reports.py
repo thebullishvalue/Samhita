@@ -21,6 +21,7 @@ from core import performance as pf
 from core.statements import EARNED, KINDS_OF, PRICED, TAXED, Report, build
 from ui.components import render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
+from ui import usage
 from views.common import (NONE, a_year, attempt, card, count, forget, go, n_of, nothing_yet, own_days, percent, period, preset, quiet, quotes_on, scope_family, scope_name, settled, signed, slug, tax_choice, teller, title, today, tone,
                           unpriced, unread, when)
 from views.portfolio import Quotes
@@ -505,7 +506,8 @@ def _download(desk: Desk, at: Scope, kind: str, ask: Asked, quotes: Quotes, as_o
     def made(what: str, rows: list, head: list, about: list, firm: dict, places: list, total: bool, title: str, strong: set) -> bytes:
         return _file(what, Report(title, head, rows, places, total, strong=strong), about, firm)
 
-    def noted() -> None:
+    def noted(what: str) -> None:
+        usage.event("export", "ok", f"{shown(kind)} as {what}")
         desk.note_made(datetime.now(timezone.utc).strftime(_STAMP), kind, name, days, _choices())
     args = (r.rows, r.head, about, firm, r.places, r.total, r.title, r.strong)
     for what, word, soon, most, mime in (("xlsx", "Excel", _FEW, None, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), ("pdf", "PDF", _SOON, _FEW, "application/pdf")):
@@ -520,14 +522,14 @@ def _download(desk: Desk, at: Scope, kind: str, ask: Asked, quotes: Quotes, as_o
             long = len(r.rows) > soon                                   # it was asked for: said while it is made, and that it is there
             with st.spinner(f"Making the {word}") if long else nullcontext():
                 data = made(what, *args)
-            st.download_button(f"Save the {word}" if long else word, data, f"{file}.{what}", mime, on_click=noted, type="tertiary", width="stretch")
-    st.download_button("CSV", as_csv(r), f"{file}.csv", "text/csv", on_click=noted, type="tertiary", width="stretch")
+            st.download_button(f"Save the {word}" if long else word, data, f"{file}.{what}", mime, on_click=noted, args=(word,), type="tertiary", width="stretch")
+    st.download_button("CSV", as_csv(r), f"{file}.csv", "text/csv", on_click=noted, args=("CSV",), type="tertiary", width="stretch")
     if len(desk.members(at)) < 2:
         return
     mark = json.dumps([at, kind, days, vars(ask)], default=str)
     ready = st.session_state.get("_batch")
     if ready and ready[0] == mark:
-        st.download_button(f"Save the zip: {ready[2]} portfolio{'' if ready[2] == 1 else 's'}", ready[1], f"{file}.zip", "application/zip", on_click=noted, type="tertiary", width="stretch")
+        st.download_button(f"Save the zip: {ready[2]} portfolio{'' if ready[2] == 1 else 's'}", ready[1], f"{file}.zip", "application/zip", on_click=noted, args=("a zip",), type="tertiary", width="stretch")
     elif st.button("One for each portfolio, in a zip", key="batch", type="tertiary", width="stretch", help="An Excel and a PDF file for every portfolio in view."):
         with st.spinner("Making them"):
             st.session_state["_batch"] = (mark, *_batch(desk, at, kind, ask, quotes, as_of))

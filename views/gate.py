@@ -10,7 +10,8 @@ from streamlit.components.v1 import html as components_html
 
 from core import access
 from core.ledger import Desk, create_owner, has_owner, join
-from core.store import Record
+from core.store import Record, StoreError
+from ui import usage
 from ui.components import render_nav_brand
 from views.common import REFUSALS, guard, record, settled, setup_code
 
@@ -46,10 +47,17 @@ def _remember(rec: Record, user_id: int, days: float, whose: int | None, longer:
     _put(access.token(rec.con, user_id, days), days, whose, longer)
 
 
+def _not_let_in(e: Exception, how: str) -> None:
+    """To the log: that it was, and never by whom."""
+    st.error(str(e))
+    usage.event("sign-in", "failed" if isinstance(e, StoreError) else "refused", how, why=str(e) if isinstance(e, StoreError) else "what was entered")
+
+
 def _enter(rec: Record, user_id: int, keep: bool) -> None:
     st.session_state[_USER], st.session_state[_MARK] = user_id, access.session_mark(rec.con, user_id)
     _remember(rec, user_id, access.STAY_DAYS if keep else access.VISIT_DAYS, None)
     st.session_state.pop(_LEFT, None)
+    usage.event("sign-in", "ok", "form", days=access.STAY_DAYS if keep else access.VISIT_DAYS)
     st.rerun()
 
 
@@ -61,11 +69,12 @@ def stay(desk: Desk) -> None:
 
 def sign_out() -> None:
     who = st.session_state.get(_USER)
-    kept = {k: v for k, v in st.session_state.items() if k in ("samhita_appearance", "_url_read")}
+    kept = {k: v for k, v in st.session_state.items() if k in ("samhita_appearance", "_url_read") or k.startswith("_usage_")}
     st.session_state.clear()
     st.session_state.update(kept)
     st.session_state[_LEFT] = True
     _put("", 0, who)
+    usage.event("sign-in", "reset", "signed out")
     st.rerun()
 
 
@@ -75,6 +84,7 @@ def desk() -> Desk | None:
     try:
         rec = record()
     except REFUSALS as e:
+        usage.event("source", "failed", "the record", why=str(e), once=True, instead="nothing opened")
         with st.container(key="gate"):
             _mark()
             st.error(f"**The record could not be opened.** {e} Nothing is shown, so that nothing can be saved over it.")
@@ -87,6 +97,7 @@ def desk() -> Desk | None:
         user_id = access.user_of(rec.con, kept)
         if user_id is not None:
             left = access.days_left(kept)
+            usage.event("sign-in", "ok", "this browser's cookie", once=True)
             st.session_state[_DAYS] = access.STAY_DAYS if left > access.VISIT_DAYS else access.VISIT_DAYS
             if left > access.VISIT_DAYS:        # written again, to the same day: Safari drops after a week what a script wrote
                 _put(kept, left, user_id, longer=True)
@@ -94,6 +105,7 @@ def desk() -> Desk | None:
     if user_id is not None and st.session_state.get(_MARK) != access.session_mark(rec.con, user_id):
         st.session_state.pop(_USER, None)       # the password was changed, or every sign-in ended, since this page was opened
         user_id = None
+        usage.event("sign-in", "reset", "ended elsewhere")
     if user_id is not None:
         try:
             out = Desk(rec, user_id)
@@ -144,7 +156,7 @@ def _sign_in(rec: Record) -> None:
             with st.spinner("Signing in"):
                 user_id = join(rec, guard(), email, code, password) if first else access.sign_in(rec.con, guard(), email, password)
         except REFUSALS as e:
-            st.error(str(e))
+            _not_let_in(e, "join" if first else "password")
             return
     _enter(rec, user_id, keep)
 
@@ -171,6 +183,6 @@ def _set_up(rec: Record) -> None:
             with st.spinner("Setting up"):
                 user_id = create_owner(rec, email, password)
         except REFUSALS as e:
-            st.error(str(e))
+            _not_let_in(e, "set-up")
             return
     _enter(rec, user_id, False)

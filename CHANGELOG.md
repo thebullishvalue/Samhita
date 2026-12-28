@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
-## [v5.5.0] - 2026-12-28
+## [v5.5.1] - 2026-12-28
 ### Fixed
 - **Settings on a phone: the fifth tab was cut in half** at the edge, even when it was the open one. All five fit now, and it is called *Record*.
 - **Forms opened with the keyboard on a button**, at times on *Delete* or *Undo*, so that Enter pressed it. A form now opens on itself, and Tab goes to its first field.
@@ -23,6 +23,15 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - **Save is always there to press**, and says what is missing. In four forms it was grey without a reason.
 - **Said once:** a report no longer names the portfolio that the header names, an empty one no longer repeats its own title, and *Items to resolve* no longer repeats the count above it.
 - **Resolve** stands beside the sentence it belongs to.
+
+## [v5.5.0] - 2026-12-28
+### Added
+- **The terminal says what was done with the app**, one line for each thing, always in the same columns: time, session, page,
+  event, result, time taken, facts. Sign-ins, pages, saves and refusals, prices and how they were got, downloads and
+  failures. A click that changes nothing adds no line, and nothing private is written: no share, client, email or amount. The
+  log had named shares that found no price.
+### Fixed
+- Export Holdings gave its file a type no program knows. It is an Excel file's now.
 
 ## [v5.4.9] - 2026-12-28
 ### Fixed
