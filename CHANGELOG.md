@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.5.2] - 2026-12-28
+### Fixed
+- **The log keeps to those who use the app.** Streamlit runs the app by itself every few minutes to see that it works, and
+  each time read as a new visitor. The check is now said once, under the session `self`, and again only when its answer
+  changes.
+
 ## [v5.5.1] - 2026-12-28
 ### Fixed
 - **Settings on a phone: the fifth tab was cut in half** at the edge, even when it was the open one. All five fit now, and it is called *Record*.
