@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.7.0] - 2026-12-29
+### Added
+- **The band at the top says where you are.** On the portfolio-file pages, with the sidebar folded, it was empty. It gives the page's name, and once the
+  summary bar has scrolled away it shows the portfolio's value, its move and whether prices are live,
+  with a button back to the top. On a phone it keeps to what fits; a warning goes first.
+
 ## [v5.6.1] - 2026-12-29
 ### Fixed
 - **The name at the top of the sidebar has one shape in every app of the family:** the name, then one line under it. That
