@@ -363,11 +363,6 @@ html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role=
 @media (pointer: coarse) {
     [data-testid="stSidebar"][aria-expanded="true"] [data-testid="stSidebarCollapseButton"] { visibility: visible !important; }
 }
-/* The name band is the family's own (Nivesa 4.9.5). On the 200px rail the letters close up a hair more than there: "Investment Ledger"
-   is 0.4px too wide for its line, and a third line would push the name out of the band. */
-[data-testid="stSidebar"] .nav-brand { padding-right: 58px; }
-[data-testid="stSidebar"] .nav-brand .tagline { letter-spacing: -.02em; }
-[data-testid="stSidebar"] .nav-brand .tagline span + span { white-space: nowrap; }      /* where it takes two lines, "Investment Ledger" is one of them */
 
 /* ── The finish ─────────────────────────────────────────────────────────────────────────────────────────────────────────
    One face, one summary, one height for what is pressed, one corner. It lies over the family's sheet, which is left as it is.
