@@ -1845,11 +1845,13 @@ def main() -> None:
             status_label=_status,
             status_tone=_tone,
             meta_items=[
+                ("Total return", _stat(float(metrics['Portfolio Return %']), "+.2f", "%") if _priced else ""),
                 ("Holdings", f"{_n}"),
                 # When the quotes were fetched, or whose close they are; not when the page was drawn.
                 ("As of", f"{_fetched:%d %b %Y · %H:%M} IST" if metrics['Live'] or _session is None
                           else f"{_session:%d %b %Y} · close"),
             ],
+            band={"Total return": ""},
         )
         render_notice_rail(_quote_notices(df, skipped))
         if _priced == 0:
