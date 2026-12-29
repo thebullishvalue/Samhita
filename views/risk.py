@@ -15,12 +15,13 @@ from core.ledger import Desk, Scope
 from core.tax import after
 from ui.components import render_empty_state, render_kpi_strip
 from ui.ledger_table import ledger_table
-from views.common import (NONE, Past, card, dates_below, forget, go, measure, money, percent, preset, quiet, scope_family, scope_name, shares_changed, title, today, tone)
+from views.common import (NONE, Past, card, dates_below, forget, go, measure, money, n_of, percent, preset, quiet, scope_family, scope_name, shares_changed, title, today, tone)
 
 #: How far back: in an address, and in words. The months, or none where the reader names the day.
 _BACK = {"6M": ("Last 6 months", 6), "1Y": ("Last 1 year", 12), "2Y": ("Last 2 years", 24), "3Y": ("Last 3 years", 36), "5Y": ("Last 5 years", 60),
          "MAX": ("Last 10 years", 120), "OWN": ("Since a day of your own", 0)}
 _FIRST = date(2010, 1, 1)               # the earliest day of one's own
+MINUS = "\u2212"
 _LEAST = 5.0                            # per cent: a fall below it is a week's weather
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 _FALLS = [dict(k="from", label="From the peak of"), dict(k="low", label="Lowest on"), dict(k="back", label="Back at the peak"), dict(k="depth", label="Fell", num=True, keep=True),
@@ -111,7 +112,7 @@ def _say(v: float, form: str = "%") -> str:
     """A measure in words: ``%`` signed per cent, ``size`` per cent without a sign, ``ratio`` a plain number."""
     if v is None or v != v:
         return NONE
-    return percent(v) if form == "%" else f"{abs(v):.1f}%" if form == "size" else f"{v:.2f}".replace("-", "\u2212")
+    return percent(v) if form == "%" else f"{abs(v):.1f}%" if form == "size" else f"{round(v, 2) + 0:.2f}".replace("-", MINUS)
 
 
 def render(desk: Desk, at: Scope, quotes: dict, bar, history: Callable, retry: Callable[[str], None]) -> None:
@@ -156,7 +157,7 @@ def render(desk: Desk, at: Scope, quotes: dict, bar, history: Callable, retry: C
     worst = min(known, default=None)
     their = rk.compute_metrics(level.pct_change(fill_method=None).dropna()) if len(level) > 2 else None
     render_kpi_strip([
-        dict(label="Maximum drawdown", value=percent(fell[0].depth) if fell else "None", subtext=f"₹{money(-fell[0].depth / 100 * now, 0)} on today's value" if fell else "Not once below its start",
+        dict(label="Maximum drawdown", value=percent(fell[0].depth) if fell else "None", subtext=f"₹{money(-fell[0].depth / 100 * now, 0)} on today's value" if fell else "Never below its peak",
              color_class="danger" if fell else "neutral"),
         dict(label="Worst month", value=percent(worst[0]) if worst else NONE, subtext=f"{_MONTHS[worst[2]]} {worst[1]}" if worst else "No month in these days", color_class=_colour(worst[0]) if worst else "neutral"),
         dict(label="Volatility", value=_say(m["volatility"], "size"), subtext=f"{index_name}: {_say(their['volatility'], 'size')}" if their else "A year"),
@@ -223,7 +224,7 @@ def _deepest(fell: list[rk.Fall], level: pd.Series, index_name: str) -> None:
                      "cells": {"from": _day(f.peak), "low": _day(f.low), "back": f"{_day(f.back)}, after {(f.back - f.peak).days} days" if f.back is not None else "Not yet",
                                "depth": percent(f.depth), "index": NONE if theirs is None else percent(theirs)}})
     columns = [{**c, "label": f"{index_name}, same days"} if c["k"] == "index" else c for c in _FALLS]
-    with card("risk-deepest", "Largest drawdowns", meta=f"{len(some)} of {_LEAST:.0f}% or more"):
+    with card("risk-deepest", "Largest drawdowns", meta=f"{n_of(len(some), 'fall')} of {_LEAST:.0f}% or more"):
         ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="risk_falls", fixed=True, empty=f"No fall of {_LEAST:.0f}% or more in these days.")
 
 
@@ -234,9 +235,11 @@ def _by_month(table: dict[int, list[float | None]], value: pd.Series) -> None:
     def cell(v: float | None, whole: bool) -> str:
         if v is None:
             return "<td></td>"
+        v = round(v, 1)
         hue = "--emerald" if v > 0 else "--rose"
-        shade = "" if whole or not tone(v) else f' style="background:color-mix(in srgb, var({hue}) {5 + abs(v) / most * 20:.0f}%, transparent)"'
-        return f'<td{shade}>{f"{v:+.1f}".replace("-", "\u2212")}</td>'
+        shade = "" if whole or not v else f' style="background:color-mix(in srgb, var({hue}) {5 + abs(v) / most * 20:.0f}%, transparent)"'
+        said = f"{v:+.1f}".replace("-", MINUS) if v else "0.0"          # not "−0.0"
+        return f'<td{shade}>{said}</td>'
     part = first.year if (first.month, first.day) > (1, 5) else None
     body = "".join(f'<tr><th scope="row">{y}{"*" if y == part else ""}</th>{"".join(cell(v, i == 12) for i, v in enumerate(row))}</tr>' for y, row in reversed(table.items()))
     with card("risk-months", "Monthly returns", meta="Per cent", note=f"* {part} counts from {first:%d %b}." if part else ""):

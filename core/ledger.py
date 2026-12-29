@@ -1207,7 +1207,8 @@ class Desk(Marks):
             s, q = out[0]
             left = ", and be left out of the gains" if s.kind != "TRANSFER_OUT" else ""
             whole, dot, part = text(q).partition(".")
-            return f"{indian(int(whole), 0)}{dot}{part} of the {names[s.asset]['name']} {_WENT.get(s.kind, "sold")} on {s.sold:%d %b %Y} would have no purchase behind them{left}."
+            went = _WENT.get(s.kind, "sold")
+            return f"{indian(int(whole), 0)}{dot}{part} of the {names[s.asset]['name']} {went} on {s.sold:%d %b %Y} would have no purchase behind them{left}."
         first = ", ".join(f"{names[s.asset]['name']} on {s.sold:%d %b %Y}" for s, _ in out[:3])
         what = "sales" if not any(s.kind in _WENT for s, _ in out) else "entries that take shares out"
         return f"{len(out)} {what} would have no purchase behind them, in whole or part, and be left out of the gains: {first}{f' and {len(out) - 3} more' if len(out) > 3 else ''}."

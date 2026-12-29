@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from fractions import Fraction
+from html import escape
 
 import streamlit as st
 
@@ -14,7 +15,7 @@ from core.engine import ZERO
 from core.importers import broker
 from core.ledger import Desk, EntryError, Row
 from core.reports import excel
-from ui.components import render_empty_state
+from ui.components import render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
 from ui import usage
 from views.common import apart, attempt, card, count, go, n_of, today, writable
@@ -124,7 +125,7 @@ def render(desk: Desk) -> None:
         lines = [[label(pid), f"{c['day']:%d %b %Y}", *r] for pid, c in got.items() for r in c["lines"]]
         st.download_button("Download", excel("Check with broker", [f"As it stands on {today():%d %b %Y}"], desk.settings(), (_HEAD, lines),
                                              ["@", "@", "@", "@", *["#,##0.######"] * 3, "@"], total=False), f"Check with broker {today():%Y-%m-%d}.xlsx",
-                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="rec_down", on_click=lambda: usage.event("export", "ok", "check with broker as Excel"), help="Every share compared, as an Excel file")
+                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="rec_down", on_click=lambda: usage.event("export", "ok", "check with broker as Excel"), help="Every share compared, as an Excel file.")
     with card("rec-places", "Checked", actions=file):
         ledger_table(_PLACES, [{"id": "all", "label": "", "cells": {}, "rows": rows}], key="rec_places")
     if off := {pid: c for pid, c in got.items() if c["off"]}:
@@ -191,21 +192,24 @@ def _files(desk: Desk, places: list[dict]) -> None:
             pid = a.selectbox("Portfolio", list(names), index=list(names).index(fits) if fits else None, format_func=label, placeholder="Choose", key=f"rec_pid_{n}_{f.file_id}")
             on = b.date_input("Held on the evening of", value=today(), max_value=today(), min_value=date(1950, 1, 1), key=f"rec_on_{n}_{f.file_id}", format="DD/MM/YYYY")
             read = dict.fromkeys(s.head[i].upper() for s in sheets for i in broker.held_by(s.head))
-            st.caption(f"{n_of(len(rows), "share")}, held as in {' + '.join(read)}." + (f" {code} is {names[told]}'s account." if told and told == pid else " The portfolio is the one whose holdings fit it best." if fits and fits == pid and len(places) > 1 else ""))
+            shares = n_of(len(rows), "share")
+            st.caption(f"{shares}, held as in {' + '.join(read).rstrip('.')}." + (f" {code} is {names[told]}'s account." if told and told == pid else " The portfolio is the one whose holdings fit it best." if fits and fits == pid and len(places) > 1 else ""))
             if told and pid and pid != told:
                 st.error(f"{code} is {names[told]}'s account, so this statement cannot be set beside another portfolio.")
                 pid = None
             ready.append((pid, on, f.name, rows, code or f.name) if pid else None)
     chosen, bad = {r[0] for r in ready if r}, None in ready
+    said: list[tuple[str, str, str]] = []
     for pid in chosen:                  # an account with each of two brokers: what both hold is set beside the portfolio
         some = [r for r in ready if r and r[0] == pid]
         if len({r[1] for r in some}) > 1 or len({r[4].casefold() for r in some}) < len(some):
             bad = True
-            st.warning(f"Files of {names[pid]} are added together only when they are of one day and of different accounts.")
+            said.append(("warning", "Two statements", f"Files of {escape(names[pid])} are added together only when they are of one day and of different accounts."))
         elif len(some) > 1:
-            st.caption(f"{names[pid]}: what its {len(some)} statements hold is added together.")
+            said.append(("info", "Added together", f"{escape(names[pid])}: what its {len(some)} statements hold is counted as one."))
         elif len(by := {c["broker"] for c in desk.clients(pid)}) > 1:
-            st.info(f"{names[pid]} has accounts with {' and '.join(sorted(filter(None, by)))}. Add the statements of all at once, or what the others hold will show as missing.")
+            said.append(("info", "More than one broker", f"{escape(names[pid])} has accounts with {' and '.join(escape(b) for b in sorted(filter(None, by)))}. Add the statements of all at once, or what the others hold will show as missing."))
+    render_notice_rail([dict(kind=k, title=t, body=b) for k, t, b in said])
     if st.button(f"Check {len(files)} statements" if len(files) > 1 else "Check", type="primary", disabled=bad, key="rec_check"):
         def work() -> bool:
             for pid in chosen:

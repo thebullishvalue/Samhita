@@ -1,0 +1,62 @@
+/* The pages that read the portfolio file. The ledger is styled by ledger.css, and loads none of this. */
+
+/* A row of the page list is as wide as the fields under it, and the open page is told by its ground, a blue icon and name,
+   and a heavier weight. No bar at its edge, as on the message boxes. */
+[data-testid="stNavSectionHeader"] { padding: var(--s4) 0 var(--s1) !important; }
+[data-testid="stSidebarNavLinkContainer"] { margin: 1px 0; }
+[data-testid="stSidebarNavLink"] { border-left: 0; min-height: 34px; box-sizing: border-box; color: var(--ink-secondary) !important; }
+[data-testid="stSidebarNavLink"] p { color: var(--ink-secondary) !important; }
+[data-testid="stSidebarNavLink"][aria-current="page"] { color: color-mix(in srgb, var(--accent) 86%, var(--ink)) !important; font-weight: 600 !important; }
+[data-testid="stSidebarNavLink"][aria-current="page"] :is(span, p):not([data-testid="stIconMaterial"]) { color: color-mix(in srgb, var(--accent) 86%, var(--ink)) !important; }
+[data-testid="stSidebarNavLink"][aria-current="page"] [data-testid="stIconMaterial"] { color: var(--accent) !important; }
+/* The line under the list was drawn from the dark theme: on Paper it could not be seen. */
+[data-testid="stSidebarNavSeparator"] { border-color: var(--line) !important; }
+
+/* ── Under a finger ───────────────────────────────────────────────────────────────
+   Safari on an iPhone or iPad enlarges the whole page when a field with type under 16px is touched, and leaves it so.
+   Under a finger every box that is typed in is 16px. A menu's chosen value stays 14px, or it takes two lines in the rail. */
+@media (pointer: coarse) {
+    @layer family-inputs {
+        :is([data-testid="stSelectbox"], [data-testid="stMultiSelect"]) [data-baseweb="select"] input:not([hidden]),
+        :is([data-testid="stTextInput"], [data-testid="stDateInput"], [data-testid="stNumberInput"]) input,
+        [data-testid="stTextArea"] textarea { font-size: 16px !important; }
+    }
+    /* Streamlit hides the rail's close button until a mouse passes over the rail: the first tap on it did nothing. */
+    [data-testid="stSidebar"][aria-expanded="true"] [data-testid="stSidebarCollapseButton"] { visibility: visible !important; }
+    [data-testid="stSidebar"] .nav-brand { padding-right: 58px; }
+    [data-testid="stSidebar"] .nav-brand .tagline { letter-spacing: 0; }
+    [data-testid="stExpandSidebarButton"] { width: 44px !important; height: 44px !important; min-width: 44px !important; }
+}
+/* Two quick taps are two taps, not the browser's double-tap, which could withhold the second. A pinch still enlarges. */
+html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role="tab"], [role="option"]) { touch-action: manipulation; }
+/* Folded, the menu's button has a bar of its own: it floated over the page and lay on whatever was scrolled under it. */
+@media screen {
+    .stApp:has([data-testid="stExpandSidebarButton"]) [data-testid="stHeader"] { height: 52px !important; min-height: 0 !important; background: var(--bg) !important; border-bottom: 1px solid var(--line); }
+    .stApp:has([data-testid="stExpandSidebarButton"]) [data-testid="stToolbar"] { height: 100%; min-height: 0; }
+    .stApp:has([data-testid="stExpandSidebarButton"]) [data-testid="stMain"] { scroll-padding-top: 60px; }
+    .stApp:has([data-testid="stExpandSidebarButton"]) [data-testid="stMain"] .block-container { padding-top: 64px !important; }
+    .stApp:has([data-testid="stExpandSidebarButton"]) .command-bar { top: 52px; }
+}
+/* The host's own buttons lay over the page's and took their presses; "Press Enter" lay over the eye that shows a password. */
+[data-testid="stToolbarActions"], [data-testid="stForm"] [data-testid="InputInstructions"] { display: none !important; }
+/* On a tablet a message's title stands over its words, as on a phone: beside them it took half the page. */
+@media (max-width: 1100px) { .notice { grid-template-columns: minmax(0, 1fr); gap: var(--s1); } }
+/* What a file box takes was cut in a narrow column ("XLSX, XLS…"). */
+[data-testid="stFileUploaderDropzoneInstructions"] :is(span, small, div) { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+/* Streamlit fixes the box at one height, so five wrapped lines ran out of it above and below. */
+[data-testid="stFileUploaderDropzone"] { height: auto !important; min-height: 68px; }
+
+/* A card can be narrower than its note, and the first card's note, held to its icon, ran 44px off a phone's page and under the
+   sidebar on a desk (Nivesa's cure, for every width). The box around the icon spans its card, so that note starts at the card's
+   left edge. Two to a row, an odd card out is the first, so the left ones are counted from the last. On a wider page
+   the cards in a row depend on their figures and cannot be counted: there the note is centred on its card. */
+.metric-card .metric-tooltip { left: var(--s3); justify-content: flex-end; pointer-events: none; }
+.metric-card .metric-tooltip > svg { pointer-events: auto; box-sizing: content-box; padding: 8px; margin: -8px; }
+@media (max-width: 579.98px) { [data-testid="stColumn"]:nth-last-child(even) .metric-card .metric-tooltip-text { left: 0; right: auto; } }
+@media (min-width: 580px) and (max-width: 760px) { [data-testid="stColumn"]:nth-child(3n+1) .metric-card .metric-tooltip-text { left: 0; right: auto; } }
+@media (min-width: 760.02px) { .metric-card .metric-tooltip-text { left: 50%; right: auto; width: 220px; margin-left: -110px; } }
+
+/* The name and what the app is, in two lines: at the rail's own spacing the second broke in two, and the name was pushed to the edge. */
+[data-testid="stSidebar"] .nav-brand { padding-right: 58px; }
+[data-testid="stSidebar"] .nav-brand .tagline { letter-spacing: -.02em; }
+[data-testid="stSidebar"] .nav-brand .tagline span + span { white-space: nowrap; }

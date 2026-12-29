@@ -376,7 +376,7 @@ def header(desk: Desk, at: Scope | None, place: str, quotes: dict, as_of: str, r
                 else:
                     with st.popover(plain(scope_name(desk, at)) + said):
                         _whose(desk, at, quotes)
-            if st.button("Refresh prices", key="refresh", icon=":material/refresh:", type="tertiary", help="Read the prices again"):
+            if st.button("Refresh prices", key="refresh", icon=":material/refresh:", type="tertiary", help="Read the prices again."):
                 refresh()
         if (at and writable(desk) and at[0] != "strategy") or desk.is_admin or writable(desk, "import"):
             with st.container(key="head-add"), _slot(), st.popover("Add", icon=":material/add:", type="primary"):

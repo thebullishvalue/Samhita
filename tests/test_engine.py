@@ -303,3 +303,23 @@ def test_a_visit_restores_what_was_chosen_and_ignores_the_rest(monkeypatch):
     assert app._view_state("dashboard")[0] == {}
     assert app._view_state("position")[0] == {"window": "3M", "symbol": "M&M"}
     assert app._view_state("analytics")[1] == {"window": "3M", "symbol": "M&M"}
+
+
+@pytest.mark.parametrize("clock, day, last, before", [((9, 5), EARLIER, 100.0, None), ((9, 20), TODAY, 104.0, 100.0)])
+def test_a_price_tried_out_before_the_market_opens_is_not_a_session(monkeypatch, clock, day, last, before):
+    """From 9:00 to 9:15 the exchange tries out its opening prices, and Yahoo passes some on as today's."""
+    from yfinance.data import YfData
+    now = dt.datetime(TODAY.year, TODAY.month, TODAY.day, *clock, tzinfo=app.IST)
+    monkeypatch.setattr(app, "_now_ist", lambda: now)
+    monkeypatch.setattr(app, "_today_ist", lambda: TODAY)
+    def row(name, day, price):
+        return {"symbol": f"{name}.NS", "regularMarketPrice": price, "regularMarketPreviousClose": 100.0, "marketState": "PRE",
+                "regularMarketTime": dt.datetime(day.year, day.month, day.day, 9, 4, tzinfo=app.IST).timestamp()}
+    monkeypatch.setattr(YfData, "get_raw_json", lambda *a, **k: {"quoteResponse": {"result": [row("AAA", TODAY, 104.0), row("BBB", EARLIER, 50.0)]}})
+    q = app._tier1_yahoo_quote(["AAA", "BBB"])["AAA"]
+    assert (q.last, q.asof) == (last, day)
+    assert q.prev_close == before if before else q.prev_close != q.prev_close
+    bars = pd.DataFrame({("Close", "AAA.NS"): [99.0, 100.0, 104.0]}, index=pd.to_datetime([TODAY - dt.timedelta(days=2), EARLIER, TODAY]))
+    monkeypatch.setattr(app.yf, "download", lambda **k: bars)
+    q = app._tier2_yahoo_history(["AAA"])["AAA"]
+    assert (q.last, q.asof) == (last, day)

@@ -226,7 +226,7 @@ def _ask(desk: Desk, at: Scope, kind: str) -> Asked:
         if under:
             _keep_valid("rep_under", pf.UNDER)
             preset("rep_under", "Absolute")
-            out.yearly = pf.UNDER[next(cells).selectbox("Under a year", list(pf.UNDER), key="rep_under", help="Whether the return of less than a year is told as it is, or as a yearly rate")]
+            out.yearly = pf.UNDER[next(cells).selectbox("Under a year", list(pf.UNDER), key="rep_under", help="How the return of less than a year is told: as it is, or as what it would come to in a year.")]
         if kind in TAXED or toggles:
             with st.container(key="report-tax", horizontal=True, gap="medium", vertical_alignment="center"):
                 if kind in TAXED:
@@ -424,11 +424,9 @@ def _library(desk: Desk, at: Scope) -> None:
     with st.container(key="report-shelves"):
         for place, (shelf, kinds) in zip(st.columns(len(SHELVES), gap="small"), SHELVES.items()):
             some = {k: about for k, about in kinds.items() if taxed or k not in TAXED}
-            with place, card(f"shelf-{slug(shelf)}", shelf):
+            with place, card(f"shelf-{slug(shelf)}", shelf, note="Capital gains are worked out on whole accounts, so their reports are made for portfolios, not for a strategy." if len(some) < len(kinds) else ""):
                 pressed = ledger_table([dict(k="name", label="")], [{"id": "all", "label": "", "cells": {}, "rows": [{"id": k, "cells": {"name": [shown(k), about]}} for k, about in some.items()]}],
                                        key=f"shelf_{slug(shelf)}", tall=900, fold=0)
-            if len(some) < len(kinds):
-                place.caption("Capital gains are worked out on whole accounts, so their reports are made for portfolios, not for a strategy.")
             if pressed:
                 st.session_state["report"] = pressed[1]
                 st.rerun()

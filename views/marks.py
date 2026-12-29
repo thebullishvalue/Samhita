@@ -193,7 +193,7 @@ def benchmark_box(desk: Desk, kind: str, place: int, family: int, key: str) -> s
         what, said = wider(desk, kind, place, family)
         rest = f"{what}, {said or 'as for everything'}"
     return st.selectbox("Benchmark", options, index=options.index(now) if now in options else 0, format_func=lambda x: names.get(x, rest), key=key,
-                        help="What its returns are set beside")
+                        help="What its returns are set beside.")
 
 
 def benchmarks(desk: Desk) -> None:

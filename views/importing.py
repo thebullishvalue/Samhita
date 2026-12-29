@@ -55,20 +55,22 @@ def _files(desk: Desk, places: list[dict]) -> None:
         waiting += got is None
         ready += [got] if got else []
     sent: dict[str, str] = {}
+    said: list[tuple[str, str, str]] = []
     for r in ready:
         if r["held"] and sent.setdefault(r["held"], r["portfolio"]).casefold() != r["portfolio"].casefold():
-            st.error(f"{r['held']} is one account, and two of these files would put it in {sent[r['held']]} and in {r['portfolio']}. Choose one portfolio for both.")
+            said.append(("warning", "One account, two portfolios", f"{r['held']} is one account, and two of these files would put it in {sent[r['held']]} and in {r['portfolio']}. Choose one portfolio for both."))
             blocked = True
     named = [(r["portfolio"].casefold(), r.get("held", "")) for r in ready]           # two accounts of one portfolio are as they should be
     if len(set(named)) < len(named):
-        st.info("Two files go into one portfolio. That is right only if they are parts of one account's record.")
+        said.append(("info", "Two files, one portfolio", "That is right only if they are parts of one account's record."))
     todo = [r for r in ready if r["new"]]
+    total = sum(r["new"] for r in todo)
+    if waiting and todo:
+        said.append(("info", "Files that wait", f"{'One other file is' if waiting == 1 else f'{waiting} other files are'} not part of this: what {'it needs' if waiting == 1 else 'they need'} is said above. {'It stays' if waiting == 1 else 'They stay'} here after this import."))
+    render_notice_rail([dict(kind=k, title=t, body=escape(b)) for k, t, b in said])
     if not todo:
         return
-    total = sum(r["new"] for r in todo)
-    if waiting:
-        st.info(f"{'One other file is' if waiting == 1 else f'{waiting} other files are'} not part of this: what {'it needs' if waiting == 1 else 'they need'} is said above. {'It stays' if waiting == 1 else 'They stay'} here after this import.")
-    if st.button(f"Import {total:,} transaction{'' if total == 1 else 's'}", type="primary", disabled=blocked or any(not r["pid"] for r in todo) and not family, width="stretch"):
+    if st.button(f"Import {total:,} transaction{'' if total == 1 else 's'}", type="primary", disabled=blocked or any(not r["pid"] for r in todo) and not family):
         attempt(lambda: _do(desk, family, fid, todo), rerun=False)
         if st.session_state.get("_imported"):
             st.session_state["_said"] = st.session_state.pop("_imported")
@@ -399,7 +401,7 @@ def _shares(desk: Desk, t: broker.Trades, n: str, pids: list[int], code: str) ->
                 fixed[name] = s.upper()
                 st.rerun()
     if len(left) > 10:
-        st.caption(f"{len(left) - 10} more after these.")
+        st.caption(f"{n_of(len(left) - 10, 'more share')} after these.")
     with st.expander(f"Shares in this file · {len(known)} of {len(names)} known"):
         plain_table([{"In the file": x, "In Samhita": known[x][0], "Symbol": known[x][1] or "—", "How": how[x]} for x in names if x in known], f"known_{n}")
         a, b = st.columns(2)
@@ -511,32 +513,32 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: str,
         notes.append({"kind": "info", "title": "Joined by day", "body": "A share's trades on one day become one purchase or one sale at their average price, "
                       "as in MProfit. Every trade's number is kept, so a file that repeats some of them adds only the rest."})
     if unsure := said.get("unsure"):
-        notes.append({"kind": "info", "title": "Names to look at", "body": f"{len(unsure)} mean{'s' if len(unsure) == 1 else ''} no listed share for certain: {', '.join(unsure[:12])}"
+        notes.append({"kind": "info", "title": "Names to look at", "body": f"{n_of(len(unsure), 'name')} mean{'s' if len(unsure) == 1 else ''} no listed share for certain: {', '.join(unsure[:12])}"
                       + ("…" if len(unsure) > 12 else "") + ". If one is here already under another name, press Correct on its page in Holdings "
                       "after importing, and join the two. Those held with no price also stand under Unresolved."})
     if said.get("mended"):
-        notes.append({"kind": "warning", "title": "Lines mended", "body": f"{said['mended']} whose cells had moved in the broker's file. Quantity, amount and side "
+        notes.append({"kind": "warning", "title": "Lines mended", "body": f"The cells of {n_of(said['mended'], 'line')} had moved in the broker's file. Quantity, amount and side "
                       "were read from the other cells; the price is the one after brokerage. Look for “Mended” in their note."})
     tried, off = said.get("summed", (0, 0))
     if off * 5 > tried:
         notes.append({"kind": "warning", "title": "Amounts that do not agree", "body": f"Quantity × price is not the file's own amount in {off:,} of its {tried:,} lines. Look at the lines before importing."})
     if said.get("idle"):
-        notes.append({"kind": "warning", "title": "Days to check", "body": f"{said['idle']} of its days are Saturdays or Sundays, when the exchanges are shut but for a few special sessions. Day and month may be the other way round in this file."})
+        notes.append({"kind": "warning", "title": "Days to check", "body": f"{said['idle']} of its days {'is a Saturday or Sunday' if said['idle'] == 1 else 'are Saturdays or Sundays'}, when the exchanges are shut but for a few special sessions. Day and month may be the other way round in this file."})
     if plan.differs:
-        notes.append({"kind": "warning", "title": "Not matching", "body": f"{len(plan.differs)} where that share and day is already here from another file, "
-                      "in another quantity. They are left out unless you tick them below."})
+        notes.append({"kind": "warning", "title": "Not matching", "body": f"{n_of(len(plan.differs), 'line')} of a share and day already here from another file, "
+                      f"in another quantity. {'It is' if len(plan.differs) == 1 else 'They are'} left out unless you tick the box below."})
     if plan.shorts and plan.fresh:
-        notes.append({"kind": "warning", "title": "Sales with no purchase", "body": f"{len(plan.shorts)} in this record ({_some([a for _, a, *_ in plan.shorts])}): "
+        notes.append({"kind": "warning", "title": "Sales with no purchase", "body": f"{n_of(len(plan.shorts), 'sale')} in this record ({_some([a for _, a, *_ in plan.shorts])}): "
                       + ("shares bought before this file begins, or allotted in an IPO. Import the earlier years too, or enter the purchases; until then "
                          "they stand under Unresolved." if fills or "mended" in said else "most often shares allotted in an IPO. They come in, and stand "
                          "under Unresolved until the purchase is entered.")})
     if plan.odd:
-        notes.append({"kind": "warning", "title": "Amounts to check", "body": f"{len(plan.odd)} where the amount is more than 5% away from quantity × price: "
+        notes.append({"kind": "warning", "title": "Amounts to check", "body": f"{n_of(len(plan.odd), 'line')} with an amount more than 5% away from quantity × price: "
                       + "; ".join(f"{r.asset}, {r.date:%d %b %Y}, {count(r.qty)} at ₹{money(r.price)} would be ₹{money(r.qty * r.price)}, and the file has ₹{money(r.amount)}" for r in plan.odd[:4])
                       + ("; and more, under See the lines" if len(plan.odd) > 4 else "") + ". They come in as they are, and stand under Unresolved."})
     others = [a for a in aside if "not held in Samhita yet" in a.why]
     if unknown := [a for a in aside if a.why == _UNKNOWN]:
-        notes.append({"kind": "warning", "title": "Shares not known", "body": f"{len(unknown)} trades wait until their share is chosen above. Those "
+        notes.append({"kind": "warning", "title": "Shares not known", "body": f"{n_of(len(unknown), 'trade waits until its share is', 'trades wait until their share is')} chosen above. Those "
                       "left will come in when the file is read again."})
     if undone := [a for a in aside if a.why.startswith(broker.NOT_DONE)]:
         notes.append({"kind": "info", "title": "Orders not carried out", "body": f"{n_of(len(undone), 'line')} of this file {'is an order' if len(undone) == 1 else 'are orders'} that never became a trade. There is nothing to enter for {'it' if len(undone) == 1 else 'them'}."})
@@ -544,12 +546,12 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: str,
         notes.append({"kind": "warning", "title": "To be entered by hand", "body": f"{len(rest)} line{'' if len(rest) == 1 else 's'} of this file could not be read: "
                       + "; ".join(f"{a.what}. {a.why}" for a in rest[:4]) + (f"; and {len(rest) - 4} more, under See the lines." if len(rest) > 4 else ".")})
     if others:
-        notes.append({"kind": "info", "title": "Skipped for now", "body": f"{len(others)} NCD, deposit or other lines. Samhita holds shares and "
+        notes.append({"kind": "info", "title": "Skipped for now", "body": f"{n_of(len(others), 'line')} for an NCD, a deposit or the like. Samhita holds shares and "
                       "ETFs at present. The same file can be read again later."})
     render_notice_rail(notes)
     alike = differs = False
     if plan.differs:
-        differs = st.checkbox(f"Also bring in {len(plan.differs)} that do not match what is here", key=f"imp_differs_{n}")
+        differs = st.checkbox(f"Also bring in the {n_of(len(plan.differs), 'line that does not match', 'lines that do not match')} what is here", key=f"imp_differs_{n}")
     with st.expander("See the lines"):
         tabs = {"New": [r for r, _ in plan.fresh][::-1], "To check": plan.odd, "Not matching": plan.differs,
                 "Already here": [r for r, _ in plan.alike], "Sales with no purchase": plan.shorts, "Skipped": aside}
@@ -572,7 +574,7 @@ def _preview(kind: str, rows: list[Row], aside: list[Aside], plan: Plan, n: str,
         if len(chosen) > 300:
             st.caption(f"The first 300 of {len(chosen):,}.")
         if plan.alike:          # kept in here: beside the button, one tick would double them all unnoticed
-            alike = st.checkbox(f"Count {len(plan.alike):,} of these again: they are other trades, though the same share, day and quantity are already here", key=f"imp_alike_{n}")
+            alike = st.checkbox(f"Bring in the {n_of(len(plan.alike), 'line')} already here once more: {'it is another trade' if len(plan.alike) == 1 else 'they are other trades'}, of the same share, day and quantity", key=f"imp_alike_{n}")
     return alike, differs
 
 

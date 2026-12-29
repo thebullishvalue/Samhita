@@ -135,7 +135,7 @@ def render_section_header(
     st.markdown(
         f'<div class="{hdr_class}">'
         f'<div class="{icon_class}">{svg}</div>'
-        f'<div class="text"><h3>{html_mod.escape(title)}</h3></div>'
+        f'<div class="text"><h3>{_glue(html_mod.escape(title))}</h3></div>'
         f'{desc_html}'
         f'</div>',
         unsafe_allow_html=True,
@@ -199,7 +199,13 @@ def render_note(text: str) -> None:
 # theme.css styles `[class*="st-key-panel-"]`.
 
 def _glue(html: str) -> str:
-    """Running text that breaks after a dot, never before it, and keeps a sign with its rupees."""
+    """Running text that breaks after a dot, never before it, and never inside a date, a "\u2265 1" or a rupee figure."""
+    html = re.sub(r"(\u20b9[\d.,]+) (L|Cr)\b", "\\1\u00a0\\2", html)
+    html = re.sub(r"\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b(?: (\d{4}|\d{2})\b(?![.,:]\d))?",
+                  lambda m: "\u00a0".join(g for g in m.groups() if g), html)
+    html = re.sub(r"(?:(?<= )([A-Za-z]) )?([\u2265\u2264]) (?=[\d\u20b9])",
+                  lambda m: (m[1] + "\u00a0" if m[1] else "") + m[2] + "\u00a0", html)
+    html = re.sub(r"(?<=[ (])([tp]) (?=[+\u2212-]?\d)", "\\1\u00a0", html)
     return re.sub(r"([+\u2212-])\u20b9", "\\1\u2060\u20b9", html).replace(" \u00b7 ", "\u00a0\u00b7 ")
 
 
@@ -359,7 +365,8 @@ def render_chart_panel(
         st.plotly_chart(fig, width="stretch", key=f"chart-{key}", config=PLOTLY_CONFIG)
 
 
-def render_window_control(key: str = "window") -> None:
+def render_window_control(key: str = "window",
+                          note: str = "How far back the figures on this page go. Analytics and Position share the choice.") -> None:
     """The chart-window selector, rendered inside a panel header.
 
     It used to sit in a toolbar strip docked under the command bar — page
@@ -389,10 +396,10 @@ def render_window_control(key: str = "window") -> None:
         if picked is not None:
             st.session_state["tf_selected"] = picked
 
+    st.session_state[wkey] = choice      # the lit segment pressed again gives None: it stays lit (no default: Streamlit then warns)
+
     picked = st.segmented_control(
-        "Window", options, key=wkey, default=choice, label_visibility="collapsed", on_change=_sync,
-        help="Chart window. Applies to every plot on this page; the holdings "
-             "table always reflects live prices.",
+        "Window", options, key=wkey, label_visibility="collapsed", on_change=_sync, help=note,
     )
     if picked != choice:            # the chosen segment clicked off, or a stale state: show the choice
         del st.session_state[wkey]

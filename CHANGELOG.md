@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v5.6.0] - 2026-12-29
+A pass over every page, form and message, to the family's standards.
+### Fixed
+- **Before the market opened, some prices were taken for today's.** From 9:00 to 9:15 the exchange tries out its opening
+  prices, and Yahoo passes some on. Two such prices were enough to head the page with today's date and "close", and to leave
+  every other holding without its move. Until 9:15 the last close stands, in the charts too.
+- **On Python 3.11 the app did not start**, though the README names it. Five lines needed 3.12.
+- **A share's price chart** had an empty month at each end.
+- **Risk**: a loss too small to show is no longer "−0.00", and *Never below its peak* is said of the peak, as it was measured.
+- **Performance**: the gain is told as a share of the opening value and purchases, where there was an opening value; it said
+  purchases alone. *Under a year: absolute* is no longer cut, and the kinds of file in the upload box are not cut on a phone.
+- **A page that fails** says so plainly and is told in the log. On the pages of the workbook it showed the program's own error.
+### Changed
+- **Counts carry their nouns, and one is not many**: *9 shares gained and 6 lost*, *1 line for an NCD, a deposit or the like*,
+  *1 fall of 5% or more*.
+- **Nothing stands loose on Update.** *Add all* and *None of these apply* are in the head of their panel; entering an action by
+  hand is a panel of its own, with what is still needed in its foot; what must be known before an import or a check stands in
+  notices with a title.
+- **While something is read**, the words are in the page's own type, not in capitals.
+- **The pages of the workbook** have the words, the page list, the notes on each card and the touch handling that Swing had:
+  *In Profit*, *Days Up*, *Weight and Return*, *since purchase*; *Today* is *Last Session* when it was not today; one tap reads
+  a chart and the page moves under a finger.
+- **When the private store does not answer**, the message says what to do.
+
 ## [v5.5.2] - 2026-12-28
 ### Fixed
 - **The log keeps to those who use the app.** Streamlit runs the app by itself every few minutes to see that it works, and

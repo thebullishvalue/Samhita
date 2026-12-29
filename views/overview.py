@@ -44,7 +44,7 @@ def needs(desk: Desk, at: Scope, held: list[Holding], waits: int = 0) -> list[tu
         n, names = len({(s["portfolio_id"], s["asset"]) for s in lost}), list(dict.fromkeys(s["asset"] for s in lost))     # counted as under Unresolved
         out.append((f"<strong>{f'{escape(names[0])} was' if n == 1 else f'{n} shares were'} sold without a matching purchase</strong> "
                     f"₹{money(sum((s['proceeds'] for s in lost), ZERO), 0)} is left out of the gains"
-                    + (f", and ₹{money(sum((s['proceeds'] for s in every if s['portfolio_id'] not in may), ZERO), 0)} in portfolios you cannot change" if shut else ""),
+                    + (f", and ₹{money(sum((s['proceeds'] for s in every if s['portfolio_id'] not in may), ZERO), 0)} in portfolios you cannot change" if shut else "") + ".",
                     "Resolve", {"tab": "Unresolved"}))
     if blank := [h for h in held if h.source == "cost"]:
         one = len(blank) == 1
@@ -52,7 +52,7 @@ def needs(desk: Desk, at: Scope, held: list[Holding], waits: int = 0) -> list[tu
                     f"{'It stands' if one else 'They stand'} at cost, ₹{money(sum((h.cost for h in blank), ZERO), 0)}.",
                     "Set the price" if one else "See them", {"dialog": {"kind": "price", "asset": blank[0].asset}} if one else {"tab": "Unresolved"}))
     if waits:
-        out.append((f"<strong>{waits:,} corporate action{'' if waits == 1 else 's'} to approve</strong> Dividends, bonuses and splits the exchange listed for what was held",
+        out.append((f"<strong>{waits:,} corporate action{'' if waits == 1 else 's'} to approve</strong> Dividends, bonuses and splits the exchange listed for what was held.",
                     "See it" if waits == 1 else "See them", {"tab": "Corporate actions"}))
     return out
 

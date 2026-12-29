@@ -99,7 +99,7 @@ def _again(desk: Desk, places: dict[int, str]) -> list[Line]:
 
 
 def _doubled(desk: Desk, places: dict[int, str]) -> list[Line]:
-    return [Line(f"doubled|{pid}|{late['id']}", AGAIN, late["name"], places[pid], f"{n} days of its trades are here under {old['name']} too, in the same quantities and for the same amounts, so they "
+    return [Line(f"doubled|{pid}|{late['id']}", AGAIN, late["name"], places[pid], f"{n_of(n, 'day')} of its trades {'is' if n == 1 else 'are'} here under {old['name']} too, in the same quantities and for the same amounts, so they "
                  "count twice. Undo the later file in the import history, and bring it in again: the two are now known to be one.", "See the files", {"to": "trades"})
             for pid, late, old, n in desk.doubled(places)]
 
@@ -237,18 +237,22 @@ _MENU = [dict(id="do", label="Look"), dict(id="skip", label="It is right as it i
 
 def _settle(desk: Desk, quotes: dict) -> None:
     lines = to_settle(desk, quotes)
-    if shut := [p["name"] for p in desk.portfolios() if p["locked"] and desk.can(p["id"], "write")]:
-        with st.container(key="quiet", horizontal=True, vertical_alignment="center", gap="small"):
-            st.markdown(f'<div class="quiet">Not looked through, because {"it is" if len(shut) == 1 else "they are"} locked: {escape(", ".join(shut))}.</div>', unsafe_allow_html=True)
-            if st.button("Unlock in Settings", key="door", type="tertiary"):
-                go("settings", "Portfolios")
+    shut = [p["name"] for p in desk.portfolios() if p["locked"] and desk.can(p["id"], "write")]
+    unseen = f"Not looked through, because {'it is' if len(shut) == 1 else 'they are'} locked: {escape(', '.join(shut))}." if shut else ""
+
+    def unlock() -> None:
+        if st.button("Unlock in Settings", key="door"):
+            go("settings", "Portfolios")
     if not lines:
         found = actions.waiting(desk)
         waits = found and (found.new or found.hand)
-        render_empty_state("Nothing to resolve", f"{len(found.new) + len(found.hand)} corporate actions still wait to be approved." if waits else
-                           "The record is up to date." if found else "Look up the corporate actions, and the record is up to date.", eyebrow="Unresolved")
-        if st.button("Corporate actions" if waits or not found else "See the overview", type="primary", key="settled"):
-            go("update", ACTIONS) if waits or not found else go("overview")
+        render_empty_state("Nothing to resolve", f"{n_of(len(found.new) + len(found.hand), 'corporate action still waits', 'corporate actions still wait')} to be approved." if waits else
+                           ("The record is up to date." if found else "Look up the corporate actions, and the record is up to date.") + (f" {unseen}" if shut else ""), eyebrow="Unresolved")
+        with st.container(key="settled-row", horizontal=True, gap="small"):
+            if st.button("Corporate actions" if waits or not found else "See the overview", type="primary", key="settled"):
+                go("update", ACTIONS) if waits or not found else go("overview")
+            if shut:
+                unlock()
         return
     alike = Counter((x.do["pid"], x.place, x.day) for x in lines if x.group == SALES)
     if some := [(place, day, n) for (_, place, day), n in alike.most_common() if n >= _MANY]:
@@ -260,10 +264,10 @@ def _settle(desk: Desk, quotes: dict) -> None:
         groups.append({"id": g, "label": g, "cells": {"name": [g, n_of(len(some), "item")], "left": money(lost, 0) if (lost := sum((x.left for x in some), ZERO)) else ""}, "rows": [
             {"id": x.id, "plain": True, "when": x.say + (f". ₹{money(x.left, 0)} is left out of the gains." if x.left else ""), "find": f"{x.name} {x.place}", "nomenu": not x.skip, "can": ["skip"] if x.skip else [],
              "sort": {"left": float(x.left)}, "cells": {"name": [x.name, x.place], "say": x.say, "left": money(x.left, 0) if x.left else "", "do": x.press}} for x in some]})
-    with card("settle", "Items to resolve"):
+    with card("settle", "Items to resolve", actions=unlock if shut else None, note=unseen) as it:
         pressed = ledger_table(_COLUMNS, groups, key="settle", menu=_MENU, search="Search these" if len(lines) > 12 else "", tall=700)
-    if any(x.group == SALES for x in lines) and (found := actions.waiting(desk)) and any(d.kind in ("BONUS", "SPLIT") for d in found.new):
-        st.caption("Bonuses or splits wait to be approved. They may be what was sold: approve them first.")
+        if any(x.group == SALES for x in lines) and (found := actions.waiting(desk)) and any(d.kind in ("BONUS", "SPLIT") for d in found.new):
+            it.note = " ".join(filter(None, ["Bonuses or splits wait to be approved. They may be what was sold: approve them first.", unseen]))
     line = next((x for x in lines if pressed and x.id == pressed[1]), None)
     if line and pressed[0] == "skip" and line.skip:
         attempt(lambda: desk.set_let_be(line.skip[0], [line.skip[1:]]) or True, "It is left as it is")
@@ -276,7 +280,7 @@ def _settle(desk: Desk, quotes: dict) -> None:
 def join_form(desk: Desk, drop: int, keep: int) -> None:
     assets = desk.assets()
     if drop not in assets or keep not in assets:
-        st.write("They are joined already.")
+        st.info("They are joined already.")
         return
     st.markdown(f"{_md(assets[drop]['name'])} → **{_md(assets[keep]['name'])}**")
     st.caption(JOIN_NOTE)
@@ -292,7 +296,7 @@ def _undo_form(desk: Desk, what: str, key: int) -> None:
     rows = desk.imports() if what == "import" else desk.tasks()
     r = next((r for r in rows if r["id"] == key and not r["undone_at"]), None)
     if r is None:
-        st.write("That was already undone.")
+        st.info("That was already undone.")
         return
     st.markdown(f"**{r['added']:,}** transaction{'' if r['added'] == 1 else 's'} from {_md(r['file'] if what == 'import' else r['what'])}"
                 + (f", in {_md(r['portfolio'])}" if what == "import" else "") + ".")

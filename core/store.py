@@ -60,7 +60,7 @@ class GitHubStore:
         if r.status_code in (401, 403, 404):
             raise StoreError("The private store refused the key, or the key does not cover it. Keys run out: the owner makes a new one on GitHub and puts it in the app's secrets.")
         if r.status_code != 200:
-            raise StoreError(f"The private store answered {r.status_code}.")
+            raise StoreError(f"The private store answered with an error ({r.status_code}). Try again in a minute.")
         if not r.json().get("private"):
             raise StoreError("The store's repository is public. Make it private, then start again.")
 
@@ -70,7 +70,7 @@ class GitHubStore:
         if r.status_code == 404:
             return None
         if r.status_code != 200:
-            raise StoreError(f"The private store answered {r.status_code}.")
+            raise StoreError(f"The private store answered with an error ({r.status_code}). Try again in a minute.")
         return r.content
 
     def put(self, data: bytes, before: bytes | None, message: str) -> None:
@@ -88,7 +88,7 @@ class GitHubStore:
         if r.status_code not in (200, 201):
             if r.status_code in (401, 403, 404):
                 raise StoreError("The private store refused the key, so nothing was saved. Keys run out: the owner makes a new one on GitHub and puts it in the app's secrets.")
-            raise StoreError(f"The private store answered {r.status_code}. Nothing was saved. Try again in a moment.")
+            raise StoreError(f"The private store answered with an error ({r.status_code}). Nothing was saved. Try again in a minute.")
 
     def versions(self, limit: int = 30) -> list[dict]:
         r = self._call("GET", "/commits", params={"path": self.path, "per_page": limit})

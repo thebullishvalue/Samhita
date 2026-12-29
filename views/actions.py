@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from html import escape
 
-import pandas as pd
 import streamlit as st
 
 from core import actions
@@ -17,7 +16,7 @@ from core.actions import BY_HAND, Action
 from core.corporate import Due
 from core.engine import INCOME, ZERO
 from core.ledger import KINDS, Desk, EntryError, dec, text
-from ui.components import render_empty_state, render_notice_rail, render_table_panel
+from ui.components import render_empty_state, render_notice_rail
 from ui.ledger_table import ledger_table
 from views.common import REFUSALS, attempt, card, count, go, money, n_of, symbol_changes, symbols_of, today, when, writable
 from views.importing import match_symbols
@@ -121,7 +120,8 @@ def render(desk: Desk) -> None:
     asset, since, until = asked or (None, *days)
     if asked:
         with st.container(key="ca-asked", horizontal=True, vertical_alignment="center", gap="small"):
-            st.markdown(f"Only {f'**{_md(assets[asset]["name"])}**, ' if asset else ''}{since:%d %b %Y} to {until:%d %b %Y}.")
+            one = f'**{_md(assets[asset]["name"])}**, ' if asset else ""
+            st.markdown(f"Only {one}{since:%d %b %Y} to {until:%d %b %Y}.")
             if st.button("Show all that waits"):
                 st.session_state.pop("_ca_asked")
                 st.rerun()
@@ -147,8 +147,8 @@ def render(desk: Desk) -> None:
     if got.hand:
         _hand(desk, got.hand)
     if got.differs:
-        render_table_panel(_frame(desk, got.differs, True), key="ca-differs", title="Already here, in another amount", context="Left as they are", meta=n_of(len(got.differs), "action"))
-        st.caption("If trades came in after these were added, undo their run below, and they are found again.")
+        _told(desk, got.differs, "ca-differs", "Already here, in another amount", "Left as they are", True, meta=n_of(len(got.differs), "action"),
+              note="If trades came in after these were added, undo their run below, and they are found again.")
     _notes(desk, got, held, asset)
     if got.left:
         _left(desk, got.left)
@@ -233,11 +233,16 @@ def _terms(d: Due) -> str:
     return re.sub(r"(\.\d)(?!\d)", r"\g<1>0", d.terms) if d.terms.startswith("₹") else d.terms or d.note
 
 
-def _frame(desk: Desk, rows: list[Due], there: bool = False) -> pd.DataFrame:
+def _told(desk: Desk, rows: list[Due], key: str, name: str, context: str, there: bool = False, **more) -> None:
+    """Actions to read, in the look of every other panel here. ``there``: beside what the record has."""
     assets, places = desk.assets(), {p["id"]: p["name"] for p in desk.portfolios()}
-    return pd.DataFrame([{"Share": assets[d.asset]["name"], "Date": f"{d.day:%d %b %Y}", "Action": KINDS.get(d.kind, d.kind), "Terms": _terms(d),
-                          "Held": count(d.held), "Gives": _gives(d), **({"In the record": f"₹{money(d.there)}" if d.amount else count(d.there)} if there else {}),
-                          "Portfolio": places[d.portfolio]} for d in rows])
+    columns = [dict(k="name", label="Share"), dict(k="date", label="Date"), dict(k="what", label="Action"), dict(k="held", label="Held", num=True),
+               dict(k="gives", label="Gives", num=True, keep=True), *([dict(k="there", label="In the record", num=True, keep=True)] if there else [])]
+    with card(key, name, context=context, **more):
+        ledger_table(columns, [{"id": "all", "label": "", "cells": {}, "rows": [
+            {"id": str(i), "plain": True, "sort": {"date": d.day.toordinal(), "held": float(d.held), "gives": float(d.amount or d.qty)}, "cells": {
+                "name": [assets[d.asset]["name"], places[d.portfolio]], "date": f"{d.day:%d %b %Y}", "what": [KINDS.get(d.kind, d.kind), _terms(d)],
+                "held": count(d.held), "gives": _gives(d), "there": f"₹{money(d.there)}" if d.amount else count(d.there)}} for i, d in enumerate(rows)]}], key=key.replace("-", "_"), tall=460)
 
 
 # ── to be approved ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -269,12 +274,13 @@ def _press(desk: Desk, pressed: tuple[str, str] | None, rows: list[Due]) -> tupl
 def _new(desk: Desk, got: Found, asked) -> None:
     kinds = Counter(KINDS.get(d.kind, d.kind).lower() for d in got.new)
     income, taken = sum((d.amount for d in got.new), ZERO), sum((d.tds for d in got.new), ZERO)
-    with card("ca-new", "To approve", context=" · ".join(f"{n} {k if n == 1 else 'bonuses' if k == 'bonus' else k + 's'}" for k, n in kinds.items()),
+    add: list[bool] = []
+    with card("ca-new", "To approve", actions=lambda: add.append(st.button(f"Add {f'all {len(got.new):,}' if len(got.new) > 1 else 'it'}", type="primary", key="ca_add")), context=" · ".join(f"{n} {k if n == 1 else 'bonuses' if k == 'bonus' else k + 's'}" for k, n in kinds.items()),
                meta=f"{got.here:,} already here" if got.here else "",
               note=f"Income of ₹{money(income)}" + (f", with ₹{money(taken)} of tax deducted." if taken else ". Tax deducted is worked out in portfolios that ask for it, in Settings.") if income else ""):
         pressed = ledger_table(_NEW, [{"id": "all", "label": "", "cells": {}, "rows": _rows(desk, got.new, ("Leave out", ""))}], key="ca_new",
                                search="Search these" if len(got.new) > 12 else "", tall=460)
-    if st.button(f"Add {f'all {len(got.new):,}' if len(got.new) > 1 else 'it'}", type="primary", key="ca_add"):
+    if add[0]:
         what = f"{got.since:%d %b %Y} to {got.until:%d %b %Y}" + (f", {desk.assets()[asked[0]]['name']}" if asked and asked[0] else "")
         if tid := attempt(lambda: desk.apply_actions(got.new, got.actions, got.symbols, what), rerun=False):
             st.session_state["_ca_last"] = (tid, len(got.new))
@@ -288,12 +294,12 @@ _HAND_MENU = [dict(id="do", label="Enter it"), dict(id="skip", label="It does no
 
 
 def _hand(desk: Desk, rows: list[Due]) -> None:
-    with card("ca-hand", "Needs your entry", context="The list gives no figures", meta=n_of(len(rows), "action"),
+    one, none = len(rows) == 1, []
+    with card("ca-hand", "Needs your entry", actions=lambda: none.append(st.button("It does not apply" if one else f"None of these {len(rows)} apply", key="ca_none")), context="The list gives no figures", meta=n_of(len(rows), "action"),
               note="Rights and buybacks count only if you took part. For a demerger or merger the company publishes the ratio and the split of cost."):
         pressed = ledger_table(_HAND, [{"id": "all", "label": "", "cells": {}, "rows": _rows(desk, rows, ("Enter it", ""))}], key="ca_hand", menu=_HAND_MENU,
                                search="Search these" if len(rows) > 12 else "", tall=400)
-    one = len(rows) == 1
-    if st.button("It does not apply" if one else f"None of these {len(rows)} apply", key="ca_none"):
+    if none[0]:
         attempt(lambda: desk.set_let_be("action", [(d.portfolio, mark(d)) for d in rows]) or True, "Noted. They stand under Left out")
     if not (hit := _press(desk, pressed, rows)):
         return
@@ -355,57 +361,58 @@ def _by_hand(desk: Desk) -> None:
     if back:
         st.session_state.pop("ca_view")
         st.rerun()
-    a, b, c = st.columns([1.2, 2.4, 1.2])
-    kind = a.selectbox("Action", _KINDS, format_func=KINDS.get, key="cah_kind")
-    with b:
-        name = _pick(desk, "Share", "cah_asset")
-    day = c.date_input("Ex-date", value=None, max_value=today(), min_value=date(1950, 1, 1), key="cah_day", format="DD/MM/YYYY")
-    x, y, z = st.columns([1.2, 1.2, 2.4])
-    other = kept = ""
-    if kind in ("DIVIDEND", "DISTRIBUTION"):
-        first, second = x.text_input("Rupees a share", key="cah_each"), "1"
-    elif kind == "SPLIT":
-        first, second = x.text_input("Face value from", key="cah_new"), y.text_input("to", key="cah_old")
-    else:
-        first, second = x.text_input("New shares", key="cah_new"), y.text_input("for every", key="cah_old")
-        if kind != "BONUS":
-            with z:
-                other = _pick(desk, "New share", "cah_other") or ""
-            if kind == "DEMERGER":
-                kept = x.text_input("Cost that stays with the old share, %", key="cah_kept", help="The company publishes it, for instance 95.32.")
-    needed = {"the share": name, "the ex-date": day, "rupees a share" if kind in ("DIVIDEND", "DISTRIBUTION") else "the terms": first.strip() and second.strip(),
-              "the new share": other or kind not in ("DEMERGER", "MERGER"), "the cost that stays": kept.strip() or kind != "DEMERGER"}
-    if left := [what for what, there in needed.items() if not there]:
-        st.caption(f"Still needed: {', '.join(left)}. It is then worked out for every portfolio that held the share the day before.")
-        return
-    ids = {a["name"].casefold(): k for k, a in desk.assets().items()}
-    aid = ids.get(" ".join(name.split()).casefold())
-    try:
-        n, per = dec(first), dec(second)
-        part = dec(kept) / 100 if kept else None
-        if n <= 0 or per <= 0 or part is not None and not 0 < part <= 1:
-            raise EntryError("Enter figures above zero, and a percentage up to 100.")
-        if kind == "SPLIT" and n == per:
-            raise EntryError("The two face values are the same.")
-    except EntryError as e:
-        st.error(str(e))
-        return
-    terms = "" if kind in ("DIVIDEND", "DISTRIBUTION") else f"{text(n)} to {text(per)}" if kind == "SPLIT" else f"{text(n)}:{text(per)}"
-    made = [Action("by hand", day, kind, n / per, "", terms, other, part)]
-    symbols = {aid: "by hand"} if aid else {}
-    pids = [p["id"] for p in writable(desk)]
-    due = desk.due(pids, made, symbols)
+    with card("ca-hand-form", "Enter one by hand") as it, st.container(key="import-body-hand"):
+        a, b, c = st.columns([1.2, 2.4, 1.2])
+        kind = a.selectbox("Action", _KINDS, format_func=KINDS.get, key="cah_kind")
+        with b:
+            name = _pick(desk, "Share", "cah_asset")
+        day = c.date_input("Ex-date", value=None, max_value=today(), min_value=date(1950, 1, 1), key="cah_day", format="DD/MM/YYYY")
+        x, y, z = st.columns([1.2, 1.2, 2.4])
+        other = kept = ""
+        if kind in ("DIVIDEND", "DISTRIBUTION"):
+            first, second = x.text_input("Rupees a share", key="cah_each"), "1"
+        elif kind == "SPLIT":
+            first, second = x.text_input("Face value from", key="cah_new"), y.text_input("to", key="cah_old")
+        else:
+            first, second = x.text_input("New shares", key="cah_new"), y.text_input("for every", key="cah_old")
+            if kind != "BONUS":
+                with z:
+                    other = _pick(desk, "New share", "cah_other") or ""
+                if kind == "DEMERGER":
+                    kept = x.text_input("Cost that stays with the old share, %", key="cah_kept", help="The company publishes it, for instance 95.32.")
+        needed = {"the share": name, "the ex-date": day, "rupees a share" if kind in ("DIVIDEND", "DISTRIBUTION") else "the terms": first.strip() and second.strip(),
+                  "the new share": other or kind not in ("DEMERGER", "MERGER"), "the cost that stays": kept.strip() or kind != "DEMERGER"}
+        if left := [what for what, there in needed.items() if not there]:
+            it.note = escape(f"Still needed: {', '.join(left)}. It is then worked out for every portfolio that held the share the day before.")
+            return
+        ids = {a["name"].casefold(): k for k, a in desk.assets().items()}
+        aid = ids.get(" ".join(name.split()).casefold())
+        try:
+            n, per = dec(first), dec(second)
+            part = dec(kept) / 100 if kept else None
+            if n <= 0 or per <= 0 or part is not None and not 0 < part <= 1:
+                raise EntryError("Enter figures above zero" + (", and a percentage up to 100." if kept else "."))
+            if kind == "SPLIT" and n == per:
+                raise EntryError("The two face values are the same.")
+        except EntryError as e:
+            st.error(str(e))
+            return
+        terms = "" if kind in ("DIVIDEND", "DISTRIBUTION") else f"{text(n)} to {text(per)}" if kind == "SPLIT" else f"{text(n)}:{text(per)}"
+        made = [Action("by hand", day, kind, n / per, "", terms, other, part)]
+        symbols = {aid: "by hand"} if aid else {}
+        pids = [p["id"] for p in writable(desk)]
+        due = desk.due(pids, made, symbols)
+        if here := [d for d in due if d.state in ("here", "differs")]:
+            places = {p["id"]: p["name"] for p in desk.portfolios()}
+            it.note = escape(f"Already in the record for {', '.join(places[d.portfolio] for d in here)}.")
+        if due and not any(d.state in ("new", "here", "differs") for d in due):
+            it.note = "Too few were held for a whole new share. The company pays such parts in cash."
     if not due:
         render_empty_state("No one held it", f"No portfolio you may change held {_md(name)} on {day - timedelta(days=1):%d %b %Y}.", eyebrow="By hand")
         return
-    if here := [d for d in due if d.state in ("here", "differs")]:
-        places = {p["id"]: p["name"] for p in desk.portfolios()}
-        st.caption(f"Already in the record for {', '.join(places[d.portfolio] for d in here)}.")
     new = [d for d in due if d.state == "new"]
     if new:
         _offer(desk, pids, new, made, symbols, f"{KINDS[kind]}, {name}, {day:%d %b %Y}")
-    elif not here:
-        st.info("Too few were held for a whole new share. The company pays such parts in cash.")
 
 
 def _offer(desk: Desk, pids: list[int], new: list[Due], found: list[Action], symbols: dict[int, str], what: str) -> None:
@@ -418,7 +425,7 @@ def _offer(desk: Desk, pids: list[int], new: list[Due], found: list[Action], sym
     chosen = [d for d in new if d.key not in out]
     if not chosen:
         return
-    render_table_panel(_frame(desk, chosen), key="ca-by-hand", title="To be added", context=KINDS.get(chosen[0].kind, ""), meta=n_of(len(chosen), "portfolio"))
+    _told(desk, chosen, "ca-by-hand", "To be added", KINDS.get(chosen[0].kind, ""), meta=n_of(len(chosen), "portfolio"))
     if st.button(f"Add {f'all {len(chosen)}' if len(chosen) > 1 else 'it'}", type="primary", key="cah_add"):
         if tid := attempt(lambda: desk.apply_actions(chosen, found, symbols, what), rerun=False):
             st.session_state["_ca_last"] = (tid, len(chosen))

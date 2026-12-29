@@ -55,7 +55,7 @@ def render(desk: Desk, at: Scope, quotes: dict, bar, view: str) -> None:
         nothing_yet(desk, at)
         return
     with st.container(key="perf-controls"):
-        a, b, c, d, e = st.columns([1.3, 1.1, 1.1, 1.6, 1.2] if own_days("perf") else [1.3, .8, .8, 2.1, 1.2], vertical_alignment="bottom")
+        a, b, c, d, e = st.columns([1.3, 1.1, 1.1, 1.6, 1.2] if own_days("perf") else [1.3, .6, .6, 2.6, 1.2], vertical_alignment="bottom")
     with a:
         since, until = period(desk, at, "perf", b, c, "All to date", more=True)
     since = max(since, begun)
@@ -72,10 +72,11 @@ def render(desk: Desk, at: Scope, quotes: dict, bar, view: str) -> None:
     if view != "Return" or x.days < 365:        # where any rate shown can be of less than a year
         bare = not own_days("perf")          # with boxes beside it that need a name, it has its own; alone, its words say it
         d.selectbox("Under a year", list(pf.UNDER), key="perf_under", format_func=(lambda k: f"Under a year: {k[0].lower()}{k[1:]}") if bare else str,
-                    label_visibility="collapsed" if bare else "visible")
+                    label_visibility="collapsed" if bare else "visible",
+                    help="How the return of less than a year is told: as it is, or as what it would come to in a year.")
     yearly = pf.UNDER[st.session_state["perf_under"]]
     by = st.session_state.get("perf_by") or "Share"
-    if some and e.button("Save as report", icon=":material/description:", key="save_report", width="stretch", help="These days, as a report to keep or send"):
+    if some and e.button("Save as report", icon=":material/description:", key="save_report", width="stretch", help="These days, as a report to keep or send."):
         kept = {f"rep_{k}": st.session_state[f"perf_{k}"] for k in ("period", "from", "to", "under") if f"perf_{k}" in st.session_state}
         go("reports", report="Advanced performance snapshot", rep_by=by if view != "Return" else "Share", **kept)
     between = f"from {since:%d %b %Y} to {until:%d %b %Y}"
@@ -111,7 +112,7 @@ def _return(desk: Desk, at: Scope, x: pf.Line, since: date, until: date, begun: 
     lines, silent = _beside(desk, x, since, until, chosen, yearly)
     first = lines[0] if lines else None
     render_kpi_strip([
-        dict(label="Total gain", value=rupees(x.gain), subtext=f"{percent(x.percent)} of purchases", color_class=_colour(x.gain)),
+        dict(label="Total gain", value=rupees(x.gain), subtext=f"{percent(x.percent)} of {'the opening value and purchases' if x.opening else 'purchases'}", color_class=_colour(x.gain)),
         dict(label="XIRR" if how == "XIRR" else "Return", value=a_year(rate), subtext="Annualised" + (", since inception" if since <= begun and until >= today() else "") if how == "XIRR" else "Over the period, not annualised", color_class=_colour(rate)),
         dict(label=f"Against {first[0]}", value=rupees(first[4]), subtext=f"Same cash flows returned {a_year(first[2]) if how == 'XIRR' else percent(first[2])}", color_class=_colour(first[4]))
         if first else dict(label="Against an index", value=NONE, subtext="None could be read" if silent else "None is chosen"),
@@ -189,7 +190,7 @@ def _parts(desk: Desk, at: Scope, some: list[pf.Piece], since: date, until: date
         rows.append({"id": str(part[0].asset) if by == "Share" else name, **_cells(name, pf.together(part, since, until), yearly), "plain": by != "Share", "kids": kids})
     rows.sort(key=lambda r: -r["sort"]["gain"])
     with bar:
-        title("Performance", _told(rows, between))
+        title("Performance", _told(rows, between, by))
     quiet(desk, *notes)
     foot = _cells("Total", pf.together(some, since, until), yearly)
     with card("perf-parts", f"By {by.lower()}", meta=n_of(len(rows), "line"),
@@ -204,9 +205,12 @@ def _parts(desk: Desk, at: Scope, some: list[pf.Piece], since: date, until: date
         go("holdings", holding=int(chosen[1]), tab_share="Overview")
 
 
-def _told(rows: list[dict], between: str) -> str:
+_OF = {"Share": "share", "Portfolio": "portfolio", "Person": "", "Kind of asset": "kind", "Adviser": "adviser"}
+
+
+def _told(rows: list[dict], between: str, by: str = "Share") -> str:
     """Which contributed the most, and which detracted the most; ``rows`` from the best to the worst."""
     up, down = [r for r in rows if tone(r["sort"]["gain"]) > 0], [r for r in rows if tone(r["sort"]["gain"]) < 0]
     said = [f"{escape(r['cells']['name'])} {word} the most, ₹{money(abs(r['sort']['gain']), 0)}" for some, r, word in
             ((up, up[0] if up else None, "contributed"), (down, down[-1] if down else None, "detracted")) if some]
-    return (f"{'; '.join(said)}, {between}. " if said else "") + (f"{len(up)} gained and {len(down)} lost." if len(rows) > 1 else "")
+    return (f"{'; '.join(said)}, {between}. " if said else "") + (f"{n_of(len(up), _OF[by]) if _OF.get(by) else '1 person' if len(up) == 1 else f'{len(up)} people'} gained and {len(down)} lost." if len(rows) > 1 else "")

@@ -260,7 +260,7 @@ def _toolbar(desk: Desk, at: Scope, held: list[Holding], gone: list[Gone], which
             _gone_file(desk, at, gone)
         elif held:
             st.download_button("Download", _file(desk, at, held, session), f"Holdings {today():%Y-%m-%d}.xlsx",
-                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="holdings_file", on_click=lambda: usage.event("export", "ok", "holdings as Excel"), help="What is held, as an Excel file")
+                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="holdings_file", on_click=lambda: usage.event("export", "ok", "holdings as Excel"), help="What is held, as an Excel file.")
     return by
 
 
@@ -278,7 +278,7 @@ def _gone_file(desk: Desk, at: Scope, gone: list[Gone]) -> None:
     made = excel("Sold out", [f"Portfolio: {scope_name(desk, at)}", f"As on {today():%d %b %Y}"], desk.settings(), (head, rows),
                  ["@", "@", "dd mmm yyyy", "@", *["#,##0.00"] * 5])
     st.download_button("Download", made, f"Sold out {today():%Y-%m-%d}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="gone_file",
-                       on_click=lambda: usage.event("export", "ok", "sold out as Excel"), help="What was sold out, as an Excel file")
+                       on_click=lambda: usage.event("export", "ok", "sold out as Excel"), help="What was sold out, as an Excel file.")
 
 
 def _file(desk: Desk, at: Scope, held: list[Holding], session: date | None) -> bytes:
@@ -436,9 +436,9 @@ def _holding(desk: Desk, at: Scope, aid: int, held: list[Holding], price, sessio
         with st.container(key="share-facts", width="stretch"):
             st.markdown(f'<div class="facts">{" · ".join(escape(x) for x in (asset["symbol"], asset["isin"], kinds(desk)[aid]) if x)}</div>', unsafe_allow_html=True)
         if writable(desk):
-            if h and h.source != "market" and st.button("Set price", type="tertiary", key="share_price", help="The market gives none for this share"):
+            if h and h.source != "market" and st.button("Set price", type="tertiary", key="share_price", help="The market gives none for this share."):
                 _ask(kind="price", asset=aid)
-            if st.button("Correct", icon=":material/edit:", type="tertiary", key="share_correct", help="Its name, symbol or tax class, or join it with another"):
+            if st.button("Correct", icon=":material/edit:", type="tertiary", key="share_correct", help="Its name, symbol or tax class, or join it with another."):
                 _ask(kind="share", asset=aid)
     every = desk.register(at, aid)
     r = desk.returns(at, h.value if h else ZERO, asset=aid)
@@ -502,7 +502,7 @@ _SEEN = 1500
 def render_transactions(desk: Desk, at: Scope) -> None:
     rows = desk.register(at)
     begun = min((date.fromisoformat(r["date"]) for r in rows), default=None)
-    title("Transactions", f"{len(rows):,} for {escape(scope_name(desk, at))}, since {begun:%d %b %Y}." if begun else f"Nothing is recorded for {escape(scope_name(desk, at))} yet.")
+    title("Transactions", f"{n_of(len(rows), 'transaction')} for {escape(scope_name(desk, at))}, since {begun:%d %b %Y}." if begun else f"Nothing is recorded for {escape(scope_name(desk, at))} yet.")
     names = {r["asset_id"]: r["asset"] for r in rows}
     if begun is None:
         nothing_yet(desk, at)
@@ -966,7 +966,7 @@ def _one(desk: Desk, at: Scope, tid: int) -> dict | None:
 def _edit_form(desk: Desk, at: Scope, tid: int) -> None:
     r = _one(desk, at, tid)
     if r is None:
-        st.write("That transaction is no longer there.")
+        st.info("That transaction is no longer there.")
         return
     st.markdown(f"**{KINDS[r['kind']]} · {_md(r['asset'])}** · {_md(r['portfolio'])}")
     if r["pair"]:
@@ -1015,11 +1015,11 @@ def _edit_form(desk: Desk, at: Scope, tid: int) -> None:
 def _delete_form(desk: Desk, at: Scope, tid: int) -> None:
     r = _one(desk, at, tid)
     if r is None:
-        st.write("That transaction is no longer there.")
+        st.info("That transaction is no longer there.")
         return
     st.markdown(f"**{KINDS[r['kind']]} · {_md(r['asset'])}** · {date.fromisoformat(r['date']):%d %b %Y} · ₹{money(dec(r['amount']))}")
     if r["pair"]:
-        st.write("Its other half goes with it.")
+        st.caption("Its other half goes with it.")
     if odd := desk.stranded([tid]):
         st.warning(_md(odd))
     if st.button("Delete", type="primary", width="stretch"):
@@ -1031,7 +1031,7 @@ def _many_form(desk: Desk, at: Scope, tids: list[int]) -> None:
     there = set(tids)
     rows = [r for r in desk.register(at) if r["id"] in there]
     if not rows:
-        st.write("Those transactions are no longer there.")
+        st.info("Those transactions are no longer there.")
         return
     days, places, n = [r["date"] for r in rows], sorted({r["portfolio"] for r in rows}), len(rows)
     kinds = Counter(KINDS[r["kind"]] for r in rows)
@@ -1047,7 +1047,7 @@ def _many_form(desk: Desk, at: Scope, tids: list[int]) -> None:
 @st.dialog("Charges on contract notes")
 def _charges_form(desk: Desk, tids: list[int], on: bool) -> None:
     n = f"{len(tids):,} line{'' if len(tids) == 1 else 's'}"
-    st.write(f"The charges of {n} would be counted in what each share cost or brought." if on else f"The amounts of {n} would go back to what they were before charges.")
+    st.caption(f"The charges of {n} would be counted in what each share cost or brought." if on else f"The amounts of {n} would go back to what they were before charges.")
     if st.button("Count them in" if on else "Take them out", type="primary", width="stretch"):
         attempt(lambda: desk.spread_charges(tids, on), "Charges counted in cost" if on else "Charges taken out of cost", undo=desk)
 

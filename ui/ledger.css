@@ -2,6 +2,8 @@
 
 /* File uploader. It paints itself from Streamlit's own dark theme, so on Paper it was a black slab. */
 [data-testid="stFileUploaderDropzone"] { background: var(--surface-1) !important; border: 1px dashed var(--line-strong, var(--line)) !important; border-radius: 8px !important; }
+[data-testid="stFileUploaderDropzoneInstructions"] :is(span, small, div) { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }      /* the kinds of file were cut on a phone */
+[data-testid="stFileUploaderDropzone"] { height: auto !important; }
 [data-testid="stFileUploaderDropzone"]:hover { border-color: var(--accent) !important; }
 [data-testid="stFileUploaderDropzone"] :is(span, small, div) { color: var(--ink-secondary) !important; }
 [data-testid="stFileUploaderDropzone"] svg, [data-testid="stFileUploaderFile"] svg { color: var(--ink-tertiary) !important; }
@@ -218,6 +220,7 @@ html body .stApp [data-testid="stPopoverButton"] { min-height: 40px; }
     .st-key-sections > :nth-child(3) { border-left: 0; } .st-key-sections > :nth-child(n+3) { border-top: 1px solid var(--line-faint, var(--line)); }
 }
 [data-testid="stSpinner"], [data-testid="stSpinner"] * { background: transparent !important; }
+html body [data-testid="stSpinner"] { font: 400 var(--fs-xs)/1.5 Inter, system-ui, sans-serif !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--ink-tertiary) !important; }
 
 /* What was just done, and the way back */
 .st-key-undo { background: color-mix(in srgb, var(--accent) 7%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 6px; padding: 6px 8px 6px 14px; }
@@ -493,7 +496,6 @@ html body .stApp .st-key-sections button { flex: 1 1 auto; height: auto !importa
 /* Beside a rail on a tablet the choices of a page keep to one line. */
 @media (min-width: 641px) and (max-width: 1100px) {
     :is(.st-key-perf-controls, .st-key-reg-controls) [data-testid="stColumn"] { flex: 1 1 150px !important; min-width: 150px !important; }
-    .st-key-perf-controls [data-testid="stColumn"]:not(:has([data-testid="stElementContainer"])) { display: none !important; }
 }
 /* What is not chosen yet is not as dark as what is. */
 @layer family-inputs {
@@ -511,4 +513,10 @@ html body .stApp [class*="st-key-head-whose"] button[aria-expanded="true"] p spa
 }
 @media (pointer: coarse) and (max-width: 480px) {
     html body .stApp .st-key-head-add [data-testid="stPopoverButton"]:is(*, :hover, :focus, :active) { width: 44px; min-width: 44px; min-height: 44px; }
+}
+/* The boxes of Performance: each as wide as its words, those not in use not there, and the button at the end of the line. */
+@media (min-width: 641px) {
+    .st-key-perf-controls [data-testid="stColumn"]:not(:has([data-testid="stElementContainer"])) { display: none !important; }
+    .st-key-perf-controls [data-testid="stColumn"]:has(.st-key-perf_under) { flex: 0 1 226px !important; min-width: 226px !important; }      /* "Under a year: absolute" was cut */
+    .st-key-perf-controls [data-testid="stColumn"]:has(.st-key-save_report) { flex: 0 1 184px !important; min-width: 168px !important; margin-left: auto; }
 }
