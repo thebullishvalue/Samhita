@@ -29,11 +29,11 @@
 html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role="tab"], [role="option"]) { touch-action: manipulation; }
 /* Folded, the menu's button has a bar of its own: it floated over the page and lay on whatever was scrolled under it. */
 @media screen {
-    .stApp:has([data-testid="stExpandSidebarButton"]) [data-testid="stHeader"] { height: 52px !important; min-height: 0 !important; background: var(--bg) !important; border-bottom: 1px solid var(--line); }
-    .stApp:has([data-testid="stExpandSidebarButton"]) [data-testid="stToolbar"] { height: 100%; min-height: 0; }
-    .stApp:has([data-testid="stExpandSidebarButton"]) [data-testid="stMain"] { scroll-padding-top: 60px; }
-    .stApp:has([data-testid="stExpandSidebarButton"]) [data-testid="stMain"] .block-container { padding-top: 64px !important; }
-    .stApp:has([data-testid="stExpandSidebarButton"]) .command-bar { top: 52px; }
+    [data-testid="stSidebar"][aria-expanded="false"] ~ * [data-testid="stHeader"] { height: 52px !important; min-height: 0 !important; background: var(--bg) !important; border-bottom: 1px solid var(--line); }
+    [data-testid="stSidebar"][aria-expanded="false"] ~ * [data-testid="stToolbar"] { height: 100%; min-height: 0; }
+    [data-testid="stSidebar"][aria-expanded="false"] ~ * [data-testid="stMain"] { scroll-padding-top: 60px; }
+    [data-testid="stSidebar"][aria-expanded="false"] ~ * [data-testid="stMain"] .block-container { padding-top: 64px !important; }
+    [data-testid="stSidebar"][aria-expanded="false"] ~ * .command-bar { top: 52px; }
 }
 /* The host's own buttons lay over the page's and took their presses; "Press Enter" lay over the eye that shows a password. */
 [data-testid="stToolbarActions"], [data-testid="stForm"] [data-testid="InputInstructions"] { display: none !important; }

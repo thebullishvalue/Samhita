@@ -6,13 +6,13 @@ import hmac
 import time
 
 import streamlit as st
-from streamlit.components.v1 import html as components_html
 
 from core import access
 from core.ledger import Desk, create_owner, has_owner, join
 from core.store import Record, StoreError
 from ui import usage
 from ui.components import render_nav_brand
+from ui.theme import unseen
 from views.common import REFUSALS, guard, record, settled, setup_code
 
 _COOKIE = "samhita_stay"
@@ -34,8 +34,8 @@ def _write_cookie() -> None:
     age = "" if days == access.VISIT_DAYS else f" max-age={int(days * 86400)};"
     until = f"&&+c.split('.')[1]<={int(keep.split('.')[1])}" if put.get("longer") else ""
     only = f"if(document.cookie.split('; ').some(function(c){{return c.indexOf('{_COOKIE}={int(whose)}.')===0{until}}}))" if whose else ""
-    components_html(f"<script>/* sidebar-popover-guard: lifted out of the layout */{only}document.cookie='{_COOKIE}={keep}; path=/;{age} "
-                    "SameSite=Lax'+(parent.location.protocol==='https:'?'; Secure':'');</script>", height=0)
+    unseen(f"<script>{only}document.cookie='{_COOKIE}={keep}; path=/;{age} "
+                    "SameSite=Lax'+(parent.location.protocol==='https:'?'; Secure':'');</script>")
 
 
 def _put(token: str, days: float, whose: int | None, longer: bool = False) -> None:

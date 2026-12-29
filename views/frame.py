@@ -14,13 +14,13 @@ from datetime import date
 from urllib.parse import quote, urlencode
 
 import streamlit as st
-from streamlit.components.v1 import html as components_html
 from streamlit.runtime.scriptrunner import get_script_run_ctx
 
 from core.engine import ZERO
 from core.ledger import Desk, Scope
 from core.performance import BY
 from core.statements import KINDS_OF
+from ui.theme import unseen
 from views import gate, reports, risk, tools
 from views.common import LISTS, TABS, forget, keep, money, scope_name, slug, tab_now, today, writable
 
@@ -176,13 +176,13 @@ def leave(place: str, cookie: str) -> None:
     s["_seen"] = {**s.get("_seen", {}), place: now}
     names = json.dumps([place, *(k for k in OLD if place_of(k) == place)])
     address = json.dumps("?" + urlencode(now) if now else "").replace("<", "\\u003c")
-    components_html(f"""<script>/* sidebar-popover-guard */(function(){{try{{
+    unseen(f"""<script>(function(){{try{{
         var w = window.parent, l = w.location, cut = l.pathname.lastIndexOf('/') + 1;
         w.document.cookie = {cookie};
         if ({names}.indexOf(l.pathname.slice(cut)) < 0) return;
         var to = l.pathname.slice(0, cut) + '{place}';
         if (to !== l.pathname || l.search !== {address}) w.history.replaceState(w.history.state, '', to + {address} + l.hash);
-    }}catch(e){{}}}})();</script>""", height=0)
+    }}catch(e){{}}}})();</script>""")
 
 
 def turn(page) -> None:
@@ -221,14 +221,17 @@ def _open(place: str, here: bool) -> None:
     _shut()
 
 
+def _look(other: str) -> None:
+    """Runs before the page does, so the press draws it once."""
+    st.session_state["samhita_appearance"] = other
+    _shut()
+
+
 def _mine(desk: Desk) -> None:
     """One's own account: how it looks, the password, the way out."""
     s = st.session_state
     other = "Paper" if s.get("samhita_appearance") == "Slate" else "Slate"
-    if st.button(f"Switch to {other}", key="my_look", type="tertiary", width="stretch"):
-        s["samhita_appearance"] = other
-        _shut()
-        st.rerun()
+    st.button(f"Switch to {other}", key="my_look", type="tertiary", width="stretch", on_click=_look, args=(other,))
     if st.button("Change password", key="my_password", type="tertiary", width="stretch"):
         s["_dialog"] = {"kind": "password"}
         _shut()
@@ -288,7 +291,7 @@ def rail(desk: Desk, now: str) -> None:
 
 def fold() -> None:
     """On a phone the rail closes once a choice in it was made, signing out too: it lies over the page."""
-    components_html(f"""<script>/* sidebar-popover-guard {st.session_state.get("_menu", 0)} */(function(){{try{{
+    unseen(f"""<script>/* sidebar-popover-guard {st.session_state.get("_menu", 0)} */(function(){{try{{
         var d = window.parent.document;
         window.parent.__ownHistory = true;      // each step within a place is one that Back undoes: the family's guard leaves them be
         if (!d.getElementById('samhita-calm')) {{ var s = d.createElement('script'); s.id = 'samhita-calm'; s.textContent = {json.dumps(_CALM)}; d.head.appendChild(s); }}
@@ -297,7 +300,7 @@ def fold() -> None:
         var bar = d.querySelector('[data-testid="stSidebar"]');
         if (window.parent.innerWidth <= {_FOLDS} && bar && bar.getAttribute('aria-expanded') === 'true')
             bar.querySelector('[data-testid="stSidebarCollapseButton"] button').click();
-    }}catch(e){{}}}})();</script>""", height=0)
+    }}catch(e){{}}}})();</script>""")
 
 
 def rail_number(n: int) -> None:

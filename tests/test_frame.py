@@ -29,7 +29,7 @@ def browser(monkeypatch):
     st = SimpleNamespace(session_state={}, query_params=Params())
     monkeypatch.setattr(frame, "st", st)
     monkeypatch.setattr(common, "st", st)
-    monkeypatch.setattr(frame, "components_html", lambda *a, **k: None)
+    monkeypatch.setattr(frame, "unseen", lambda *a, **k: None)
     return st
 
 

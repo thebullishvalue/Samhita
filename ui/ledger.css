@@ -24,8 +24,8 @@
 /* Streamlit's own messages too (an address that is no page, a lost connection): their words kept the dark theme's ink. */
 [role="dialog"] > div, [role="dialog"] > div > [data-testid="stMarkdownContainer"] { color: var(--ink) !important; }
 /* The lost connection told whoever read it to run a command. Our own forms are made of blocks, this box is not. */
-[role="dialog"]:has(pre):not(:has([data-testid="stVerticalBlock"])) > div:not(:first-child) > * { display: none !important; }
-[role="dialog"]:has(pre):not(:has([data-testid="stVerticalBlock"])) > div:not(:first-child)::after { content: "Samhita is not answering just now. What you have saved is safe. This page comes back by itself; if it does not within a few minutes, load it again."; font: 400 var(--fs-md)/1.55 var(--sans); }
+[role="dialog"]:has(pre):not(:has(.stVerticalBlock)) > div:not(:first-child) > * { display: none !important; }
+[role="dialog"]:has(pre):not(:has(.stVerticalBlock)) > div:not(:first-child)::after { content: "Samhita is not answering just now. What you have saved is safe. This page comes back by itself; if it does not within a few minutes, load it again."; font: 400 var(--fs-md)/1.55 var(--sans); }
 [data-testid="stDialog"] button[aria-label="Close"] svg { color: var(--ink-secondary) !important; }
 /* The frame is round the choices, not round their name as well. */
 [data-testid="stDialog"] [data-testid="stButtonGroup"] { background: transparent !important; border: 0 !important; padding: 0 !important; }
@@ -94,10 +94,10 @@ html body [data-testid="stSidebar"] [data-testid^="stBaseButton"] {
 .st-key-head > [data-testid="stLayoutWrapper"]:has(> .st-key-head-add) { flex: 0 0 auto !important; margin-left: auto; }
 .st-key-head > .st-key-refresh { flex: 0 0 40px !important; width: 40px !important; margin-left: auto; }      /* what can be done stands at the right, together */
 .st-key-head > .st-key-refresh ~ [data-testid="stLayoutWrapper"]:has(> .st-key-head-add) { margin-left: 6px; }
-.st-key-head-add [data-testid="stPopoverButton"] :is([data-testid="stIconMaterial"], span:has(> [data-testid="stIconMaterial"])) { margin: 0 !important; }
+.st-key-head-add [data-testid="stPopoverButton"] :is([data-testid="stIconMaterial"], span:has(> span)) { margin: 0 !important; }
 .st-key-head-add [data-testid="stPopoverButton"] > div, .st-key-head-add [data-testid="stPopoverButton"] > div > span { gap: 6px !important; }
 .st-key-head > [data-testid="stElementContainer"]:not(.st-key-refresh) { display: none !important; }      /* the letter of the mark, told to the page */
-.st-key-head > :has(> [class*="st-key-head-whose"]) { margin-left: -6px; }      /* its mark, not its room, stand at the page's edge */
+.st-key-head > :has(> .st-key-head-whose, > .st-key-head-whose-all) { margin-left: -6px; }      /* its mark, not its room, stand at the page's edge */
 /* Whose, and as of when under it: one button, with no box of its own. */
 html body .stApp [class*="st-key-head-whose"] button { min-height: 48px; height: auto !important; padding: 4px 10px 4px 6px !important; gap: 11px; border: 0 !important; border-radius: 8px !important; background: transparent !important; justify-content: flex-start; opacity: 1 !important; }
 html body .stApp [class*="st-key-head-whose"] button:not(:disabled):is(:hover, [aria-expanded="true"]) { background: var(--surface-3, var(--surface-2)) !important; }
@@ -120,8 +120,8 @@ html body .stApp .st-key-refresh button:hover { background: var(--surface-3, var
 [data-testid="stPopoverBody"] { min-width: 280px; padding: 10px !important; max-height: min(70vh, 620px); overflow-y: auto; }
 [data-testid="stPopoverBody"] > div, [data-testid="stPopoverBody"] [data-testid="stVerticalBlock"] { gap: 2px !important; }
 /* A menu's lines stand close; what is filled in does not. */
-[data-testid="stPopoverBody"]:has(input, [data-testid="stCaptionContainer"]) { padding: 18px !important; }
-[data-testid="stPopoverBody"] [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] :is(input, [data-testid="stCaptionContainer"])) { gap: 12px !important; }
+[data-testid="stPopoverBody"]:has(input, .stMarkdown p) { padding: 18px !important; }
+[data-testid="stPopoverBody"] [data-testid="stVerticalBlock"]:has(> .stElementContainer :is(input, .stMarkdown p)) { gap: 12px !important; }
 [data-testid="stPopoverBody"] [data-testid="stElementContainer"]:has(.menu-head) { height: 32px !important; }
 .menu-head { font: 600 var(--fs-2xs)/1.4 Inter, system-ui, sans-serif; color: var(--ink-tertiary); padding: 10px 10px 2px; }
 [class*="st-key-whose_"] button > div, [class*="st-key-whose_"] button [data-testid="stMarkdownContainer"] { width: 100%; }
@@ -147,16 +147,16 @@ html body .stApp .st-key-ledger-back button { min-width: max-content; border: 0 
 [class*="st-key-tabs-"] [data-testid="stButtonGroup"] button[data-testid$="Active"] p { color: var(--ink) !important; }
 
 /* On a phone the rail is folded away. Its button stands alone at the top left, large enough for a thumb. */
-.stApp:is(:has(.st-key-head), :has([data-testid="stForm"] input[type="password"])) [data-testid="stExpandSidebarButton"] { width: 40px !important; height: 40px !important; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
-.stApp:is(:has(.st-key-head), :has([data-testid="stForm"] input[type="password"])) [data-testid="stExpandSidebarButton"] > * { display: none !important; }
-.stApp:is(:has(.st-key-head), :has([data-testid="stForm"] input[type="password"])) [data-testid="stExpandSidebarButton"]::before { content: ""; width: 18px; height: 12px; border-block: 2px solid var(--ink); background: linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat; }
+.stApp:is(:has(.st-key-head), :has(.stForm .stTextInput button)) [data-testid="stExpandSidebarButton"] { width: 40px !important; height: 40px !important; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
+.stApp:is(:has(.st-key-head), :has(.stForm .stTextInput button)) [data-testid="stExpandSidebarButton"] > * { display: none !important; }
+.stApp:is(:has(.st-key-head), :has(.stForm .stTextInput button)) [data-testid="stExpandSidebarButton"]::before { content: ""; width: 18px; height: 12px; border-block: 2px solid var(--ink); background: linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat; }
 /* Folded away, the rail leaves its button in the band. */
-.stApp:has(.st-key-head):has([data-testid="stExpandSidebarButton"]) :is([data-testid="stHeader"], [data-testid="stToolbar"]) { height: var(--band) !important; min-height: 0 !important; }
-.stApp:has(.st-key-head):has([data-testid="stExpandSidebarButton"]) .st-key-head { padding-left: 48px; }
+.stApp:has(.st-key-head) [data-testid="stSidebar"][aria-expanded="false"] ~ * :is([data-testid="stHeader"], [data-testid="stToolbar"]) { height: var(--band) !important; min-height: 0 !important; }
+.stApp:has(.st-key-head) [data-testid="stSidebar"][aria-expanded="false"] ~ * .st-key-head { padding-left: 48px; }
 @media (max-width: 768px) {          /* where Streamlit folds the rail away */
     .stApp:has(.st-key-head) { --band: 56px; }
     .st-key-head { gap: 0 !important; }
-    .st-key-head > :has(> [class*="st-key-head-whose"]) { margin-left: -6px; }
+    .st-key-head > :has(> .st-key-head-whose, > .st-key-head-whose-all) { margin-left: -6px; }
     html body .stApp [class*="st-key-head-whose"] button { padding: 4px 6px !important; gap: 9px; }
     [class*="st-key-head-whose"] button::before { flex-basis: 34px; width: 34px; height: 34px; }
     .st-key-head-whose-all button::before { background-position: 10px 10px, 18px 10px, 10px 18px, 18px 18px, 0 0; }
@@ -189,7 +189,7 @@ iframe[srcdoc*="sidebar-popover-guard"] { visibility: hidden; }
 .facts { font: var(--fs-xs)/1.5 Inter, system-ui, sans-serif; color: var(--ink-tertiary); }
 .st-key-share-wait { min-height: 120px; }
 /* While a share's prices are awaited, the page it was opened from does not linger beneath it. */
-.stApp:has(.st-key-share-wait) [class*="st-key-page-"] :is([data-testid="stElementContainer"][data-stale="true"], [class*="st-key-panel-"]:not(:has([data-stale="false"]))) { display: none !important; }
+.stApp:has(.st-key-share-wait) [class*="st-key-page-"] :is([data-testid="stElementContainer"][data-stale="true"], [class*="st-key-panel-"]:not(.st-key-panel-ledger-lots)) { display: none !important; }
 .st-key-share-facts [data-testid="stMarkdownContainer"] { margin: 0 !important; }
 [class*="st-key-panel-"] .modebar-container { display: none !important; }      /* the days are chosen above every chart */
 .stApp [class*="st-key-panel-"] [data-testid="stElementContainer"]:has(.stPlotlyChart) { padding-top: 0 !important; }      /* nor is a row kept for a toolbar on a touch screen */
@@ -227,7 +227,7 @@ html body [data-testid="stSpinner"] { font: 400 var(--fs-xs)/1.5 Inter, system-u
 .st-key-undo .undo { font-size: var(--fs-xs); font-weight: 500; }
 .st-key-undo [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
 .st-key-undo [data-testid="stMarkdownContainer"] p { margin: 0 !important; line-height: 1.4; }
-[class*="st-key-footband-"] [data-testid="stVerticalBlock"]:has(> [data-testid="stLayoutWrapper"], > [data-testid="stElementContainer"]) { align-items: flex-end; }
+[class*="st-key-footband-"] [data-testid="stVerticalBlock"]:not(:empty) { align-items: flex-end; }
 /* The accent at its own strength is a shade too faint for words on its tint in Slate. */
 :is([class*="st-key-rail-"], [class*="st-key-whose-"])[class*="-on"] [data-testid^="stBaseButton-tertiary"] p { color: color-mix(in srgb, var(--accent) 86%, var(--ink)) !important; }
 @media (max-width: 480px) {
@@ -267,7 +267,7 @@ html body .stApp .st-key-report-save [data-testid="stPopoverButton"]:is(*, :hove
 }
 
 /* A hint is read, not pressed: it must never stand between the pointer and the button it covers. */
-[data-baseweb="tooltip"], [data-baseweb="tooltip"] *, [data-baseweb="popover"]:has([data-testid="stTooltipContent"]), [data-baseweb="popover"]:has([data-testid="stTooltipContent"]) * { pointer-events: none !important; }
+[data-baseweb="tooltip"], [data-baseweb="tooltip"] *, [data-baseweb="popover"]:has(.stTooltipContent), [data-baseweb="popover"]:has(.stTooltipContent) * { pointer-events: none !important; }
 
 /* Settings, a person: one line for each family and portfolio, with what they may do in it. */
 [class*="st-key-right-"] { border-bottom: 1px solid var(--line); padding: 4px 0; flex-wrap: nowrap !important; align-items: center !important; }
@@ -298,7 +298,7 @@ html body .stApp .st-key-report-save [data-testid="stPopoverButton"]:is(*, :hove
 /* A menu in a panel's foot stands two boxes deeper than a button does; on a phone those boxes, set side by side elsewhere, took their width for a height. */
 @media (max-width: 760px) {
     [class*="st-key-footband-"] > [data-testid="stLayoutWrapper"] { flex: none !important; width: 100% !important; }
-    [class*="st-key-footband-"] [data-testid="stVerticalBlock"]:has(> [data-testid="stLayoutWrapper"], > [data-testid="stElementContainer"]) { align-items: stretch; }
+    [class*="st-key-footband-"] [data-testid="stVerticalBlock"]:not(:empty) { align-items: stretch; }
     [class*="st-key-footband-"] :is([data-testid="stPopover"], [data-testid="stPopover"] > div, [data-testid="stLayoutWrapper"]) { width: 100% !important; }
 }
 
@@ -311,7 +311,7 @@ html body .stApp .st-key-report-save [data-testid="stPopoverButton"]:is(*, :hove
 @media (min-width: 641px) and (max-width: 1100px) {
     .st-key-report-choices > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"], .st-key-report-choices > [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; }
     .st-key-report-choices [data-testid="stColumn"] { flex: 1 1 210px !important; min-width: 210px !important; max-width: 300px; }
-    .st-key-report-choices [data-testid="stColumn"]:not(:has([data-testid="stElementContainer"])) { display: none !important; }
+    .st-key-report-choices [data-testid="stColumn"]:not(:has(.stElementContainer)) { display: none !important; }
 }
 
 /* ── Type ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -431,7 +431,7 @@ html body .stApp :is([data-testid^="stBaseButton-secondary"], [data-testid^="stB
 
 /* What stands in a head is as wide as its words, and a little lower than a page's own buttons. */
 html body .stApp [class*="st-key-panelrow-"] { min-height: 50px !important; padding: 7px 16px !important; column-gap: 12px !important; }
-html body .stApp [class*="st-key-panelrow-"] > :is([data-testid="stLayoutWrapper"], [data-testid="stElementContainer"]:not(:has(.panel-hdr)):not(:has([data-testid="stButtonGroup"]))) { flex: 0 0 auto !important; width: auto !important; }
+html body .stApp [class*="st-key-panelrow-"] > :is([data-testid="stLayoutWrapper"], [data-testid="stElementContainer"]:not(:has(.panel-hdr)):not(:has(.stButtonGroup))) { flex: 0 0 auto !important; width: auto !important; }
 html body .stApp [class*="st-key-panelrow-"] :is([data-testid="stButton"], [data-testid="stDownloadButton"]) button, html body .stApp [class*="st-key-panelrow-"] [data-testid="stPopoverButton"] { min-height: 36px; width: auto !important; }
 @media (min-width: 769px) and (pointer: fine) {
     html body .stApp [data-testid="stMain"] [class*="st-key-panelrow-"] :is([data-testid="stButton"], [data-testid="stDownloadButton"]) button:is([data-testid$="secondary"], [data-testid$="primary"]),
@@ -439,8 +439,8 @@ html body .stApp [class*="st-key-panelrow-"] :is([data-testid="stButton"], [data
 }
 /* Holdings: what is listed and how it is grouped is the head of the list. */
 html body .stApp [class*="st-key-panelrow-"][class*="ledger-holdings"] > [data-testid="stLayoutWrapper"]:has(> .st-key-ledger-toolbar) { flex: 1 1 100% !important; width: 100% !important; }
-html body .stApp .st-key-ledger-toolbar [data-testid="stElementContainer"]:has([data-testid="stSelectbox"]) { flex: 0 0 170px !important; width: 170px !important; }
-.st-key-ledger-toolbar { margin: 0; width: 100%; } .st-key-ledger-toolbar > [data-testid="stElementContainer"]:has([data-testid="stDownloadButton"]) { margin-left: auto !important; }
+html body .stApp .st-key-ledger-toolbar [data-testid="stElementContainer"]:has(.stSelectbox) { flex: 0 0 170px !important; width: 170px !important; }
+.st-key-ledger-toolbar { margin: 0; width: 100%; } .st-key-ledger-toolbar > [data-testid="stElementContainer"]:has(.stDownloadButton) { margin-left: auto !important; }
 
 /* What needs the reader: one line for each, and its cure at the end of it. */
 .st-key-needs { padding: 8px 8px 8px 16px !important; }
@@ -455,8 +455,8 @@ html body .stApp .st-key-ledger-toolbar [data-testid="stElementContainer"]:has([
 /* The larger first figure and the rest stand on one line: by their boxes they were 1.5px apart. */
 @media (min-width: 769px) { html body [class*="st-key-kpi-"] [data-testid="stColumn"]:not(:first-child) .metric-card h2 > span { transform: translateY(-1.5px); } }
 /* Panels side by side end together. */
-[data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:only-child > :is([class*="st-key-panel-ledger-"], [class*="st-key-panel-shelf-"])) > [data-testid="stVerticalBlock"] { height: 100%; }
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:only-child:has(> :is([class*="st-key-panel-ledger-"], [class*="st-key-panel-shelf-"])) { flex: 1 1 auto !important; }
+[data-testid="stColumn"]:has(> .stVerticalBlock > div > .stVerticalBlock .panel-hdr) > [data-testid="stVerticalBlock"] { height: 100%; }
+[data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:only-child:has(> .stVerticalBlock .panel-hdr) { flex: 1 1 auto !important; }
 [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:only-child > :is([class*="st-key-panel-ledger-"], [class*="st-key-panel-shelf-"]) { height: 100%; }
 .months :is(th, td):first-child { padding-left: 16px !important; } .months :is(th, td):last-child { padding-right: 16px !important; }
 
@@ -464,13 +464,13 @@ html body .stApp .st-key-ledger-toolbar [data-testid="stElementContainer"]:has([
 .stApp .st-key-empty { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 20px 16px; gap: 16px !important; }
 .stApp .st-key-empty .empty-state { background: none; border: 0; padding: 0; margin: 0; box-shadow: none; }
 .stApp .empty-state { padding: 20px 16px; } .stApp .empty-state .es-eyebrow { font: 500 var(--fs-xs)/1.5 Inter, system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
-.panel-hdr:has(> .ph-right:not(:empty)) .ph-left { flex-basis: 6.5rem; }      /* a short title and a short count stay on one line in half a tablet's width */
+.panel-hdr:has(> .ph-right.on) .ph-left { flex-basis: 6.5rem; }      /* a short title and a short count stay on one line in half a tablet's width */
 
 /* A tapped tab kept the shade of a pointer over it. */
 .stApp [class*="st-key-tabs-"] [data-testid="stButtonGroup"] button[data-testid$="Active"] { background: transparent !important; }
 /* On a phone the lists and their file share a row where nothing is grouped. */
 @media (max-width: 768px) {
-    html body .stApp .st-key-ledger-toolbar:not(:has([data-testid="stSelectbox"])) > [data-testid="stElementContainer"]:has([data-testid="stButtonGroup"]) { flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; }
+    html body .stApp .st-key-ledger-toolbar:not(:has(.stSelectbox)) > [data-testid="stElementContainer"]:has(.stButtonGroup) { flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; }
 }
 /* What a file says, before it is brought in. */
 [class*="st-key-plain-"] { border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; background: var(--surface-1); }
@@ -504,14 +504,14 @@ html body .stApp [class*="st-key-head-whose"] button[aria-expanded="true"] p spa
 @media (max-width: 1100px) { .months.late { direction: rtl; } .months.late table { direction: ltr; } }
 /* A thumb's 44px for the two buttons at the ends of the header; the signs stay where they were. */
 @media (pointer: coarse) {
-    .stApp:is(:has(.st-key-head), :has([data-testid="stForm"] input[type="password"])) [data-testid="stExpandSidebarButton"] { width: 44px !important; height: 44px !important; min-width: 44px; margin-left: -2px; }
+    .stApp:is(:has(.st-key-head), :has(.stForm .stTextInput button)) [data-testid="stExpandSidebarButton"] { width: 44px !important; height: 44px !important; min-width: 44px; margin-left: -2px; }
 }
 @media (pointer: coarse) and (max-width: 480px) {
     html body .stApp .st-key-head-add [data-testid="stPopoverButton"]:is(*, :hover, :focus, :active) { width: 44px; min-width: 44px; min-height: 44px; }
 }
 /* The boxes of Performance: each as wide as its words, those not in use not there, and the button at the end of the line. */
 @media (min-width: 641px) {
-    .st-key-perf-controls [data-testid="stColumn"]:not(:has([data-testid="stElementContainer"])) { display: none !important; }
+    .st-key-perf-controls [data-testid="stColumn"]:not(:has(.stElementContainer)) { display: none !important; }
     .st-key-perf-controls [data-testid="stColumn"]:has(.st-key-perf_under) { flex: 0 1 226px !important; min-width: 226px !important; }      /* "Under a year: absolute" was cut */
     .st-key-perf-controls [data-testid="stColumn"]:has(.st-key-save_report) { flex: 0 1 184px !important; min-width: 168px !important; margin-left: auto; }
 }

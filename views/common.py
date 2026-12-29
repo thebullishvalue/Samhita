@@ -311,7 +311,7 @@ def heading(name: str = "", *, context: str = "", meta: str = "", marks: Iterabl
     from ui.components import _phrases
     lines = "".join(f'<span class="mark-of"><i class="{how}" style="--of:{colour}"></i>{escape(what)}</span>' for what, colour, how in marks)
     return ('<div class="panel-hdr"><div class="ph-left">' + (f'<span class="ph-title">{escape(name)}</span>' if name else "") + (f'<span class="ph-marks">{lines}</span>' if lines else "") +
-            (f'<span class="ph-context">{_phrases(context)}</span>' if context else "") + f'</div><div class="ph-right">{f"<span>{escape(meta)}</span>" if meta else ""}</div></div>')
+            (f'<span class="ph-context">{_phrases(context)}</span>' if context else "") + f'</div><div class="ph-right{" on" if meta else ""}">{f"<span>{escape(meta)}</span>" if meta else ""}</div></div>')
 
 
 @contextmanager

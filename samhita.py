@@ -31,7 +31,6 @@ import plotly.graph_objects as go
 import streamlit as st
 import yfinance as yf
 from plotly.subplots import make_subplots
-from streamlit.components.v1 import html as components_html
 
 # When the app is updated while it runs, Streamlit unloads every module of ours for each file that changed and each page
 # that is open, also while one is half read: loading then failed on whatever was missing, and could mix old code with new.
@@ -62,6 +61,8 @@ for _try in range(1, 9):
                 chart_layout,
                 chart_rgba,
                 inject_css,
+                one_cut,
+                unseen,
                 ink,
                 ink_muted,
                 text_scale,
@@ -1352,13 +1353,13 @@ def _save_view(page: str) -> None:
     address = json.dumps("?" + urlencode(shown) if shown else "").replace("<", "\\u003c")
     cookie = frame.cookie_text(VIEW_COOKIE, every)
     # The marker is the family stylesheet's: it takes a script-only frame out of the layout.
-    components_html(f"""<script>/* sidebar-popover-guard · {page} */(function(){{try{{
+    unseen(f"""<script>/* {page} */(function(){{try{{
         var w = window.parent, l = w.location, at = l.pathname.replace(/\\/+$/, '');
         w.document.cookie = {cookie};
         var here = /\\/(dashboard|analytics|position)$/.exec(at);
         if ((here ? here[1] : 'dashboard') === '{page}' && l.search !== {address})
             w.history.replaceState(w.history.state, '', l.pathname + {address} + l.hash);
-    }}catch(e){{}}}})();</script>""", height=0)
+    }}catch(e){{}}}})();</script>""")
 
 
 @st.cache_data(show_spinner=False, max_entries=4, ttl=900)
@@ -1423,6 +1424,11 @@ def _retry_button(key: str) -> None:
         st.rerun()
 
 
+def _choose_appearance() -> None:
+    """Runs before the page does, so the press draws it once. Stored after the control was read, it was drawn twice."""
+    st.session_state[_THEME_CHOICE] = st.session_state["theme_mode"]
+
+
 def _render_appearance_control() -> None:
     """The theme switch — LAST control in the rail, deliberately.
 
@@ -1436,7 +1442,7 @@ def _render_appearance_control() -> None:
         st.markdown('<div class="sidebar-title">Appearance</div>', unsafe_allow_html=True)
         mode = st.segmented_control(
             "Appearance", list(APPEARANCES), key="theme_mode",
-            on_change=one_stays("theme_mode", theme_choice()), label_visibility="collapsed",
+            on_change=one_stays("theme_mode", theme_choice(), _choose_appearance), label_visibility="collapsed",
             help="Paper is light, for reading and printing. Slate is dark.",
         )
         # Mirror the widget into the DURABLE key and rerun, so the stylesheet
@@ -1582,6 +1588,7 @@ def _headline(metrics: dict, _priced: int) -> None:
 def _ledger(progress_slot) -> None:
     """The ledger: one frame round seven places. What each place holds is drawn by its own module."""
     st.markdown(f"<style>{(Path(__file__).resolve().parent / 'ui' / 'ledger.css').read_text('utf-8')}</style>", unsafe_allow_html=True)
+    one_cut()
     made = frame.pages()
     # Every address is a page before anyone signs in, so a link opened then leads where it should afterwards.
     page = st.navigation(list(made.values()), position="hidden")
