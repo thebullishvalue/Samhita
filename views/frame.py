@@ -142,8 +142,8 @@ def leave(place: str, cookie: str) -> None:
     """Write what is open to the address, last thing on the page."""
     s = st.session_state
     now: dict[str, str] = {}
-    if s.get("samhita_appearance") == "Slate":
-        now["theme"] = "slate"
+    if s.get("samhita_appearance") == "Paper":       # Slate is the default, and defaults are left out
+        now["theme"] = "paper"
     if at := s.get("scope"):
         now["at"] = f"{at[0]}-{at[1]}"
     if place == "holdings" and s.get("holding"):
@@ -230,7 +230,7 @@ def _look(other: str) -> None:
 def _mine(desk: Desk) -> None:
     """One's own account: how it looks, the password, the way out."""
     s = st.session_state
-    other = "Paper" if s.get("samhita_appearance") == "Slate" else "Slate"
+    other = "Slate" if s.get("samhita_appearance") == "Paper" else "Paper"
     st.button(f"Switch to {other}", key="my_look", type="tertiary", width="stretch", on_click=_look, args=(other,))
     if st.button("Change password", key="my_password", type="tertiary", width="stretch"):
         s["_dialog"] = {"kind": "password"}

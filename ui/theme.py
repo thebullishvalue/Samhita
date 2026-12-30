@@ -31,7 +31,7 @@ from pathlib import Path
 import streamlit as st
 
 # ── Product identity ────────────────────────────────────────────────────────
-VERSION = "v5.8.0"
+VERSION = "v5.9.0"
 PRODUCT_NAME = "Samhita"
 COMPANY = "@thebullishvalue"
 
@@ -842,7 +842,8 @@ _TURN_GUARD_JS = (  # no double quotes or backslashes: it is embedded in a strin
 # ── What this browser last chose ─────────────────────────────────────────────
 # A refresh starts a new session, which used to bring back Paper whatever had been chosen. The choice is a cookie of the
 # app's own page. Nothing private goes in one: a name is kept as a short code (see the caller).
-_KEPT_APPEARANCE = "parivar_appearance"
+#: Not the "parivar_appearance" of before 30 Dec 2026: that one was written for everyone, chosen or not, and said Paper.
+_KEPT_APPEARANCE = "parivar_look"
 
 
 def kept_choice(name: str) -> str:

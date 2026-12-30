@@ -140,6 +140,7 @@ def test_history_covers_one_holding_today_and_a_missing_first_bar(monkeypatch, s
             close.loc[idx[-8], close.columns[0]] = np.nan      # the window's own first session
         return close
 
+    monkeypatch.setattr(app, "_before_open", lambda: False)      # before the open today is left out, rightly: this failed at night
     monkeypatch.setattr(app.yf, "download", download)
     prices, bench = app.fetch_analysis_data(symbols, TODAY - dt.timedelta(days=7))
     assert list(prices.columns) == symbols

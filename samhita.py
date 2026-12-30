@@ -133,7 +133,7 @@ CHART_MARGIN_HEATMAP = dict(l=10, r=10, t=44, b=16)  # top-axis heatmap
 # The two appearances. Both are reading surfaces — Paper is the light one you
 # read a result on and print from, Slate the dark one you work on.
 #
-# PAPER LEADS, and the order IS the default: `theme_choice()` falls back to
+# SLATE LEADS, and the order IS the default: `theme_choice()` falls back to
 # APPEARANCES[0] for any unset or unrecognised value, so first-in-tuple is
 # first-run. Kept as one fact rather than a separate DEFAULT_ constant so the
 # toggle's left-to-right order and the default can never disagree.
@@ -143,7 +143,7 @@ CHART_MARGIN_HEATMAP = dict(l=10, r=10, t=44, b=16)  # top-axis heatmap
 # whichever appearance loads FIRST is the one whose Streamlit-native widgets
 # must already be correct. Get it backwards and the very first paint puts one
 # theme's ink on the other theme's ground.
-APPEARANCES = ("Paper", "Slate")
+APPEARANCES = ("Slate", "Paper")
 
 #: Where the reader's choices are kept between visits, beside the address.
 VIEW_COOKIE = "samhita_view"
@@ -1298,7 +1298,7 @@ def theme_choice() -> str:
 def _restore_from_url() -> None:
     """Once per visit, take the reader's choices from the address, or else from this browser's cookie.
 
-    A browser refresh starts a new session, which used to bring back Paper and 1Y whatever had
+    A browser refresh starts a new session, which used to bring back the default and 1Y whatever had
     been chosen. A value that is not one of ours is ignored.
     """
     if st.session_state.get("_url_read"):
